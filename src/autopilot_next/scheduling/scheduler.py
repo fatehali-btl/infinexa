@@ -1,0 +1,155 @@
+"""Starts what is due on this computer.
+
+Schedules of workflows that n8n owns are not looked at here, because n8n keeps them. Watched folders are always
+watched here, because n8n cannot see this computer.
+"""
+
+import contextlib
+import logging
+import time
+from collections.abc import Callable
+
+from autopilot_next.domain.workflow import FileTrigger, GitTrigger, Owner, RunTrigger, ScheduleTrigger, SystemTrigger
+from autopilot_next.engine.port import Engine
+from autopilot_next.kernel.encoding import digest, encode
+from autopilot_next.persistence.runs import AlreadyStarted
+from autopilot_next.persistence.settings import Settings
+from autopilot_next.persistence.workflows import Saved, Workflows
+from autopilot_next.scheduling import calendar
+from autopilot_next.scheduling.watch import Watch
+
+log = logging.getLogger(__name__)
+# A start this late still counts as on time for a workflow that skips missed ones.
+LATE = 180
+# Seconds between looks at a repository.
+GIT_EVERY = 10
+_RESULTS = {'success': ('Completed',), 'failure': ('Needs attention', 'Unknown'), 'any': ('Completed', 'Needs attention', 'Unknown')}
+_HAPPENED = {'New file': 'new', 'Changed file': 'changed', 'Renamed file': 'renamed', 'Deleted file': 'deleted'}
+
+
+class Scheduler:
+    def __init__(
+        self,
+        workflows: Workflows,
+        settings: Settings,
+        engines: dict[Owner, Engine],
+        clock: Callable[[], float] = time.time,
+        *,
+        head: Callable[[str, str], str] | None = None,
+        signed_in: Callable[[], float] | None = None,
+    ):
+        """head gives the newest commit of a branch, signed_in the time at which the person came to this computer."""
+        self._workflows, self._settings, self._engines, self._clock = workflows, settings, engines, clock
+        self._head, self._signed_in = head, signed_in
+        self._looked: dict[str, float] = {}
+        self._watches: dict[str, tuple[tuple[int, float], Watch]] = {}
+
+    def tick(self) -> None:
+        if self._settings.get('paused'):
+            return
+        for owner in Owner:
+            for saved in self._workflows.active(owner):
+                trigger = saved.workflow.trigger
+                try:
+                    if isinstance(trigger, ScheduleTrigger) and owner is Owner.LOCAL:
+                        self._schedule(saved, trigger)
+                    elif isinstance(trigger, FileTrigger):
+                        self._files(saved, trigger)
+                    elif isinstance(trigger, RunTrigger):
+                        self._runs(saved, trigger)
+                    elif isinstance(trigger, GitTrigger) and self._head:
+                        self._commits(saved, trigger, self._head)
+                    elif isinstance(trigger, SystemTrigger) and self._signed_in:
+                        self._sign_in(saved, self._signed_in())
+                except (ValueError, OSError) as error:
+                    self._problem(saved.id, str(error))
+                except Exception:
+                    log.exception('Automation %s could not be checked', saved.id)
+
+    def _problem(self, ident: str, text: str) -> None:
+        if self._workflows.problem(ident) != text:
+            self._workflows.set_problem(ident, text or None)
+
+    def _schedule(self, saved: Saved, trigger: ScheduleTrigger) -> None:
+        now = self._clock()
+        cursor, _ = self._workflows.watching(saved.id)
+        planned = calendar.latest(trigger.cron, trigger.zone, cursor, now)
+        if planned is None:
+            return
+        if trigger.missed == 'skip' and now - planned > LATE:
+            self._workflows.set_cursor(saved.id, planned)
+            return
+        late = now - planned > LATE
+        try:
+            self._engines[Owner.LOCAL].start(saved, 'Schedule, after a missed start' if late else 'Schedule', f'schedule:{saved.id}:{planned:.0f}', [])
+        except AlreadyStarted:
+            pass
+        except ValueError as error:
+            # Also moves on, so that one refused start is not tried again every second.
+            self._workflows.set_cursor(saved.id, planned)
+            self._problem(saved.id, f'The start at {time.strftime("%H:%M", time.localtime(planned))} was left out. {error}')
+            return
+        self._workflows.set_cursor(saved.id, planned)
+        self._problem(saved.id, '')
+
+    def _begin(self, saved: Saved, reason: str, key: str, files: list[str]) -> None:
+        with contextlib.suppress(AlreadyStarted):
+            self._engines[saved.workflow.owner].start(saved, reason, key, files)
+        self._problem(saved.id, '')
+
+    def _runs(self, saved: Saved, trigger: RunTrigger) -> None:
+        """Runs that ended since the last look. A stopped one is no result, so nothing follows it."""
+        since, _ = self._workflows.watching(saved.id)
+        for run, name, finished in self._workflows.ended(trigger.workflow, since, _RESULTS[trigger.result]):
+            self._begin(saved, f'After {name}', f'run:{saved.id}:{run}', [])
+            self._workflows.set_cursor(saved.id, finished)
+
+    def _commits(self, saved: Saved, trigger: GitTrigger, head: Callable[[str, str], str]) -> None:
+        now = self._clock()
+        if now - self._looked.get(saved.id, 0) < GIT_EVERY:
+            return
+        self._looked[saved.id] = now
+        try:
+            commit = head(trigger.folder, trigger.branch)
+        except RuntimeError as error:
+            raise ValueError(f'{trigger.folder} could not be read. {error}') from error
+        if not commit:
+            raise ValueError(f'There is no branch {trigger.branch} in {trigger.folder}.')
+        _, handled = self._workflows.watching(saved.id)
+        if handled is None:
+            # The state at the first look is no event.
+            self._workflows.set_handled(saved.id, {'commit': commit})
+        elif handled.get('commit') != commit:
+            self._begin(saved, f'New commit {commit[:8]} on {trigger.branch}', f'git:{saved.id}:{handled.get("commit", "")[:12]}:{commit}', [])
+            self._workflows.set_handled(saved.id, {'commit': commit})
+
+    def _sign_in(self, saved: Saved, at: float) -> None:
+        since, _ = self._workflows.watching(saved.id)
+        if at > since:
+            self._begin(saved, 'After you signed in', f'system:{saved.id}:{at:.0f}', [])
+            self._workflows.set_cursor(saved.id, max(at, self._clock()))
+
+    def _files(self, saved: Saved, trigger: FileTrigger) -> None:
+        now = self._clock()
+        since, handled = self._workflows.watching(saved.id)
+        # Approving or switching on again begins anew, also for the same version.
+        mark, watch = self._watches.get(saved.id, (None, None))
+        if watch is None or mark != (saved.version, since):
+            spec = {'kind': trigger.event, 'folder': trigger.folder, 'pattern': trigger.pattern, 'subfolders': trigger.subfolders}
+            watch = Watch(spec, handled)
+            self._watches[saved.id] = ((saved.version, since), watch)
+        if watch.look(now):
+            self._workflows.set_handled(saved.id, watch.handled or {})
+        if not (names := watch.ready(now)):
+            return
+        # What is gone has no state of its own any more, so its last one tells two events apart.
+        entries = {name: watch.current.get(name) or (watch.handled or {}).get(name) for name in names}
+        key = f'files:{saved.id}:{digest(encode(entries))}'
+        reason = f'{len(names)} {_HAPPENED[trigger.event]} file{"" if len(names) == 1 else "s"}'
+        try:
+            self._engines[saved.workflow.owner].start(saved, reason, key, [str(p) for p in watch.paths(names)])
+        except AlreadyStarted:
+            log.info('Files of %s were handled before', saved.id)
+        watch.done(names)
+        self._workflows.set_handled(saved.id, watch.handled or {})
+        self._problem(saved.id, '')

@@ -1,0 +1,300 @@
+/** Conversation on the left, the app that comes out of it on the right. */
+import {
+  Badge, Button, Card, Input, useArrowNavigationGroup, makeStyles, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, mergeClasses, MessageBar, MessageBarActions, MessageBarBody, Select, Spinner, Text, Textarea, tokens, Tooltip,
+} from '@fluentui/react-components';
+import {
+  AddRegular, ArrowClockwiseRegular, ArrowDownRegular, AttachRegular, CopyRegular, DismissRegular, EditRegular, FolderAddRegular, HistoryRegular, MoreHorizontalRegular, PanelRightRegular, PinFilled, SearchRegular, SendRegular, StopRegular,
+} from '@fluentui/react-icons';
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { get, patch, post, put, remove } from '../api';
+import { useCommand } from '../commands';
+import { ago, Ask, Icon, Loading, Soft } from '../parts';
+import { useData, useStudio } from '../studio';
+import type { AppDetail, Run, RunCard, Chat as ChatData, ChatCard, Definition, DraftSteps, Message, Values } from '../types';
+import { AppView } from '../view/AppView';
+import { PlaceDialog } from '../view/fields';
+import { Safe, useCopy } from '../view/Safe';
+import { Splitter, useWidth } from '../view/Splitter';
+import { Surface } from '../view/Surface';
+
+const FlowPicture = lazy(() => import('../view/Flow'));
+const EXAMPLES = [
+  'I have five repositories. Every morning at 9 AM, reverse merge them, skip dirty repositories and show me a consolidated report.',
+  'Check my websites every 5 minutes and tell me when one is slow.',
+  'Open my work apps on weekdays at 9 AM.',
+  'Every evening copy my documents to a backup folder and show me a report.',
+];
+const useStyles = makeStyles({
+  // The widths come from the person. A narrow window gives the middle its room first.
+  frame: { display: 'flex', height: '100%', minHeight: 0 },
+  withApp: { '@media (max-width: 900px)': { flexDirection: 'column', height: 'auto' } },
+  panel: { position: 'relative', display: 'flex', flexDirection: 'column', flexShrink: 0, minHeight: 0, '@media (max-width: 900px)': { display: 'none' } },
+  side: { display: 'flex', flexDirection: 'column', gap: '8px', padding: '12px', borderRight: `1px solid ${tokens.colorNeutralStroke2}`, overflowY: 'auto', minHeight: 0, flex: 1 },
+  sideApp: { '@media (max-width: 1200px)': { display: 'none' } },
+  open: { '@media (max-width: 1200px)': { display: 'flex', position: 'absolute', zIndex: 5, top: '48px', bottom: 0, left: 0, maxWidth: '80vw', backgroundColor: tokens.colorNeutralBackground1, boxShadow: tokens.shadow28 } },
+  item: { display: 'flex', alignItems: 'center' },
+  pick: { flex: 1, minWidth: 0, justifyContent: 'flex-start', fontWeight: tokens.fontWeightRegular, '& span': { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } },
+  middle: { display: 'flex', flexDirection: 'column', minHeight: 0, minWidth: 0, flex: '1 1 320px', position: 'relative' },
+  scroll: { flex: 1, overflowY: 'auto', padding: '16px', minHeight: 0 },
+  column: { margin: '0 auto', width: '100%', display: 'flex', flexDirection: 'column', gap: '16px' },
+  mine: { alignSelf: 'flex-end', maxWidth: '85%', padding: '10px 14px', borderRadius: tokens.borderRadiusXLarge, backgroundColor: tokens.colorBrandBackground2, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' },
+  answer: { overflowWrap: 'anywhere', '& p': { margin: '0 0 8px' }, '& table': { borderCollapse: 'collapse', display: 'block', overflowX: 'auto' }, '& td, & th': { padding: '4px 8px', border: `1px solid ${tokens.colorNeutralStroke2}` } },
+  tools: { display: 'flex', gap: '2px', alignItems: 'center' },
+  composer: { padding: '8px 16px 14px' },
+  down: { position: 'absolute', bottom: '130px', left: '50%', transform: 'translateX(-50%)' },
+  // Hidden, not removed: what was just typed is still on its way to the server.
+  gone: { display: 'none' },
+  details: { '@media (max-width: 900px)': { display: 'flex', width: 'auto !important', maxWidth: 'none !important' } },
+  app: { flex: 1, borderLeft: `1px solid ${tokens.colorNeutralStroke2}`, overflowY: 'auto', minHeight: 0, padding: '16px', backgroundColor: tokens.colorNeutralBackground1, display: 'flex', flexDirection: 'column', gap: '12px' },
+  row: { display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' },
+});
+
+/** Wide windows show the list beside the chat, as long as the person wants it. Narrow ones lay it over the chat when asked. */
+function List({ id, open, app }: { id: string; open: boolean; app: boolean }) {
+  const s = useStyles();
+  const { go, act, pref, setPref } = useStudio();
+  const arrows = useArrowNavigationGroup({ axis: 'both', circular: true });
+  const size = useWidth(pref<number>('chat.list_width'), (n) => void act(() => setPref('chat.list_width', n)), 180, 480);
+  const [find, setFind] = useState('');
+  const [archived, setArchived] = useState(false);
+  const [rename, setRename] = useState<ChatCard | null>(null);
+  const [gone, setGone] = useState<ChatCard | null>(null);
+  const [name, setName] = useState('');
+  const { data, again } = useData<ChatCard[]>(`chats?search=${encodeURIComponent(find)}`);
+  const [marked, setMarked] = useState('');
+  const named = data?.find((c) => c.id === (marked || id));
+  useCommand('app.rename', named ? () => { setName(named.title); setRename(named); } : null);
+  const mark = (c: ChatCard, body: object) => void act(() => patch(`chats/${c.id}`, body)).then(again);
+  if (!open && !pref<boolean>('chat.list')) return null;
+  const row = (c: ChatCard) => (
+    <div key={c.id} className={s.item}>
+      <Button appearance={c.id === id ? 'secondary' : 'subtle'} size="small" className={s.pick} icon={c.pinned ? <PinFilled /> : undefined} onClick={() => go(`/chat/${c.id}`)} title={c.title} onFocus={() => setMarked(c.id)}><span>{c.title}</span></Button>
+      <Menu><MenuTrigger disableButtonEnhancement><Button size="small" appearance="subtle" icon={<MoreHorizontalRegular />} aria-label={`More for ${c.title}`} /></MenuTrigger>
+        <MenuPopover><MenuList>
+          <MenuItem onClick={() => mark(c, { pinned: !c.pinned })}>{c.pinned ? 'Unpin' : 'Pin'}</MenuItem>
+          <MenuItem onClick={() => { setName(c.title); setRename(c); }}>Rename</MenuItem>
+          <MenuItem onClick={() => mark(c, { archived: !c.archived })}>{c.archived ? 'Restore' : 'Archive'}</MenuItem>
+          <MenuItem onClick={() => setGone(c)}>Delete</MenuItem>
+        </MenuList></MenuPopover></Menu>
+    </div>
+  );
+  const chats = (data ?? []).filter((c) => c.archived === archived);
+  const [pinned, others] = [chats.filter((c) => c.pinned), chats.filter((c) => !c.pinned)];
+  return (
+    <div className={mergeClasses(s.panel, app && s.sideApp, open && s.open)} style={{ width: size.width }}>
+    <Splitter label="Width of the list of chats" side="right" size={size} />
+    <aside className={s.side} aria-label="Chats">
+      <Button icon={<AddRegular />} onClick={() => go('/chat')}>New chat</Button>
+      <Input size="small" value={find} onChange={(_, d) => setFind(d.value)} contentBefore={<SearchRegular />} placeholder="Search chats" aria-label="Search chats" />
+      <div {...arrows} style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+        {pinned.length > 0 && <Soft>Pinned</Soft>}{pinned.map(row)}
+        {pinned.length > 0 && others.length > 0 && <Soft>Recent</Soft>}{others.map(row)}
+      </div>
+      {data?.length === 0 && <Soft>{find ? 'No chat fits.' : 'No chats yet.'}</Soft>}
+      <Button size="small" appearance="transparent" onClick={() => setArchived(!archived)}>{archived ? 'Show current chats' : 'Show archived chats'}</Button>
+      <Ask open={!!rename} title="Rename chat" yes="Rename" blocked={!name.trim()} onNo={() => setRename(null)} onYes={() => { if (rename) mark(rename, { name }); setRename(null); }}><Input value={name} onChange={(_, d) => setName(d.value)} aria-label="Name" style={{ width: '100%' }} /></Ask>
+      <Ask open={!!gone} danger title="Delete this chat?" text="Its messages are deleted for good. Apps that you saved stay." yes="Delete" onNo={() => setGone(null)} onYes={() => { const c = gone; setGone(null); if (c) void act(() => remove(`chats/${c.id}`)).then((ok) => { again(); if (ok && c.id === id) go('/chat'); }); }} />
+    </aside></div>
+  );
+}
+
+function Bubble({ m, last, busy, onAnswers, onEdit, onAgain }: { m: Message; last: boolean; busy: boolean; onAnswers: (v: Values) => void; onEdit: () => void; onAgain: () => void }) {
+  const s = useStyles();
+  const { go } = useStudio();
+  const copy = useCopy();
+  const used = m.extra.used;
+  const tools = (
+    <div className={s.tools}>
+      <Tooltip content="Copy" relationship="label"><Button size="small" appearance="subtle" icon={<CopyRegular />} onClick={() => copy(m.text)} /></Tooltip>
+      {m.role === 'user' && !busy && <Tooltip content="Edit and send again" relationship="label"><Button size="small" appearance="subtle" icon={<EditRegular />} onClick={onEdit} /></Tooltip>}
+      {m.role !== 'user' && last && !busy && <Tooltip content="Answer again" relationship="label"><Button size="small" appearance="subtle" icon={<ArrowClockwiseRegular />} onClick={onAgain} /></Tooltip>}
+      <Soft>{m.extra.by ? `${m.extra.by}, ` : ''}{ago(m.at)}{m.extra.stopped ? ', stopped' : ''}{used ? `, ${(used.read ?? 0).toLocaleString()} tokens read, ${(used.written ?? 0).toLocaleString()} written` : ''}</Soft>
+    </div>
+  );
+  if (m.role === 'user') return <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-end' }}><div className={s.mine}>{m.text}{m.extra.files?.map((f) => <div key={f.name}><Badge appearance="outline" icon={<AttachRegular />}>{f.name}</Badge></div>)}</div>{tools}</div>;
+  return (
+    <div>
+      <div className={s.answer}><Safe text={m.text} /></div>
+      {m.extra.changes && m.extra.changes.length > 0 && <Card size="small"><Text weight="semibold">What changes</Text><ul style={{ margin: 0, paddingLeft: 18 }}>{m.extra.changes.map((c) => <li key={c}>{c}</li>)}</ul></Card>}
+      {last && m.extra.questions && <Card><Surface message={m.extra.questions} onEvent={(name, values) => { if (name === 'answer') onAnswers(values); }} /></Card>}
+      {m.extra.extensions && m.extra.extensions.length > 0 && <Card size="small"><Text>An extension can do this. Look at what it may do and install it, then ask again.</Text><div><Button size="small" onClick={() => go(`/extensions?show=${m.extra.extensions?.join(',')}`)}>Look at the extension</Button></div></Card>}
+      {tools}
+    </div>
+  );
+}
+function DraftPanel({ id, chat, again, shown, onHide }: { id: string; chat: ChatData; again: () => void; shown: boolean; onHide: () => void }) {
+  const s = useStyles();
+  const { act, go, setDirty, pref, setPref, tell } = useStudio();
+  const size = useWidth(pref<number>('chat.details_width'), (n) => void act(() => setPref('chat.details_width', n)), 300, 900);
+  const draft = chat.draft;
+  const [values, setValues] = useState<Values>(draft?.values ?? {});
+  const [known, setKnown] = useState(draft);
+  const [tab, setTab] = useState('');
+  const [technical, setTechnical] = useState(pref<string>('apps.view') === 'technical');
+  const [steps, setSteps] = useState<DraftSteps | null>(null);
+  // A new answer of the assistant brings new values. What the person typed goes to the server first, so nothing is lost.
+  if (draft && JSON.stringify(draft) !== JSON.stringify(known)) { setKnown(draft); setValues(draft.values); }
+  const { data: runs } = useData<RunCard[]>(draft?.saved ? `apps/${draft.saved}/runs` : null);
+  const { data: run } = useData<Run>(runs?.[0] ? `runs/${runs[0].id}` : null);
+  const definition = draft?.definition as Definition;
+  const changed = JSON.stringify(values) !== JSON.stringify(known?.values);
+  useEffect(() => {
+    let current = true;
+    const timer = setTimeout(() => {
+      post<DraftSteps>('draft', { definition, values }).then((d) => { if (current) setSteps(d); }, (e: Error) => { if (current) setSteps({ workflow: null, gaps: [], problems: [e.message], lines: [] }); });
+      if (changed) void post(`chats/${id}/answers`, { values }).catch(() => undefined);
+    }, 350);
+    return () => { current = false; clearTimeout(timer); };
+  }, [definition, values, changed, id]);
+  useEffect(() => { setDirty('draft', changed); return () => setDirty('draft', false); }, [changed, setDirty]);
+  if (!draft) return null;
+  const save = () => void act(async () => {
+    const body = { definition, values, conversation: id };
+    const saved = draft.saved ? await put<AppDetail>(`apps/${draft.saved}`, body) : await post<AppDetail>('apps', body);
+    setDirty('draft', false);
+    tell(draft.saved ? `Version ${saved.version} is saved.` : 'Saved as an app.', 'success');
+    if (draft.saved) again(); else go(`/apps/${saved.id}`);
+  });
+  const missing = steps?.gaps ?? [];
+  return (
+    <div className={mergeClasses(s.panel, shown ? s.details : s.gone)} style={{ width: size.width, maxWidth: '62%' }}>
+    <Splitter label="Width of the draft" side="left" size={size} />
+    <section className={s.app} aria-label="App from this chat">
+      <div className={s.row}>
+        <Icon name={definition.icon} /><div style={{ flex: 1, minWidth: 140 }}><Text as="h2" size={400} weight="semibold" block style={{ margin: 0 }}>{definition.name}</Text><Soft>{draft.saved ? (draft.pending || changed ? 'Changes are not applied yet' : 'Saved') : 'Draft, not saved yet'}{steps?.when ? `. ${steps.when}` : ''}</Soft></div>
+        <Button size="small" onClick={() => setTechnical(!technical)}>{technical ? 'Normal view' : 'Technical view'}</Button>
+        {draft.saved && <Button size="small" onClick={() => go(`/apps/${draft.saved}`)}>Open app</Button>}
+        <Button size="small" appearance="primary" disabled={!!draft.saved && !draft.pending && !changed} onClick={save}>{draft.saved ? 'Apply changes' : 'Save as App'}</Button>
+        <Tooltip content="Hide the draft" relationship="label"><Button size="small" appearance="subtle" icon={<DismissRegular />} onClick={onHide} /></Tooltip>
+      </div>
+      {missing.length > 0 && <MessageBar intent="info"><MessageBarBody>Still missing: {[...new Set(missing.map((g) => (g.column ? `${g.label}` : g.label)))].slice(0, 4).join(', ')}. You can save it and fill this in later.</MessageBarBody></MessageBar>}
+      {steps?.problems.map((p) => <MessageBar key={p} intent="warning"><MessageBarBody>{p}</MessageBarBody></MessageBar>)}
+      {technical
+        ? steps?.workflow ? <><Suspense fallback={<Spinner />}><FlowPicture steps={steps.workflow.steps} run={null} when={steps.when ?? ''} /></Suspense>{steps.lines.map((l) => <div key={l.id}><Text weight="semibold">{l.title}</Text><br /><Soft>{l.settings}</Soft></div>)}</> : <Soft>The steps appear here as soon as nothing is missing.</Soft>
+        : <AppView definition={definition} values={values} onValues={setValues} app={draft.saved} run={run} runs={runs ?? []} gaps={missing} onOpenRun={(r) => go(`/activity/${r}`)} tab={tab} onTab={setTab} />}
+    </section></div>
+  );
+}
+
+/** Who answers, and with which model. A paid one can be chosen only after its costs were agreed to, in Settings. */
+function Models() {
+  const { act, may, go } = useStudio();
+  const { data, again } = useData<{ providers: { name: string; title: string; ready: boolean; paid: boolean; agreed: boolean }[]; provider: string; model: string }>('models');
+  const { data: models } = useData<string[]>(data ? `models/${data.provider}` : null);
+  if (!data) return null;
+  const choose = (body: object) => void act(() => put('models', body)).then(again);
+  return (
+    <>
+      <Select size="small" aria-label="Who answers" value={data.provider} disabled={!may('manage')} onChange={(_, d) => { const p = data.providers.find((x) => x.name === d.value); if (p?.paid && !p.agreed) go('/settings?group=Assistant'); else choose({ provider: d.value }); }}>
+        {data.providers.map((p) => <option key={p.name} value={p.name} disabled={!p.ready && p.name !== data.provider}>{p.title}{p.ready ? '' : ' (not set up)'}</option>)}
+      </Select>
+      {!!models?.length && <Select size="small" aria-label="Model" value={data.model} disabled={!may('manage')} onChange={(_, d) => choose({ provider: data.provider, model: d.value })}><option value="">Standard model</option>{models.map((m) => <option key={m}>{m}</option>)}</Select>}
+    </>
+  );
+}
+
+const WIDTHS: Record<string, string> = { normal: '760px', wide: '1080px', full: 'none' };
+export default function Chat({ id }: { id: string }) {
+  const s = useStyles();
+  const { go, act, query, pref, setPref, answers, may } = useStudio();
+  const { data, problem, again } = useData<ChatData>(id ? `chats/${id}` : null);
+  const key = `draft:${id || 'new'}`;
+  const [text, setText] = useState(() => sessionStorage.getItem(key) ?? '');
+  const [at, setAt] = useState(key);
+  const [replace, setReplace] = useState<number | null>(null);
+  const [files, setFiles] = useState<{ name: string; text: string }[]>([]);
+  const [open, setOpen] = useState(false);
+  const [picking, setPicking] = useState(false);
+  const [end, setEnd] = useState(true);
+  const scroll = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLTextAreaElement>(null);
+  const picker = useRef<HTMLInputElement>(null);
+  if (at !== key) { setAt(key); setText(sessionStorage.getItem(key) ?? ''); setReplace(null); setFiles([]); }
+  const keeps = pref<boolean>('privacy.drafts');
+  useEffect(() => { if (text && keeps) sessionStorage.setItem(key, text); else sessionStorage.removeItem(key); }, [key, text, keeps]);
+  const live = id ? answers[id] : undefined;
+  const busy = !!data?.busy || (!!live && !live.problem);
+  const trouble = live?.problem || data?.problem || '';
+  const send = useCallback(async (said: string) => {
+    if (!said.trim()) return;
+    await act(async () => {
+      const chat = id || (await post<{ id: string }>('chats')).id;
+      await post(`chats/${chat}/messages`, { text: said, files, replace });
+      sessionStorage.removeItem(key);
+      setText(''); setFiles([]); setReplace(null); setEnd(true);
+      if (id) again(); else go(`/chat/${chat}`);
+    });
+  }, [act, id, files, replace, key, again, go]);
+  const asked = query.get('ask');
+  const started = useRef('');
+  useEffect(() => {
+    if (!id && asked && started.current !== asked && may('edit')) { started.current = asked; void Promise.resolve().then(() => send(asked)); }
+  }, [id, asked, send, may]);
+  useCommand('chat.new', () => { go('/chat'); box.current?.focus(); });
+  // Follows the answer only while the person is at the end, and while it is written only if they want that.
+  const follow = pref<boolean>('chat.follow');
+  useEffect(() => { if (end && (follow || !busy) && scroll.current) scroll.current.scrollTop = scroll.current.scrollHeight; }, [data, live, end, follow, busy]);
+  const [list, details] = [pref<boolean>('chat.list'), pref<boolean>('chat.details')];
+  // In a narrow window the list lies over the chat and is asked for each time.
+  const wide = () => window.matchMedia(data?.draft ? '(min-width: 1201px)' : '(min-width: 901px)').matches;
+  const showList = () => { if (wide()) void act(() => setPref('chat.list', !list)); else setOpen(!open); };
+  const showDetails = () => void act(() => setPref('chat.details', !details));
+  useCommand('view.list', showList);
+  useCommand('view.details', data?.draft ? showDetails : null);
+  const addFolder = (path: string) => { setPicking(false); void act(async () => { const found = await get<{ text: string }>(`listing?path=${encodeURIComponent(path)}`); setFiles((old) => [...old.filter((f) => f.name !== `${path}\\`), { name: `${path}\\`, text: found.text }].slice(0, 5)); }); };
+  const column = { maxWidth: WIDTHS[pref<string>('chat.width')] ?? '760px' };
+  const attach = async (list: FileList | null) => {
+    await act(async () => {
+      const found = await Promise.all([...(list ?? [])].slice(0, 5).map(async (f) => { if (f.size > 200_000) throw new Error(`${f.name} is larger than 200 KB.`); return { name: f.name, text: await f.text() }; }));
+      setFiles((old) => [...old, ...found].slice(0, 5));
+    });
+  };
+  const withEnter = pref<string>('chat.send') === 'enter';
+  const messages = data?.messages ?? [];
+  const consent = trouble.startsWith('consent:');
+  return (
+    <div className={mergeClasses(s.frame, !!data?.draft && s.withApp)}>
+      <List id={id} open={open} app={!!data?.draft} />
+      <div className={s.middle}>
+        <div className={s.row} style={{ padding: '8px 16px 0' }}><Button size="small" appearance="subtle" icon={<HistoryRegular />} aria-expanded={open || list} onClick={showList}>Chats</Button><span style={{ flex: 1 }} /><Models />{data?.draft && <Button size="small" appearance="subtle" icon={<PanelRightRegular />} aria-pressed={details} onClick={showDetails}>Draft</Button>}</div>
+        <div className={s.scroll} ref={scroll} onScroll={(e) => { const x = e.currentTarget; setEnd(x.scrollHeight - x.scrollTop - x.clientHeight < 60); }}>
+          <div className={s.column} style={column} aria-live="polite">
+            {!id && !asked && (
+              <div style={{ textAlign: 'center', paddingTop: '8vh' }}>
+                <img src="/mark.png" alt="" width={120} height={60} /><h1 style={{ fontSize: 24, margin: '12px 0' }}>What should happen by itself?</h1>
+                {pref<boolean>('chat.suggestions') && <div style={{ display: 'grid', gap: 8 }}>{EXAMPLES.map((e) => <Card key={e} size="small" onClick={() => { setText(e); box.current?.focus(); }}><Text align="start">{e}</Text></Card>)}</div>}
+              </div>
+            )}
+            {id && !data && !problem && <Loading />}
+            {problem && <MessageBar intent="error"><MessageBarBody>{problem}</MessageBarBody></MessageBar>}
+            {messages.map((m, n) => <Bubble key={m.id} m={m} last={n === messages.length - 1} busy={busy} onAnswers={(v) => void act(() => post(`chats/${id}/answers`, { values: v })).then(again)} onEdit={() => { setReplace(m.id); setText(m.text); box.current?.focus(); }} onAgain={() => void act(() => post(`chats/${id}/again`)).then(again)} />)}
+            {busy && <div className={s.answer}>{live?.text ? <Safe text={live.text} /> : <Spinner size="tiny" label="Thinking" style={{ justifyContent: 'flex-start' }} />}</div>}
+            {trouble && !busy && (
+              <MessageBar intent={consent ? 'warning' : 'error'} layout="multiline"><MessageBarBody>{consent ? trouble.slice(8) : trouble}</MessageBarBody>
+                <MessageBarActions>
+                  {consent ? may('manage') && <Button size="small" onClick={() => go('/settings?group=Assistant')}>Look at the costs</Button> : <Button size="small" onClick={() => void act(() => post(`chats/${id}/again`)).then(again)}>Try again</Button>}
+                </MessageBarActions>
+              </MessageBar>
+            )}
+          </div>
+        </div>
+        {!end && <Button className={s.down} size="small" shape="circular" icon={<ArrowDownRegular />} aria-label="Go to the newest message" onClick={() => setEnd(true)} />}
+        <div className={s.composer}><div className={s.column} style={{ gap: 6, ...column }}>
+          {replace !== null && <MessageBar><MessageBarBody>You are changing an earlier message. What came after it is replaced.</MessageBarBody><MessageBarActions><Button size="small" onClick={() => { setReplace(null); setText(''); }}>Cancel</Button></MessageBarActions></MessageBar>}
+          {files.length > 0 && <div className={s.row}>{files.map((f, n) => <Button key={n} size="small" icon={<DismissRegular />} iconPosition="after" aria-label={`Remove ${f.name}`} onClick={() => setFiles(files.filter((_, i) => i !== n))}>{f.name}</Button>)}</div>}
+          <Textarea ref={box} value={text} disabled={!may('edit')} onChange={(_, d) => setText(d.value)} rows={3} resize="vertical" aria-label="Message" placeholder={data?.draft ? 'Say what to change, for example: Add a chart of execution duration' : 'Say what should happen by itself'}
+            onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing && (withEnter ? !e.shiftKey && !e.ctrlKey : e.ctrlKey)) { e.preventDefault(); e.stopPropagation(); if (!busy) void send(text); } }} />
+          <div className={s.row}>
+            <input ref={picker} type="file" multiple hidden accept=".txt,.md,.csv,.json,.yaml,.yml,.xml,.log,.ini,.toml,text/*" onChange={(e) => { void attach(e.target.files); e.target.value = ''; }} />
+            <Tooltip content="Attach text files" relationship="label"><Button appearance="subtle" icon={<AttachRegular />} disabled={!may('edit')} onClick={() => picker.current?.click()} /></Tooltip>
+            {may('computer') && <Tooltip content="Add a folder of this computer" relationship="label"><Button appearance="subtle" icon={<FolderAddRegular />} disabled={!may('edit')} onClick={() => setPicking(true)} /></Tooltip>}
+            {picking && <PlaceDialog kind="folder" start="" onClose={() => setPicking(false)} onPick={addFolder} />}
+            <Soft>{withEnter ? 'Enter sends, Shift+Enter makes a new line' : 'Ctrl+Enter sends'}</Soft><span style={{ flex: 1 }} />
+            {busy ? <Button icon={<StopRegular />} onClick={() => void act(() => post(`chats/${id}/stop`))}>Stop</Button> : <Button appearance="primary" icon={<SendRegular />} disabled={!text.trim() || !may('edit')} onClick={() => void send(text)}>Send</Button>}
+          </div>
+        </div></div>
+      </div>
+      {data?.draft && <DraftPanel key={id} id={id} chat={data} again={again} shown={details} onHide={showDetails} />}
+    </div>
+  );
+}

@@ -1,0 +1,32 @@
+import os
+import tempfile
+from pathlib import Path
+
+import pytest
+
+# Beside the project, because the Temp folder of this computer is emptied by a scheduled task.
+WORK = Path(__file__).resolve().parents[1] / '.work' / 'tests'
+WORK.mkdir(parents=True, exist_ok=True)
+tempfile.tempdir = str(WORK)
+# Never on the desktop of the person who works here, whatever the shell says. See scripts/quiet.py.
+os.environ['QT_QPA_PLATFORM'] = 'offscreen'
+os.environ['AUTOPILOT_NEXT_QUIET'] = '1'
+# The real fonts of Windows, because widths depend on them.
+if Path('C:/Windows/Fonts').is_dir():
+    os.environ.setdefault('QT_QPA_FONTDIR', 'C:/Windows/Fonts')
+
+
+@pytest.fixture
+def root(tmp_path, monkeypatch) -> Path:
+    home = tmp_path / 'home'
+    home.mkdir()
+    monkeypatch.setenv('AUTOPILOT_NEXT_HOME', str(home))
+    return home
+
+
+@pytest.fixture
+def executor(root):
+    from autopilot_next.agent.executor import Executor
+    from autopilot_next.persistence.database import Database
+
+    return Executor(Database(root / 'studio-next.sqlite'))

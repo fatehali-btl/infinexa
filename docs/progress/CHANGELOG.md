@@ -1,0 +1,41 @@
+# Changelog
+
+## 0.3.0, 2026-12-24
+
+Not released.
+
+- Tests, builds and browsers run where nobody sees or hears them. One command with a mode for each kind of test.
+- Technical view: add, connect, map, try and remove steps by hand, undo and redo. Conditions on whether files were found.
+- Apps start after another app, a commit, a changed, renamed or deleted file, signing in, or a call with a key.
+- Chat with panels that can be moved or closed, choice of the model, folders, pinned chats. Memory that the person controls.
+- Suggestions that are off until wanted. Do not disturb, quiet hours, sound. Accents, text of code, dates and times.
+- Settings in groups with search, places where a person is signed in, keeping runs and chats for a chosen time.
+- Extensions can be written, checked and packed in developer mode. My Apps with groups, sharing and more templates.
+- One engineering rule for each of 46 areas. Lists of settings and shortcuts are made from the code.
+
+## 0.2.0, 2026-12-24
+
+Not released.
+
+- One web interface for browser and desktop: Home, Chat, My Apps, Automations, Activity, Approvals, Templates, Extensions, Connections, Devices, Settings, Help.
+- The assistant makes apps with their own interface from the capabilities that are installed. Normal and technical view, versions, export, import, duplicate.
+- Changes in words with a list of differences. Try again after a failure without repeating what worked.
+- Extensions with computed permissions, update, rollback, tools for authors, OpenAPI. Four examples.
+- Web checks with charts, notices, reading of saved emails, duplicates, questions during a run, work with Excel and CSV.
+- Workspaces, six roles, sign-in with password. Search and commands with Ctrl+K, own shortcuts, preferences for person and workspace.
+- Engineering rules with a tool that finds and checks them. All checks run with one command.
+- The first window stays available with `--classic`.
+
+## 0.1.0, 2026-12-24
+
+First version. Not released.
+
+- Window with Home, Assistant, My automations, Templates, Approvals, Activity, Integrations, Settings; light and dark.
+- Assistant with six providers and a built-in guide that needs none. Questions in forms.
+- Review, preview without effect, approval of one exact version, rejection, audit list.
+- Background process with 12 local actions, schedules, arriving files, pause, emergency stop.
+- Builder with list and diagram, undo, versions, 11 templates.
+- Optional n8n with web calls, Jira, GitHub, GitLab, Slack, Teams, Gmail, Outlook.
+- Package with installation, update, rollback and removal.
+
+Defects found on the way: [BACKLOG](../sdlc/BACKLOG.md#defects-found-and-fixed).

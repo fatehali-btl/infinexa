@@ -1,0 +1,95 @@
+/** Pieces that all pages use, so that the same thing looks and behaves the same everywhere. */
+import {
+  Badge, Button, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, makeStyles, mergeClasses, Spinner, Text, tokens,
+} from '@fluentui/react-components';
+import {
+  AlertRegular, AppsListRegular, ArrowMoveRegular, BotRegular, BranchForkRegular, BranchRegular, CheckmarkCircleFilled, ChatRegular, ClockRegular, CodeRegular,
+  CopyRegular, DataTrendingRegular, DesktopRegular, DocumentMultipleRegular, DocumentRegular, ErrorCircleFilled, FilterRegular, FlashRegular, FolderRegular,
+  GlobeRegular, GridRegular, HardDriveRegular, SearchRegular, SendRegular, ShieldRegular, SubtractCircleRegular, WarningFilled,
+} from '@fluentui/react-icons';
+import type { ComponentType, ReactNode } from 'react';
+import type { Group } from './types';
+
+export { ago } from './times';
+
+const ICONS: Record<string, ComponentType> = {
+  bolt: FlashRegular, bell: AlertRegular, branch: BranchRegular, git: BranchRegular, merge: BranchForkRegular, chart: DataTrendingRegular, chat: ChatRegular,
+  code: CodeRegular, computer: DesktopRegular, copy: CopyRegular, drive: HardDriveRegular, export: ArrowMoveRegular, files: DocumentMultipleRegular,
+  filter: FilterRegular, globe: GlobeRegular, grid: GridRegular, list: AppsListRegular, search: SearchRegular, send: SendRegular, shield: ShieldRegular,
+  template: DocumentRegular, folder: FolderRegular, assistant: BotRegular,
+};
+const useStyles = makeStyles({
+  page: { maxWidth: '1100px', margin: '0 auto', padding: '24px 28px 48px', display: 'flex', flexDirection: 'column', gap: '20px', '@media (max-width: 640px)': { padding: '16px 14px 32px' } },
+  wide: { maxWidth: '1400px' },
+  head: { display: 'flex', alignItems: 'flex-start', gap: '12px', flexWrap: 'wrap' },
+  grow: { flex: '1 1 260px', minWidth: 0 },
+  actions: { display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' },
+  title: { margin: 0, fontSize: tokens.fontSizeBase600, lineHeight: tokens.lineHeightBase600, fontWeight: tokens.fontWeightSemibold, overflowWrap: 'anywhere' },
+  soft: { color: tokens.colorNeutralForeground3 },
+  empty: { display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', gap: '10px', padding: '48px 16px', color: tokens.colorNeutralForeground3 },
+  tile: { width: '36px', height: '36px', borderRadius: tokens.borderRadiusLarge, display: 'grid', placeItems: 'center', fontSize: '20px', flexShrink: 0, color: tokens.colorBrandForeground1, backgroundColor: tokens.colorBrandBackground2 },
+  state: { display: 'inline-flex', alignItems: 'center', gap: '6px', whiteSpace: 'nowrap' },
+  good: { color: tokens.colorPaletteGreenForeground1 }, bad: { color: tokens.colorPaletteRedForeground1 }, warning: { color: tokens.colorPaletteMarigoldForeground1 },
+});
+
+export function Page({ title, text, actions, wide, children }: { title: string; text?: ReactNode; actions?: ReactNode; wide?: boolean; children: ReactNode }) {
+  const s = useStyles();
+  return (
+    <div className={mergeClasses(s.page, wide && s.wide)}>
+      <div className={s.head}>
+        <div className={s.grow}><h1 className={s.title}>{title}</h1>{text && <Text className={s.soft}>{text}</Text>}</div>
+        {actions && <div className={s.actions}>{actions}</div>}
+      </div>
+      {children}
+    </div>
+  );
+}
+export function Icon({ name }: { name: string }) {
+  const Found = ICONS[name] ?? FlashRegular;
+  return <span className={useStyles().tile} aria-hidden><Found /></span>;
+}
+export function Empty({ text, children }: { text: string; children?: ReactNode }) {
+  return <div className={useStyles().empty}><img src="/mark.png" alt="" width={72} height={36} /><Text>{text}</Text>{children}</div>;
+}
+export function Loading() { return <Spinner label="Loading" style={{ padding: 40 }} />; }
+/** Soft for less important text. */
+export function Soft({ children }: { children: ReactNode }) { return <Text size={200} className={useStyles().soft}>{children}</Text>; }
+
+/** A state as symbol and word, so that colour never says it alone. */
+export function StateMark({ group, text }: { group: Group; text: string }) {
+  const s = useStyles();
+  const mark = {
+    good: <CheckmarkCircleFilled className={s.good} />, bad: <ErrorCircleFilled className={s.bad} />, warning: <WarningFilled className={s.warning} />,
+    busy: <span aria-hidden><Spinner size="extra-tiny" /></span>, waiting: <ClockRegular />, neutral: <SubtractCircleRegular />,
+  }[group];
+  return <span className={s.state}>{mark}<span>{text}</span></span>;
+}
+const APP_STATES: Record<string, [string, 'success' | 'warning' | 'danger' | 'informative' | 'brand']> = {
+  on: ['On', 'success'], ready: ['Ready', 'success'], off: ['Off', 'informative'], review: ['Needs approval', 'warning'], incomplete: ['Incomplete', 'warning'],
+  rejected: ['Not approved', 'danger'], blocked: ['Extension missing', 'danger'], problem: ['Problem', 'danger'], archived: ['Archived', 'informative'],
+};
+export function AppState({ state }: { state: string }) {
+  const [text, color] = APP_STATES[state] ?? [state, 'informative'];
+  return <Badge appearance="tint" color={color}>{text}</Badge>;
+}
+
+export function Ask({ open, title, text, yes, danger, onYes, onNo, children, blocked }: {
+  open: boolean; title: string; text?: string; yes: string; danger?: boolean; onYes: () => void; onNo: () => void; children?: ReactNode; blocked?: boolean;
+}) {
+  return (
+    <Dialog open={open} onOpenChange={(_, d) => { if (!d.open) onNo(); }}>
+      <DialogSurface>
+        <DialogBody>
+          <DialogTitle>{title}</DialogTitle>
+          <DialogContent>{text && <p style={{ marginTop: 0 }}>{text}</p>}{children}</DialogContent>
+          <DialogActions>
+            <Button onClick={onNo}>Cancel</Button>
+            <Button appearance="primary" disabled={blocked} onClick={onYes} style={danger ? { backgroundColor: tokens.colorPaletteRedBackground3 } : undefined}>{yes}</Button>
+          </DialogActions>
+        </DialogBody>
+      </DialogSurface>
+    </Dialog>
+  );
+}
+
+export const lasted = (seconds: number) => (seconds < 60 ? `${seconds.toFixed(1)} s` : `${Math.floor(seconds / 60)} min ${Math.round(seconds % 60)} s`);

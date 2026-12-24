@@ -1,0 +1,21 @@
+# Handover
+
+2026-12-24. Read [STATUS](STATUS.md) first.
+
+**State.** Version 0.3.0. All code is in the working tree, nothing was committed: the owner has not approved a commit. `.work/` is scratch and ignored by Git.
+
+**To continue.** `.\dev.ps1 test`, then TASK-206 in the [backlog](../sdlc/BACKLOG.md).
+
+**Worth knowing**
+
+- The interface must be built before the server can show it: `.\dev.ps1 build-web`. `test` and `build` do it themselves.
+- To look at it with empty data: set `AUTOPILOT_NEXT_HOME` to a scratch folder, then `.\dev.ps1 start`. Without it the program uses the real data folder.
+- `SHOTS=<folder>` makes the browser tests write pictures of every page. The pictures can contain names of the computer.
+- Somebody works at this computer. Everything runs through `scripts/quiet.py`; its watcher fails a run when a window opens, and says what a message box said.
+- `check.py unit` and `integration` can run at the same time (80 seconds). `ui` needs 65 seconds, `package` 3 minutes.
+- Browser tests use the installed Edge. Each file starts its own server and data folder.
+- Tests that start processes end them. If a run was interrupted, look for `autopilot_next` with a test folder and end only those.
+- A real n8n 2.49.9 for tests is installed by `.\dev.ps1 services` (about 24 minutes, 2.4 GB). Publishing in n8n is asynchronous. `client.py` waits; do not remove that.
+- `check_install.py` found faults that all other tests missed. Run it before you call a build good.
+- PyInstaller does not see `win32timezone`, the built interface and the sample extensions by itself. `scripts/package.py` names them.
+- `docs/engineering/RULE_INDEX.md`, `CLAUDE.md`, `.claude/rules` and `.cursor/rules` are made by `scripts/rules.py write`. Do not edit them. `SETTINGS_CATALOGUE.md` and `SHORTCUTS.md` are made by `scripts/catalogue.py write`.

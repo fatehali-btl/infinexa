@@ -1,0 +1,45 @@
+import { join } from 'node:path';
+import AxeBuilder from '@axe-core/playwright';
+import { expect, test } from './server';
+
+const shot = process.env.SHOTS;
+test.describe.configure({ mode: 'parallel' });
+const PAGES = ['/', '/chat', '/apps', '/automations', '/activity', '/approvals', '/templates', '/extensions', '/connections', '/devices', '/settings', '/settings?group=Shortcuts', '/settings?group=People', '/settings?group=Assistant', '/settings?group=Privacy', '/settings?group=Notifications', '/help', '/components'];
+for (const theme of ['light', 'dark', 'contrast'] as const) {
+  // In halves, because each page is looked at closely.
+  for (const half of [0, 1]) test(`every page is accessible, ${theme} ${half + 1}`, async ({ app }) => {
+    const call = (value: string) => app.evaluate(async (v) => (await fetch('/api/preferences/appearance.theme', { method: 'PUT', headers: { 'X-AutoPilot': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ value: v }) })).status, value);
+    expect(await call(theme)).toBe(200);
+    const found: string[] = [];
+    // An app with its steps, where most of the controls are.
+    const made = await app.evaluate(async () => { const headers = { 'X-AutoPilot': '1', 'Content-Type': 'application/json' }; const t = ((await (await fetch('/api/templates')).json()) as { id: string; definition: object; values: object }[]).find((x) => x.id === 'websites'); return ((await (await fetch('/api/apps', { method: 'POST', headers, body: JSON.stringify({ definition: t?.definition, values: t?.values, note: '' }) })).json()) as { id: string }).id; });
+    for (const path of [...PAGES.filter((_, n) => n % 2 === half), ...(half ? [`/apps/${made}`] : [])]) {
+      await app.goto(new URL(path, app.url()).href);
+      await app.getByRole('main').getByRole('heading').first().waitFor();
+      if (path.endsWith(made)) { await app.getByRole('button', { name: 'Technical view' }).click(); await app.locator('.react-flow__node').first().waitFor(); await app.getByLabel('Step', { exact: true }).selectOption({ index: 1 }); }
+      await app.waitForLoadState('networkidle').catch(() => undefined);
+      if (shot && theme !== 'contrast') await app.screenshot({ path: join(shot, `page${path.replace(/\W+/g, '-')}-${theme}.png`), fullPage: false });
+      const result = await new AxeBuilder({ page: app })
+        // Fluent UI puts these markers around groups. They pass the focus on and never keep it.
+        .exclude('[data-tabster-dummy]').withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
+      for (const v of result.violations) found.push(`${path} ${v.id}: ${v.nodes.slice(0, 3).map((n) => `${n.target.join(' ')} ${n.failureSummary?.split('\n')[1] ?? ''}`).join(' | ')}`);
+    }
+    expect(found).toEqual([]);
+  });
+}
+for (const [name, width, height] of [['phone', 375, 780], ['tablet', 820, 1100], ['zoomed', 680, 430]] as const) {
+  test(`nothing is cut off, ${name}`, async ({ app }) => {
+    await app.setViewportSize({ width, height });
+    for (const path of PAGES) {
+      await app.goto(new URL(path, app.url()).href);
+      await app.getByRole('main').getByRole('heading').first().waitFor();
+      const over = await app.evaluate(() => {
+        const main = document.querySelector('main');
+        const frame = [...document.querySelectorAll('main, header, header > *')].map((x) => x.getBoundingClientRect().right - innerWidth);
+        return Math.max(main ? main.scrollWidth - main.clientWidth : 0, ...frame);
+      });
+      if (shot && name === 'phone') await app.screenshot({ path: join(shot, `phone${path.replace(/\W+/g, '-')}.png`) });
+      expect(over, path).toBeLessThanOrEqual(1);
+    }
+  });
+}

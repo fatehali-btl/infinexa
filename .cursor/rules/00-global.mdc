@@ -1,0 +1,5 @@
+---
+description: Global rules
+alwaysApply: true
+---
+Read and follow `AGENTS.md` and `docs/engineering/00-global.md`.

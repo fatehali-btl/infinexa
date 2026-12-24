@@ -1,0 +1,8 @@
+-r runtime.in
+pyinstaller==6.20.0
+pytest
+pytest-xdist
+ruff==0.17.8
+pyright==1.1.414
+uv==0.14.0
+bcrypt

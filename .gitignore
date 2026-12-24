@@ -1,0 +1,21 @@
+.runtime/
+.venv/
+.work/
+build/
+dist/
+__pycache__/
+*.py[cod]
+*.sqlite*
+*.log
+.pytest_cache/
+.ruff_cache/
+.coverage
+node_modules/
+.env*
+# Pictures made by the browser tests and scripts/screenshots.py. They show folders of the computer they were made on.
+docs/screenshots/
+*.db
+*.pem
+*.key
+*.tsbuildinfo
+.claude/settings.local.json

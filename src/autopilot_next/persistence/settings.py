@@ -1,0 +1,47 @@
+"""Preferences. Secrets do not belong here, see kernel/vault.py."""
+
+import json
+from typing import Any
+
+from autopilot_next.persistence.database import Database
+
+DEFAULTS: dict[str, Any] = {
+    'theme': 'System',
+    'notify': 'All',
+    'told_about_tray': False,
+    'paused': False,
+    'advanced': False,
+    'provider': 'guide',
+    'model': '',
+    'ollama_address': 'http://127.0.0.1:11434',
+    'openai_address': 'https://api.openai.com/v1',
+    # Providers that charge for use and that the user agreed to, by name.
+    'paid_agreed': [],
+    'n8n_address': '',
+    # The credentials that this application made in n8n: {'address', 'agent', 'gateway', 'webhook'}.
+    'n8n_credentials': {},
+    'agent_port': 0,
+    'geometry': '',
+    # Counts changes of installed extensions, so that both processes notice them.
+    'extensions_revision': 0,
+    # What an extension needs to know, by its id. Keys are in the vault.
+    'extension_settings': {},
+    # Preferences of the web interface, by the keys of domain/preferences.py.
+    'preferences': {},
+    'shortcuts': {},
+}
+
+
+class Settings:
+    def __init__(self, database: Database):
+        self._database = database
+
+    def get(self, name: str) -> Any:
+        rows = self._database.read('select value from settings where name=?', name)
+        return json.loads(rows[0][0]) if rows else DEFAULTS[name]
+
+    def set(self, name: str, value: Any) -> None:
+        if name not in DEFAULTS:
+            raise KeyError(name)
+        with self._database.write() as c:
+            c.execute('insert or replace into settings values(?,?)', (name, json.dumps(value)))

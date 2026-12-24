@@ -1,0 +1,89 @@
+export type Kind =
+  | 'text' | 'long_text' | 'code' | 'folder' | 'app' | 'program' | 'files' | 'pattern' | 'branch' | 'number' | 'flag' | 'choice' | 'url' | 'table' | 'schedule' | 'automation';
+export type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
+export type Values = Record<string, Json>;
+
+export interface Column {
+  name: string; label: string; kind: Kind; help: string; default: Json; required: boolean; options: string[]; low: number; high: number; advanced: boolean;
+}
+export interface ShowIf { input: string; equals: Json }
+export interface Input extends Column { columns: Column[]; show_if?: ShowIf | null }
+export interface Schedule { on: boolean; cron: string; zone: string; missed: string }
+
+interface BlockBase { title: string; show_if: { input: string; equals: Json } | null }
+export type Block = BlockBase &
+  (
+    | { component: 'form'; inputs: string[] }
+    | { component: 'text'; text: string }
+    | { component: 'results'; order: 'steps' | 'failed_first'; filter: boolean; values: string[] }
+    | { component: 'summary' }
+    | { component: 'chart'; value: string; kind: 'line' | 'bar' }
+    | { component: 'files' }
+    | { component: 'history'; only: 'all' | 'problems' }
+  );
+export interface AppStep {
+  id: string; capability: string; version: number; title: string; params: Record<string, Json>; each: string; after: string[]; when: string;
+  files_from: string; timeout: number; retries: number;
+}
+export interface AppStart { kind: string; schedule: string; folder: string; branch?: string; follows?: string; pattern: string; event?: string; result?: string }
+export interface Definition {
+  format: string; name: string; description: string; icon: string; inputs: Input[]; trigger: AppStart;
+  steps: AppStep[]; on_failure: string; parallel: number; view: { title: string; blocks: Block[] }[]; extensions: Record<string, string>;
+}
+export interface Gap { input: string; label: string; row: number | null; column: string }
+
+export type Group = 'good' | 'bad' | 'busy' | 'waiting' | 'warning' | 'neutral';
+export interface RunCard {
+  id: string; workflow: string; name: string; state: string; group: Group; reason: string; started: number; finished: number | null; seconds: number;
+  seen: boolean; app?: string;
+}
+export interface RunStep {
+  id: string; title: string; capability: string; state: string; group: Group; detail: string; files: string[]; data: Record<string, Json>;
+  started: number | null; finished: number | null;
+}
+export interface Run extends RunCard { app: string; explanation: string; retry: boolean; steps: RunStep[] }
+
+export interface FlowStep { id: string; capability: string; title: string; params: Record<string, Json>; after: string[]; when: string; files_from: string }
+export interface Flow { name: string; owner: string; trigger: Record<string, Json>; steps: FlowStep[]; version?: number; active?: boolean; approved?: boolean }
+export interface Review {
+  version: number; when: string; risks: string[]; lines: { title: string; settings: string; access: string }[]; problems: { text: string }[];
+}
+export interface AppCard {
+  id: string; name: string; description: string; icon: string; version: number; pinned: boolean; archived: boolean; updated: number; state: string;
+  text: string; last: RunCard | null; category: string; trigger: string; workflow_id: string;
+}
+export interface AppDetail extends AppCard { definition: Definition; values: Values; workflow: Flow | null; review: Review | null; gaps: Gap[] }
+export interface DraftSteps { workflow: Flow | null; gaps: Gap[]; problems: string[]; lines: { id: string; title: string; settings: string }[]; when?: string }
+
+export interface PreferenceSpec {
+  key: string; group: string; label: string; help: string; kind: 'choice' | 'flag' | 'number' | 'list' | 'time'; options: [string, string][]; low: number; high: number;
+  scopes: string[]; words: string; default: Json; needs: [string, Json] | null; restart: string; may: boolean;
+}
+export interface Me {
+  user: string; name: string; role: string; may: string[]; workspace: string; workspaces: { id: string; name: string; role: string }[]; version: string;
+  preferences: Record<string, { value: Json; from: string; workspace: Json }>; shortcuts: Record<string, string>; local: boolean; schema: PreferenceSpec[];
+}
+export interface Notice { id: number; at: number; text: string; run: string; app: string; name: string }
+export interface State { agent: { ready: boolean; starting?: boolean; paused: boolean; running: number }; approvals: number; problems: number; notices: Notice[] }
+
+export interface Surface {
+  version: string;
+  createSurface: { surfaceId: string; catalogId: string; components: ({ id: string; component: string } & Record<string, Json>)[]; dataModel: Record<string, Json> };
+}
+export interface Message {
+  id: number; role: string; text: string; at: number;
+  extra: {
+    by?: string; app?: Definition; changes?: string[]; questions?: Surface | null; extensions?: string[]; unclear?: string[]; stopped?: boolean;
+    files?: { name: string; text: string }[]; used?: Record<string, number>;
+  };
+}
+export interface Chat {
+  id: string; messages: Message[]; draft: { definition: Definition; values: Values; saved: string; pending: boolean } | null; busy: boolean; text: string; problem: string;
+}
+export interface ChatCard { id: string; title: string; updated: number; pinned: boolean; archived: boolean }
+export interface Capability {
+  id: string; title: string; icon: string; category: string; summary: string; access: string; risk: string; needs_files: boolean; gives_files: boolean; runs_on: string; extension: string;
+  params: { name: string; label: string; kind: Kind; options: string[]; required: boolean }[]; outputs: { name: string; label: string; kind: Kind }[];
+}
+export interface Idea { key: string; app: string; name: string; title: string; why: string; ask: string }
+export interface Decision { run: string; step: string; text: string; asked: number; app: string; name: string }

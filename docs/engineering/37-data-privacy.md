@@ -1,0 +1,41 @@
+---
+covers: 37 data privacy
+paths:
+  - "src/autopilot_next/persistence/**"
+  - "src/autopilot_next/app/**"
+  - "src/autopilot_next/server/main.py"
+checks:
+  - python scripts/quiet.py python -m pytest tests/test_server.py tests/test_starts.py -n 6 -q
+---
+# Data and privacy
+
+## Purpose
+
+People know what is stored, and can delete it.
+
+## Mandatory
+
+- What leaves the computer is shown before: provider, address, content.
+- What is stored about a person is theirs: shown, changed and deleted in Settings.
+- Old runs and chats are deleted after the time that was chosen. Runs with an unknown result stay.
+
+## Recommended
+
+- Store the smallest part that does the job.
+
+## Prohibited
+
+- Telemetry
+- Names, addresses or paths of the user in tests, documents or requests
+
+## Shared components and services
+
+- `kernel/redaction.py`, `Services` for deleting after a time
+
+## Definition of done
+
+- A test deletes it and finds nothing left
+
+## Related rules
+
+[21-security](21-security.md), [23-credentials](23-credentials.md), [43-memory-suggestions](43-memory-suggestions.md)

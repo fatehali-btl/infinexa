@@ -1,0 +1,33 @@
+# AI
+
+A provider does one thing: it yields text. Everything after that is ordinary, tested code.
+
+1. `domain.capabilities.relevant()` picks the few actions that fit the words. Only these are sent, with the draft, and the home folder as `~`.
+2. The answer may end with a block of JSON, hidden while it streams.
+3. LangGraph runs write → check → (one correction → check). Only one correction, so costs have a limit.
+4. The draft is cleaned: owner and version from the model are ignored, programs, push and unnamed folders removed.
+5. `domain.apps.design` makes the app and its interface from the plan. The model does not write any interface. Missing texts are asked with an A2UI form in the chat, the rest in the form of the app.
+6. A wish to change an app gives a new definition. The differences are computed from both, and a person applies them.
+7. A person reviews, previews and approves. Then the [agent](DESKTOP_AGENT.md) works without AI.
+
+| Provider | Billing shown | Access |
+|---|---|---|
+| Built-in guide | None, works offline | `ai/composer.py`: matches words with the capabilities that are installed, also those of extensions. No model, no list of ready-made sentences. Understands simple English best |
+| Claude Code | Subscription of the user | Official command line, without tools, in an empty folder |
+| Ollama | None, local | Its local address |
+| Claude API | For each use | Official `anthropic` library, default `claude-opus-5-6` |
+| OpenAI, compatible | For each use | HTTP |
+
+LangChain Core and LangGraph carry the planning steps. Conversations and drafts are stored in our own database rather than a
+LangGraph checkpointer, because a draft must also survive without AI ([ADR-005](../decisions/ADR-005-ai-as-text.md)).
+Tracing to LangSmith is switched off. The Claude API can pass a refused request on to another model; this is
+deliberately not used, because the product promises never to change the model by itself.
+
+**Not covered is said.** Parts of a request that no capability fits are named, an extension that could do it is offered, and nothing similar takes its place.
+A wish to be asked first (“after my approval”) always adds that question before the step that reaches others.
+
+**Checked only with simulated servers.** See [BLOCKERS](../progress/BLOCKERS.md).
+
+**A2UI.** The renderer accepts a fixed subset of version 1.0: `createSurface`, `updateDataModel`, `updateComponents` for lists,
+`deleteSurface`, and read-only surfaces that grow. It validates a whole message before it changes anything. Functions, unknown
+components, handlers and other surfaces are refused. Apps use our own schema ([ADR-009](../decisions/ADR-009-apps-as-data.md)).

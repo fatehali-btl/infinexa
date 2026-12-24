@@ -1,0 +1,35 @@
+{
+  "n8n": "2.49.9",
+  "first_start_s": 10.5,
+  "idle_after_10_s": {
+    "working_set_mb": 530,
+    "private_mb": 534,
+    "processes": 3
+  },
+  "create_and_publish": {
+    "runs": 20,
+    "median_ms": 109,
+    "p90_ms": 140,
+    "max_ms": 844
+  },
+  "start_until_step_done_n8n": {
+    "runs": 20,
+    "median_ms": 141,
+    "p90_ms": 187,
+    "max_ms": 188
+  },
+  "start_until_step_done_local": {
+    "runs": 20,
+    "median_ms": 86,
+    "p90_ms": 109,
+    "max_ms": 156
+  },
+  "after_executions": {
+    "working_set_mb": 676,
+    "private_mb": 704,
+    "processes": 3
+  },
+  "stop_s": 0.2,
+  "restart_until_ready_s": 7.5,
+  "first_execution_after_restart_ms": 813
+}

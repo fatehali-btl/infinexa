@@ -1,0 +1,5 @@
+Pictures of AutoPilot Studio
+
+mark.png is the infinity mark from the approved Studio design (docs/ui-handoff).
+The other files, and the line drawings in icons.py, were drawn for Studio.
+Nothing here comes from an icon library, and nothing is downloaded.

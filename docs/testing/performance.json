@@ -1,0 +1,105 @@
+{
+  "starts": 8,
+  "first start of each, ms": {
+    "earlier": 831,
+    "next": 660
+  },
+  "earlier": {
+    "window ready, ms": {
+      "median": 841.9,
+      "p90": 886.3,
+      "n": 8
+    },
+    "idle working set, MB": {
+      "median": 107.4,
+      "p90": 107.6,
+      "n": 8
+    },
+    "idle private memory, MB": {
+      "median": 73.7,
+      "p90": 74.0,
+      "n": 8
+    },
+    "idle CPU, % of one core": {
+      "median": 0.0,
+      "p90": 2.1,
+      "n": 8
+    },
+    "peak working set, MB": {
+      "median": 107.9,
+      "p90": 108.1,
+      "n": 8
+    },
+    "page shown first time, ms": {
+      "median": 16.6,
+      "p90": 21.6,
+      "n": 64
+    },
+    "page shown again, ms": {
+      "median": 13.0,
+      "p90": 15.0,
+      "n": 320
+    },
+    "processes": 1
+  },
+  "next": {
+    "window ready, ms": {
+      "median": 680.0,
+      "p90": 755.0,
+      "n": 8
+    },
+    "idle working set, MB": {
+      "median": 145.6,
+      "p90": 146.0,
+      "n": 8
+    },
+    "idle private memory, MB": {
+      "median": 97.8,
+      "p90": 98.2,
+      "n": 8
+    },
+    "idle CPU, % of one core": {
+      "median": 0.5,
+      "p90": 1.0,
+      "n": 8
+    },
+    "peak working set, MB": {
+      "median": 161.9,
+      "p90": 162.1,
+      "n": 8
+    },
+    "page shown first time, ms": {
+      "median": 13.1,
+      "p90": 38.6,
+      "n": 80
+    },
+    "page shown again, ms": {
+      "median": 6.8,
+      "p90": 30.2,
+      "n": 400
+    },
+    "processes": 2
+  },
+  "only next": {
+    "check 50 steps, ms": {
+      "median": 1.9,
+      "p90": 2.2,
+      "n": 40
+    },
+    "draw 50 steps, ms": {
+      "median": 2.1,
+      "p90": 3.5,
+      "n": 40
+    },
+    "open a conversation of 200 messages, ms": {
+      "median": 11.9,
+      "p90": 20.7,
+      "n": 10
+    },
+    "run one small step with its history, ms": {
+      "median": 27.2,
+      "p90": 43.3,
+      "n": 30
+    }
+  }
+}

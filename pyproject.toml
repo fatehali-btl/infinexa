@@ -1,0 +1,70 @@
+[project]
+name = "autopilot-studio-next"
+description = "Automate daily work on your own computer by describing it in ordinary language."
+requires-python = ">=3.12,<3.13"
+dynamic = ["version"]
+# The exact versions with hashes are in requirements/*.txt.
+dependencies = [
+    "PySide6-Essentials==6.11.1",
+    "langchain-core==1.9.5",
+    "langgraph==1.2.12",
+    "pydantic==2.14.4",
+    "httpx==0.29.0",
+    "anthropic==1.17.0",
+    "fastapi==0.168.4",
+    "uvicorn==0.58.0",
+    "openpyxl==3.1.5",
+    "pywin32==312; sys_platform == 'win32'",
+    "tzdata; sys_platform == 'win32'",
+    "keyring>=25,<27; sys_platform != 'win32'",
+]
+
+[build-system]
+requires = ["setuptools"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.dynamic]
+version = { attr = "autopilot_next.__version__" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "tests"]
+addopts = "-ra --strict-markers -p no:cacheprovider"
+markers = ["live_n8n: needs the real n8n of .runtime/n8n"]
+filterwarnings = ["error::pytest.PytestUnhandledThreadExceptionWarning"]
+
+[tool.ruff]
+line-length = 160
+target-version = "py312"
+src = ["src", "scripts", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "N", "B", "BLE", "S", "UP", "C4", "SIM", "RET", "PTH", "PLE", "PLW", "RUF", "TRY2", "TRY4"]
+ignore = [
+    "RUF001", "RUF002", "RUF003", # Text on screen uses real typographic signs.
+    "RUF012", # Qt classes declare signals on the class.
+    "N818",   # Skip or Cancelled ends a step but is not an error.
+    "S603",   # Starting programs is the task of this application. No call uses a shell, and S602 and S605 stay on.
+    "S608",   # The parts joined into SQL are constants of this source. Values are always bound.
+    "C408",
+]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S", "N", "PLW1510", "BLE001"]
+"scripts/*" = ["S", "PLW1510", "E402", "E501"]
+"poc/*" = ["S", "PLW1510", "E402"]
+"src/autopilot_next/ui/toolkit/design.py" = ["E501"] # One rule of the style sheet on each line.
+"src/autopilot_next/ui/*" = ["N802", "N803", "N815"] # Names that Qt calls.
+
+[tool.ruff.format]
+quote-style = "single"
+
+[tool.pyright]
+include = ["src"]
+pythonVersion = "3.12"
+typeCheckingMode = "standard"
+venvPath = "."
+venv = ".venv"

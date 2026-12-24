@@ -1,0 +1,51 @@
+# Extensions
+
+Why they are like this: [ADR-010](../decisions/ADR-010-extensions.md). Rules: [19-extension-development](../engineering/19-extension-development.md).
+
+## Make one
+
+```powershell
+python -m autopilot_next --extensions new my-service
+```
+```powershell
+python -m autopilot_next --extensions openapi openapi.json my-service
+```
+```powershell
+python -m autopilot_next --extensions check my-service
+```
+```powershell
+python -m autopilot_next --extensions pack my-service
+```
+
+`new` makes a small working example. `openapi` turns a description of a REST service into capabilities and names what it left out.
+`check` shows the permissions that people will see. `pack` writes `<id>-<version>.apx` into the current folder. Install it under **Extensions**.
+
+## What is in extension.json
+
+| Field | Meaning |
+|---|---|
+| `id`, `name`, `publisher`, `version`, `api` | Identity. Each change needs a higher version |
+| `settings` | `text`, `address` or `secret`. Secrets go to the vault and can only be used to sign in or in a header |
+| `hosts` | Fixed addresses that actions may call. An address from a setting needs none |
+| `requires` | Other extensions with their lowest version |
+| `capabilities` | Title, summary, risk, `verbs` and `objects` by which the assistant finds it, `params`, `outputs`, one `action` |
+
+| Action | Does | Limits |
+|---|---|---|
+| `http` | One request, values in address and body, answers into outputs | https, or this computer. No redirect to another host |
+| `git` | One reading command in a chosen repository | Fixed list of commands and options |
+| `table` | `dedupe`, `split`, `filter`, `sort` on Excel and CSV | Writes new files only |
+
+Four examples come with the program: **Git insights**, **Table tools**, **Service desk** (with the simulated server `scripts/service_desk.py`) and **Jira Cloud**
+(only tried with a simulated Jira).
+
+## Life of an extension
+
+| Step | What happens |
+|---|---|
+| Install | Package is checked as a whole → permissions are shown → accepted → capabilities are in the catalogue at once, for assistant, builder and forms |
+| Use | The assistant offers an extension that is not installed when a request needs it |
+| Update | Only new permissions are asked for. Apps whose step now does something else need a new approval |
+| Roll back | To the version before. The last three are kept |
+| Switch off, remove | Apps stay, are blocked, and name the missing extension. Removing also deletes its keys |
+| Files changed on disk | Not used any more, with the reason |

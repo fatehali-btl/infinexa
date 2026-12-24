@@ -1,0 +1,6 @@
+---
+description: Changes in Git
+globs: .gitignore,.github/**,docs/progress/**
+alwaysApply: false
+---
+Before you change these files, read and follow `docs/engineering/31-git-changes.md`. It is the only place where the rules are written.

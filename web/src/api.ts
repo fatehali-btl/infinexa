@@ -1,0 +1,40 @@
+/** Requests to the server. A refusal arrives as Refused with a text for people. */
+export class Refused extends Error {
+  constructor(message: string, readonly status: number, readonly body: Record<string, unknown>) {
+    super(message);
+  }
+}
+
+export async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const raw = body instanceof Blob || typeof body === 'string';
+  let answer: Response;
+  try {
+    answer = await fetch(`/api/${path}`, {
+      method,
+      headers: { 'X-AutoPilot': '1', ...(raw ? {} : { 'Content-Type': 'application/json' }) },
+      body: method === 'GET' ? undefined : raw ? body : JSON.stringify(body ?? {}),
+    });
+  } catch {
+    throw new Refused('AutoPilot Studio is not running. Start it again.', 0, {});
+  }
+  const found = (await answer.json().catch(() => ({}))) as Record<string, unknown>;
+  if (!answer.ok) throw new Refused(String(found.message ?? found.detail ?? 'This did not work.'), answer.status, found);
+  return found as T;
+}
+
+/** A file that the server makes from a request. The browser saves it as a download. */
+export async function download(path: string, body: unknown): Promise<void> {
+  const answer = await fetch(`/api/${path}`, { method: 'POST', headers: { 'X-AutoPilot': '1', 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  if (!answer.ok) { const found = (await answer.json().catch(() => ({}))) as Record<string, unknown>; throw new Refused(String(found.message ?? found.detail ?? 'This did not work.'), answer.status, found); }
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(await answer.blob());
+  link.download = /filename="([^"]+)"/.exec(answer.headers.get('Content-Disposition') ?? '')?.[1] ?? 'file';
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 10_000);
+}
+
+export const get = <T>(path: string) => call<T>('GET', path);
+export const post = <T = unknown>(path: string, body?: unknown) => call<T>('POST', path, body);
+export const put = <T = unknown>(path: string, body?: unknown) => call<T>('PUT', path, body);
+export const patch = <T = unknown>(path: string, body?: unknown) => call<T>('PATCH', path, body);
+export const remove = (path: string) => call('DELETE', path);

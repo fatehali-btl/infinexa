@@ -1,0 +1,6 @@
+---
+description: Reviewing a change
+globs: src/**,web/src/**,scripts/**,.github/**
+alwaysApply: false
+---
+Before you change these files, read and follow `docs/engineering/39-code-review.md`. It is the only place where the rules are written.

@@ -1,0 +1,98 @@
+# Backlog
+
+Source files are below `src/autopilot_next/`, tests below `tests/`. Tests that ran and their results: [TEST_RESULTS](../testing/TEST_RESULTS.md).
+Every finished task was also used in the running program. "Blocker –" means none.
+
+## Finished
+
+| ID | Objective | Depends on | Prio | Accepted when | Status | Source | Tests | Blocker |
+|---|---|---|---|---|---|---|---|---|
+| TASK-001 | Audit, requirements | – | 1 | Every part of the old product is classified | Verified | – | – | – |
+| TASK-002 | Prove n8n | 001 | 1 | Five scenarios run in a real n8n | Verified | `engine/n8n` | `test_n8n_live.py` | – |
+| TASK-003 | Foundation, data, migrations | 001 | 1 | Data survives restart and update | Verified | `kernel`, `persistence` | `test_product.py` | – |
+| TASK-004 | Workflow model and validation | 003 | 1 | Unknown and dangerous input is refused | Verified | `domain` | `test_domain.py` | – |
+| TASK-005 | Local actions and executor | 004 | 1 | No effect without approval, none twice | Verified | `agent` | `test_engine.py` | – |
+| TASK-006 | Background process | 005 | 1 | Survives kill, refuses strangers | Verified | `agent/process.py`, `server.py` | `test_process.py` | – |
+| TASK-007 | Schedules and files | 005 | 1 | Starts once, handles missed starts and clock changes | Verified | `scheduling` | `test_scheduling.py` | – |
+| TASK-008 | Conversations, providers, planner | 004 | 1 | Draft from words, one correction, consent | Testing | `ai`, `app/assistant.py` | `test_ai.py` (simulated servers) | BLOCK-1 |
+| TASK-009 | Window and design | 003 | 1 | All pages, both themes, 100 to 200 % | Verified | `ui` | `test_ui.py` | – |
+| TASK-010 | Builder with list and diagram | 004, 009 | 1 | Both change the same data | Verified | `ui/pages/builder.py`, `ui/diagram.py`, `domain/editing.py` | `test_editing.py`, `test_ui.py` | – |
+| TASK-011 | Review, approval, rejection, activity | 006, 009 | 1 | Exactly the approved version runs | Verified | `app/services.py`, `ui/pages` | `test_ui.py` | – |
+| TASK-012 | Business actions through n8n | 002 | 2 | A real account receives one entry | Implemented | `engine/n8n/compiler.py` | `test_n8n_live.py` (simulated sites) | BLOCK-2, BLOCK-3 |
+| TASK-013 | Performance | 009 | 2 | Not slower than before, [REQ-201 to 203](NON_FUNCTIONAL_REQUIREMENTS.md) | Verified | – | `scripts/benchmark.py` | – |
+| TASK-014 | Package, install, update, go back | all | 1 | Works without Python, data stays | Verified | `packaging`, `scripts` | `scripts/check_install.py` | – |
+| TASK-015 | Apps as definitions with generated interface | 004 | 1 | A request that no code names gets an app and runs | Verified | `domain/apps.py`, `ai/composer.py`, `app/studio.py` | `test_apps.py`, `web/e2e/others.spec.ts` | – |
+| TASK-016 | Web server, sessions, roles, workspaces | 003 | 1 | Misuse is refused, workspaces are apart | Verified | `server`, `persistence/people.py` | `test_server.py` | – |
+| TASK-017 | Web interface | 015, 016 | 1 | The first journey works in a real browser | Verified | `web` | `web/e2e` | – |
+| TASK-018 | Extensions | 015 | 1 | Whole life of an extension, bad packages refused | Verified | `extensions`, `agent/operations/declared.py` | `test_extensions.py`, `service.spec.ts` | Real services: BLOCK-2 |
+| TASK-019 | Engineering rules with selection and check | – | 1 | A changed file finds its rules, a broken link fails | Verified for Claude Code. The format for Cursor could not be checked | `docs/engineering`, `scripts/rules.py` | `.\dev.ps1 test` | Pages of Cursor were not reachable |
+| TASK-020 | Tests and builds that nobody notices | – | 1 | No window, sound, focus or clipboard on the desktop of the person | Verified | `scripts/quiet.py`, `scripts/check.py` | A watcher in every run | Interactive checks: a person |
+| TASK-021 | Shell, chat and settings of the directive | 017 | 1 | Panels, history, own keys, model choice, 38 preferences with an effect | Verified | `web` | `workspace`, `chat`, `apps`, `looks` in `web/e2e` | – |
+| TASK-022 | Steps edited by hand in the technical view | 015 | 1 | Add, connect, map, try, undo | Verified | `web/src/view/Steps.tsx`, `app/studio.py` | `apps.spec.ts` | – |
+| TASK-103 | Keep history for a chosen time | 003 | 1 | Old runs go, start keys stay unique | Verified | `app/services.py` | `test_starts.py` | – |
+| TASK-107 | More triggers, condition on found files | 007 | 2 | Same cases as in the earlier product | Verified | `scheduling`, `engine/local.py` | `test_starts.py`, `test_engine.py` | – |
+| TASK-202 | Suggestions from repeated work | – | 3 | Only from data of this program, never started by itself | Verified | `app/suggestions.py` | `chat.spec.ts` | – |
+| TASK-205 | Personal memory | – | 2 | Never a secret, nothing without being told | Verified with the built-in guide | `app/conversation.py` | `test_starts.py` | Use by a live AI: BLOCK-1 |
+| TASK-106 | Find repositories in a folder, choose branches from a list | 010 | 2 | Five repositories are added in one go | Verified | `server/computer.py`, `web/src/view/fields.tsx` | `journey.spec.ts` | – |
+
+## Open
+
+| ID | Objective | Depends on | Prio | Accepted when | Status | Source | Blocker |
+|---|---|---|---|---|---|---|---|
+| TASK-101 | Try live AI: Claude Code, Claude API, Ollama | 008 | 1 | 20 requests in three languages give a sensible draft or question; faults corrected | Blocked | `ai` | BLOCK-1 |
+| TASK-102 | Sign the program | 014 | 2 | Windows shows the publisher | Blocked | `scripts/package.py` | Certificate must be bought |
+| TASK-104 | Start by email or webhook through n8n | 012 | 2 | One message starts one run | Backlog | `domain/workflow.py`, `engine/n8n` | BLOCK-2 |
+| TASK-105 | Google Drive, OneDrive, search before creating a ticket | 012 | 3 | Second mail makes no second ticket | Backlog | `domain/capabilities.py` | BLOCK-2 |
+| TASK-108 | Saved scripts made with AI | 101 | 3 | A script never runs without review | Backlog | `ai`, `ui` | Decide if wanted |
+| TASK-109 | One real business account from end to end | 012 | 1 | Entry seen in a test project | Blocked | – | BLOCK-2 |
+| TASK-110 | Clean Windows 11, screen reader, display at 125 % on a real screen | 014 | 1 | Install and first automation without help | Blocked | – | Test computer |
+| TASK-111 | A run waits for a busy folder instead of skipping the step | 005 | 3 | Two runs finish one after the other | Backlog | `agent/executor.py` | – |
+| TASK-201 | Desktop window with own icon and sign beside the clock (Tauri) | 017 | 2 | Same pages, own identity in the taskbar | Blocked | `web` | Rust is not installed |
+| TASK-203 | Several computers: pairing with a confirmation on both sides | 016 | 2 | A second computer runs a step, and can be removed | Backlog | `server`, `agent` | A second computer for the test |
+| TASK-204 | Central server: TLS, PostgreSQL, sign-in of a company | 203 | 2 | Two people on two computers work in one workspace | Backlog | `persistence`, `server` | No PostgreSQL or Docker here |
+| TASK-206 | Tools of MCP servers as capabilities | 018 | 2 | Each tool has permissions and an approval | Backlog | `extensions` | – |
+| TASK-207 | Calculations in extensions with WebAssembly | 018 | 3 | Limits of time and memory hold | Backlog | `extensions` | Decide if wanted |
+| TASK-208 | Search for tickets that exist in Jira before creating one | 018 | 2 | Works with a real project | Blocked | `extensions/samples/jira-cloud` | BLOCK-2 |
+| TASK-209 | Change longer apps in words: add, move and remove any step | 101 | 1 | Twenty wishes with a live AI | Blocked | `ai/composer.py` | BLOCK-1 |
+| TASK-210 | Remove the first window | 017 | 3 | Nobody misses anything in it | Backlog | `ui` | Decision of the owner |
+
+## Defects found and fixed
+
+All are fixed and have a test unless noted.
+
+| ID | Defect |
+|---|---|
+| BUG-001 | An automation that was rejected went on asking for approval |
+| BUG-002 | A refused request could end without an answer when much was sent with it. Windows closes such connections |
+| BUG-003 | The packaged program could not read a stored key, so every start after the first failed. Found by the package check |
+| BUG-004 | A background process that could not start hung behind a hidden message and was started again and again |
+| BUG-005 | A key for n8n was stored although n8n was never used |
+| BUG-006 | Python crashed when it tidied up a heading that belonged to no window |
+| BUG-007 | The built-in guide ignored "make it every day at 7 PM" as a follow-up |
+| BUG-008 | Pages of the window were missing in the package |
+| BUG-009 | Slow start, because the database was opened again for each read and libraries were loaded early |
+| BUG-010 | The rules for workflows depended on the code of the agent. Found by `test_architecture.py` |
+| BUG-011 | “… after my approval” was ignored, and the ticket would have been created without asking |
+| BUG-012 | A search for duplicates “in Jira” used only the memory of the app without saying so |
+| BUG-013 | Ending the program right after its start left the background process running |
+| BUG-014 | An open page kept the server from ending |
+| BUG-015 | Starting an app in the first seconds failed, because the background process was still on its way |
+| BUG-016 | The page was wider than a phone. The first version of the test did not notice |
+| BUG-017 | Two fields of a generated form could have the same name |
+| BUG-018 | An update could stop halfway without a program, when Windows still held a copied file |
+| BUG-019 | A file that arrived within about a second after approval was taken for an old one and ignored. Found by a browser test that failed once |
+| BUG-020 | After switching an automation off and on, files that had arrived in between were all started |
+| BUG-021 | Removing the program also removed the entry for signing in of another copy |
+| BUG-022 | The choice of the model was often missing in the chat: the checks of all providers took 4.5 seconds and began again at each change |
+| BUG-023 | A duplicate of an app lost its group |
+| BUG-024 | Error texts of Windows showed doubled backslashes |
+| BUG-025 | Fast key presses on the line between two panels were lost |
+| BUG-026 | "Copy this folder" and "web address" were not understood |
+| BUG-028 | The picture of the steps could stay empty: React Flow hides steps until it has measured them, and the sizes got lost when the page drew itself again. Found by an accessibility test that failed once |
+| BUG-027 | Browser tests shared a server with other files, so that settings of one test changed another. Only the tests were wrong |
+
+## Open defects
+
+| ID | Defect | State |
+|---|---|---|
+| BUG-029 | Once, directly after a build and while other tests ran, the freshly installed program showed a box "Error" and did not start. It wrote no log, so the cause lies before our own code. It did not come back in the installation checks after that | Cause unknown. `scripts/quiet.py` now records what such a box says, so the next time explains it |
