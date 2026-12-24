@@ -2,7 +2,7 @@
 
 2026-12-24. Read [STATUS](STATUS.md) first.
 
-**State.** Version 0.4.0 in the working tree. The owner approved one local checkpoint of 0.3.0 (`5b6224d`); 0.4.0 is not committed, nothing was pushed. `.work/` is scratch and ignored by Git.
+**State.** Version 0.4.0 in the working tree. The owner approved one local checkpoint of 0.3.0 (`5b6224d`); 0.4.0 is committed locally as `1fc76da`; nothing was pushed. `.work/` is scratch and ignored by Git.
 
 **To continue.** `.\dev.ps1 test`, then [NEXT_STEPS](NEXT_STEPS.md). The open question is whether a real model can design good apps ([ADR-011](../decisions/ADR-011-records.md)).
 

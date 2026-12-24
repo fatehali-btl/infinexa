@@ -22,6 +22,6 @@ Verified: used for real by a test or by hand. Tested: passed against simulated s
 | Own desktop window (Tauri) | Blocked. A window of Edge or Chrome is used |
 | Tests | [TEST_RESULTS](../testing/TEST_RESULTS.md) |
 | Known defects | One open, seen once: BUG-029 in the [backlog](../sdlc/BACKLOG.md#open-defects) |
-| Git | One local commit of 0.3.0, nothing pushed. 0.4.0 is not committed |
+| Git | Local commits 0.3.0 (`5b6224d`) and 0.4.0 (`1fc76da`). Nothing pushed; no remote |
 
 What is missing for a release: [BLOCKERS](BLOCKERS.md) and the [backlog](../sdlc/BACKLOG.md). All gaps: [GAP_MATRIX](../sdlc/GAP_MATRIX.md). Next: [NEXT_STEPS](NEXT_STEPS.md).
