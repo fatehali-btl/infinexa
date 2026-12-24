@@ -17,7 +17,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from autopilot_next.domain.capabilities import BUILT_IN, CATALOGUE, UNAVAILABLE, Capability
-from autopilot_next.extensions import manifest
+from autopilot_next.extensions import manifest, mcp
 from autopilot_next.extensions.manifest import BadPackage, Manifest
 from autopilot_next.kernel.vault import Vault
 from autopilot_next.persistence.database import Database
@@ -215,6 +215,25 @@ class Registry:
         self._database.audit('Extension updated' if old else 'Extension installed', f'{made.name} {made.version}')
         self._changed()
         return made
+
+    def connect_mcp(self, name: str, address: str, key: str = '', agreed: list[str] | None = None) -> list[str]:
+        """Add the tools of an MCP server, or bring them up to date. Returns the tools that could not be used."""
+        text, left = mcp.describe(name, address, key.strip())
+        made = manifest.read(text)
+        rows = self._database.read('select version,sha256 from extensions where id=?', made.id)
+        if rows:
+            # The same tools keep the version. Changed ones count one up, so that the earlier one can be brought back.
+            version = rows[0]['version']
+            same = sha256(text.replace('"version": "1.0.0"', f'"version": "{version}"').encode()).hexdigest() == rows[0]['sha256']
+            if not same:
+                major, minor, patch = _order(version)
+                version = f'{major}.{minor}.{patch + 1}'
+            text = text.replace('"version": "1.0.0"', f'"version": "{version}"')
+            made = manifest.read(text)
+        self._install(made, {'extension.json': text.encode()}, agreed)
+        address = address.strip()
+        self.configure(made.id, {'server': address} | ({'key': key.strip()} if key.strip() else {}))
+        return left
 
     def roll_back(self, ident: str) -> Manifest:
         row = self._row(ident)

@@ -63,6 +63,17 @@ Stop-Studio
 $fresh = "$Target-new"
 Remove-Program $fresh
 Copy-Item $source $fresh -Recurse
+$list = Join-Path $fresh 'FILES.txt'
+if (Test-Path $list) {
+    foreach ($line in Get-Content -LiteralPath $list -Encoding UTF8) {
+        $size, $file = $line -split "`t", 2
+        $copy = Join-Path $fresh $file
+        if (-not (Test-Path -LiteralPath $copy) -or (Get-Item -LiteralPath $copy -Force).Length -ne [long]$size) {
+            Remove-Program $fresh
+            throw "The program is not complete ($file). Nothing was changed. Get the folder again and run the installation again."
+        }
+    }
+}
 if (Test-Path $Target) {
     Remove-Program $previous
     Move-Program $Target $previous

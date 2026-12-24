@@ -49,3 +49,9 @@ Four examples come with the program: **Git insights**, **Table tools**, **Servic
 | Roll back | To the version before. The last three are kept |
 | Switch off, remove | Apps stay, are blocked, and name the missing extension. Removing also deletes its keys |
 | Files changed on disk | Not used any more, with the reason |
+
+## MCP servers
+
+Extensions, **Connect MCP server**: a name, an address and, if the server wants one, a key. Its tools are listed, and you agree before anything is added.
+Connect the same name again to bring the tools up to date. Tools that need lists or objects as input are left out. Images and files that a tool returns
+are not used, only text. See [ADR-010](../decisions/ADR-010-extensions.md).

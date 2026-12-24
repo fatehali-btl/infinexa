@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.4.0, 2026-12-24
+
+Not released.
+
+- Apps can keep records: own entities and fields, checks, calculations, approvals, roles, balances, reports, import and export. A change of the model
+  keeps the records. A connected AI designs them; this has been tried only with a simulated model.
+- MCP servers over HTTP can be connected as extensions. Each tool is agreed to and approved.
+- The installer refuses an incomplete copy. The build replaces its folder by renaming it.
+- Fixed: the table of automations overlapped on a phone, and messages covered the navigation there.
+
 ## 0.3.0, 2026-12-24
 
 Not released.

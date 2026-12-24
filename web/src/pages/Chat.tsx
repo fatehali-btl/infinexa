@@ -12,6 +12,7 @@ import { ago, Ask, Icon, Loading, Soft } from '../parts';
 import { useData, useStudio } from '../studio';
 import type { AppDetail, Run, RunCard, Chat as ChatData, ChatCard, Definition, DraftSteps, Message, Values } from '../types';
 import { AppView } from '../view/AppView';
+import { DataPlan } from '../view/DataPlan';
 import { PlaceDialog } from '../view/fields';
 import { Safe, useCopy } from '../view/Safe';
 import { Splitter, useWidth } from '../view/Splitter';
@@ -171,7 +172,10 @@ function DraftPanel({ id, chat, again, shown, onHide }: { id: string; chat: Chat
       {steps?.problems.map((p) => <MessageBar key={p} intent="warning"><MessageBarBody>{p}</MessageBarBody></MessageBar>)}
       {technical
         ? steps?.workflow ? <><Suspense fallback={<Spinner />}><FlowPicture steps={steps.workflow.steps} run={null} when={steps.when ?? ''} /></Suspense>{steps.lines.map((l) => <div key={l.id}><Text weight="semibold">{l.title}</Text><br /><Soft>{l.settings}</Soft></div>)}</> : <Soft>The steps appear here as soon as nothing is missing.</Soft>
-        : <AppView definition={definition} values={values} onValues={setValues} app={draft.saved} run={run} runs={runs ?? []} gaps={missing} onOpenRun={(r) => go(`/activity/${r}`)} tab={tab} onTab={setTab} />}
+        : <>
+          {definition.data && <DataPlan model={definition.data} />}
+          {definition.steps.length > 0 && <AppView definition={definition} values={values} onValues={setValues} app={draft.saved} run={run} runs={runs ?? []} gaps={missing} onOpenRun={(r) => go(`/activity/${r}`)} tab={tab} onTab={setTab} />}
+        </>}
     </section></div>
   );
 }

@@ -2,9 +2,9 @@
 
 2026-12-24. Read [STATUS](STATUS.md) first.
 
-**State.** Version 0.3.0. All code is in the working tree, nothing was committed: the owner has not approved a commit. `.work/` is scratch and ignored by Git.
+**State.** Version 0.4.0 in the working tree. The owner approved one local checkpoint of 0.3.0 (`5b6224d`); 0.4.0 is not committed, nothing was pushed. `.work/` is scratch and ignored by Git.
 
-**To continue.** `.\dev.ps1 test`, then TASK-206 in the [backlog](../sdlc/BACKLOG.md).
+**To continue.** `.\dev.ps1 test`, then [NEXT_STEPS](NEXT_STEPS.md). The open question is whether a real model can design good apps ([ADR-011](../decisions/ADR-011-records.md)).
 
 **Worth knowing**
 

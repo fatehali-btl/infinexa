@@ -29,7 +29,32 @@ export interface AppStart { kind: string; schedule: string; folder: string; bran
 export interface Definition {
   format: string; name: string; description: string; icon: string; inputs: Input[]; trigger: AppStart;
   steps: AppStep[]; on_failure: string; parallel: number; view: { title: string; blocks: Block[] }[]; extensions: Record<string, string>;
+  data?: DataModel | null;
 }
+
+/** The records of an app, as its definition describes them. */
+export interface DataField {
+  name: string; label: string; kind: 'text' | 'long_text' | 'number' | 'date' | 'flag' | 'choice' | 'link' | 'person'; help?: string; required?: boolean;
+  default?: Json; options?: string[]; to?: string; formula?: string; calculated?: boolean;
+}
+export interface DataMove { name: string; label: string; start: string[]; end: string; roles?: string[] }
+export interface DataEntity {
+  name: string; label: string; plural: string; title: string; fields: DataField[]; flow?: { states: { name: string; label: string }[]; moves: DataMove[] } | null;
+}
+export interface DataModel {
+  entities: (DataEntity & { access?: { role: string; may?: string[]; own?: boolean }[]; rules?: { message: string }[] })[];
+  roles?: { name: string; label: string }[]; tallies?: { name: string; label: string }[]; reports?: { name: string; label: string }[];
+}
+export interface DataInfo {
+  entities: (DataEntity & { can: { view: boolean; create: boolean; edit: boolean; delete: boolean }; count: number })[];
+  roles: { name: string; label: string }[]; mine: string[]; manages: boolean; figures: { label: string; value: number }[];
+  tallies: { name: string; label: string }[]; reports: { name: string; label: string }[]; people: { id: string; name: string }[];
+}
+export interface DataRow {
+  id: string; revision: number; status: string; state: string; values: Values; texts: Record<string, string>;
+  moves: { name: string; label: string }[]; edit: boolean; delete: boolean;
+}
+export interface DataRows { rows: DataRow[]; total: number; options: Record<string, { id: string; title: string }[]> }
 export interface Gap { input: string; label: string; row: number | null; column: string }
 
 export type Group = 'good' | 'bad' | 'busy' | 'waiting' | 'warning' | 'neutral';

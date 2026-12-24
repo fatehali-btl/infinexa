@@ -16,7 +16,7 @@ from autopilot_next.ai.providers import Billing, ConsentNeeded, Stop, Turn
 from autopilot_next.app.assistant import with_files
 from autopilot_next.app.services import when
 from autopilot_next.app.studio import Studio, Tell
-from autopilot_next.domain import apps, preferences
+from autopilot_next.domain import apps, data, preferences
 from autopilot_next.domain.apps import App, BadApp, ChartBlock, ResultsBlock
 from autopilot_next.domain.capabilities import CATALOGUE
 
@@ -104,7 +104,7 @@ class Conversation:
         made: Composed | None = None
         text = ''
         # A change that is clear without AI costs nothing and gives the same result each time.
-        if draft:
+        if draft and draft[0].steps and not draft[0].data:
             made = composer.change(draft[0], draft[1], request)
         if made is None and provider.name == 'guide':
             made = composer.compose(request)
@@ -135,6 +135,9 @@ class Conversation:
     @staticmethod
     def _same(old: App, new: App) -> bool:
         """Whether the new application continues the old one."""
+        if old.data and new.data:
+            names = {e.name for e in old.data.entities}
+            return any(e.name in names or e.was in names for e in new.data.entities)
         return bool({s.capability for s in old.steps} & {s.capability for s in new.steps})
 
     def _ask(self, provider: Any, messages: list, draft: tuple[App, dict, str] | None, tell: Tell, stop: Stop, user: str
@@ -147,7 +150,7 @@ class Conversation:
 
             self._planner = Planner()
         flow = None
-        if draft:
+        if draft and draft[0].steps:
             try:
                 flow = apps.build(draft[0], draft[1])
             except (BadApp, ValueError):
@@ -162,9 +165,11 @@ class Conversation:
         turns = [Turn(m.role, with_files(m)) for m in messages]
         known = self.services.memories.all(user) if self.uses_memory(user) else []
         memory = '\n'.join(f'{m["name"]}: {m["value"]}' for m in known)
-        answer = self._planner.answer(provider, settings.get('model'), turns, flow, heard, stop, memory)
+        answer = self._planner.answer(provider, settings.get('model'), turns, flow, heard, stop, memory, draft[0] if draft else None)
         if stop.is_set():
             return f'{so_far}\n\n*Stopped.*'.strip(), None
+        if answer.app:
+            return answer.text, Composed(answer.app, draft[1] if draft else {}, [])
         if answer.workflow is None:
             return answer.text, None
         try:
@@ -180,11 +185,19 @@ class Conversation:
         examples = '\n'.join(f'- {c.title}' for c in list(CATALOGUE.values())[:12] if c.runs_on == 'desktop')
         return (
             'I did not find anything installed that does this, so I made nothing. I work without AI at the moment and understand simple sentences.\n\n'
+            'An app that keeps information, with its own fields, approvals and reports, needs a connected AI to be designed.\n\n'
             f'I can, for example:\n{examples}\n\nYou can connect an AI in Settings, or add an extension.'
         )
 
     def _made(self, made: Composed) -> str:
         lines = [f'I made an app called **{made.app.name}**.', '']
+        if made.app.data:
+            lines += [
+                *(f'- {line}' for line in data.summary(made.app.data)),
+                '',
+                'Look at it on the right, then save it. You can change it in words afterwards.',
+            ]
+            return '\n'.join(lines)
         for step in made.app.steps:
             c = CATALOGUE[step.capability]
             each = f' for each of the {(c.many or "items").lower()}' if step.each else ''

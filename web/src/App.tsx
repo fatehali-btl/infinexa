@@ -49,7 +49,7 @@ const useStyles = makeStyles({
   badge: { position: 'absolute', top: '4px', right: '12px' },
   gap: { flex: 1, minHeight: '8px' },
   main: { overflowY: 'auto', minWidth: 0, minHeight: 0, backgroundColor: tokens.colorNeutralBackground2, borderTopLeftRadius: tokens.borderRadiusXLarge, borderTop: `1px solid ${tokens.colorNeutralStroke2}`, borderLeft: `1px solid ${tokens.colorNeutralStroke2}`, '@media (max-width: 640px)': { borderTopLeftRadius: 0, borderLeft: 'none' } },
-  toasts: { position: 'fixed', right: '16px', bottom: '16px', zIndex: 1000, display: 'flex', flexDirection: 'column', gap: '8px', width: 'min(400px, calc(100vw - 32px))' },
+  toasts: { position: 'fixed', right: '16px', bottom: '16px', zIndex: 1000, display: 'flex', flexDirection: 'column', gap: '8px', width: 'min(400px, calc(100vw - 32px))', '@media (max-width: 640px)': { bottom: '72px' } },
 });
 
 function RailItem({ place, here, count, labels }: { place: Place; here: boolean; count: number; labels: boolean }) {

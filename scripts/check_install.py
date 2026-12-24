@@ -5,6 +5,7 @@ It uses dist/AutoPilotStudioNext, runs the real program and touches neither the 
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -63,6 +64,17 @@ def main() -> None:
             return Lock(data / WEB).held_elsewhere() or Lock(data / LOCK).held_elsewhere()
 
         result: dict[str, object] = {}
+        # Half a program is refused, and nothing is put into use.
+        partial = base / 'partial'
+        shutil.copytree(BUILT, partial)
+        (partial / '_internal/base_library.zip').unlink()
+        refused = subprocess.run(
+            ['powershell', '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', str(partial / 'install.ps1'), '-Target', str(target), '-Shortcuts', str(menu)],
+            env=env, capture_output=True, text=True, timeout=120, check=False,
+        )  # fmt: skip
+        assert refused.returncode != 0, 'An incomplete program must not be installed.'
+        assert not target.exists()
+        result['incomplete program refused'] = True
         install()
         assert program.exists()
         assert link.exists()

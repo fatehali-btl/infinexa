@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 from importlib import metadata
 from pathlib import Path
 
@@ -86,6 +87,9 @@ def build(work: Path) -> Path:
     (made / 'LICENCES.txt').write_text(licences(), encoding='utf-8')
     shutil.copyfile(ROOT / 'README.md', made / 'README.md')
     shutil.copyfile(ROOT / 'packaging/install.ps1', made / 'install.ps1')
+    # The installer compares its copy with this, so that half a program is never put into use.
+    listed = sorted(f for f in made.rglob('*') if f.is_file())
+    (made / 'FILES.txt').write_text(''.join(f'{f.stat().st_size}\t{f.relative_to(made)}\n' for f in listed), encoding='utf-8')
     return made
 
 
@@ -101,6 +105,18 @@ def prove(program: Path, work: Path) -> dict:
     return report
 
 
+def move(source: Path, target: Path) -> None:
+    """A virus scanner may still read files that were copied a moment ago. Windows refuses to move them until it is done."""
+    for attempt in range(60):
+        try:
+            source.rename(target)
+            return
+        except PermissionError:
+            if attempt == 59:
+                raise
+            time.sleep(0.5)
+
+
 def main() -> None:
     target = ROOT / 'dist' / NAME
     (ROOT / '.work').mkdir(exist_ok=True)
@@ -109,13 +125,21 @@ def main() -> None:
         made = build(work)
         report = prove(made / f'{NAME}.exe', work)
         # The earlier build is replaced only after the new one has proved itself.
-        if target.exists():
-            old = target.with_name(NAME + '-old')
-            shutil.rmtree(old, ignore_errors=True)
-            target.rename(old)
+        # Copied beside it first and then renamed, so that the folder of the program is never half there.
+        fresh, old = target.with_name(NAME + '-new'), target.with_name(NAME + '-old')
+        shutil.rmtree(fresh, ignore_errors=True)
+        shutil.rmtree(old, ignore_errors=True)
         target.parent.mkdir(exist_ok=True)
-        shutil.copytree(made, target)
-        shutil.rmtree(target.with_name(NAME + '-old'), ignore_errors=True)
+        shutil.copytree(made, fresh)
+        if target.exists():
+            move(target, old)
+        try:
+            move(fresh, target)
+        except OSError:
+            if old.exists():
+                move(old, target)  # The earlier build stays in place.
+            raise
+        shutil.rmtree(old, ignore_errors=True)
     program = target / f'{NAME}.exe'
     size = sum(f.stat().st_size for f in target.rglob('*') if f.is_file())
     code = hashlib.sha256(program.read_bytes()).hexdigest()

@@ -41,7 +41,7 @@ from autopilot_next.extensions.registry import STARTER, NeedsReview, pack_text
 from autopilot_next.kernel import desktop
 from autopilot_next.kernel.redaction import clean
 from autopilot_next.persistence.people import Member, People
-from autopilot_next.server import computer
+from autopilot_next.server import computer, data_api
 from autopilot_next.server.sessions import COOKIE, Sessions
 
 log = logging.getLogger(__name__)
@@ -152,6 +152,13 @@ class Model(_Body):
 
 
 class Agree(_Body):
+    agreed: list[str] | None = None
+
+
+class McpConnection(_Body):
+    name: str = Entry(min_length=1, max_length=60)
+    address: str = Entry(min_length=8, max_length=300)
+    key: str = Entry(default='', max_length=2000)
     agreed: list[str] | None = None
 
 
@@ -483,6 +490,8 @@ def create(host: Host) -> FastAPI:
             raise ValueError('Complete the settings first.')
         return services.new_hook_key(saved.workflow)
 
+    data_api.add(app, studio, view, edit)
+
     @app.get('/api/capabilities')
     def capabilities(who: Member = view) -> list:
         return [
@@ -702,11 +711,12 @@ def create(host: Host) -> FastAPI:
     @app.get('/api/extensions')
     def extensions(who: Member = view) -> dict:
         used = {i for a in studio.store.all(who.workspace) for i in a.app.extensions}
+        included = {m.id for m in services.registry.available()}
         installed = [
             {
                 'id': i.manifest.id, 'name': i.manifest.name, 'description': i.manifest.description, 'publisher': i.manifest.publisher,
                 'version': i.manifest.version, 'enabled': i.enabled, 'problem': i.problem, 'ready': i.ready, 'previous': i.previous,
-                'permissions': manifest.permissions(i.manifest), 'used': i.manifest.id in used,
+                'permissions': manifest.permissions(i.manifest), 'used': i.manifest.id in used, 'included': i.manifest.id in included,
                 'capabilities': [{'title': c.title, 'summary': c.summary, 'risk': c.risk} for c in i.manifest.capabilities],
                 'settings': [s.model_dump() | {'value': i.settings.get(s.name, s.default) if s.kind != 'secret' else '', 'set': i.secrets.get(s.name, False)}
                              for s in i.manifest.settings],
@@ -725,6 +735,11 @@ def create(host: Host) -> FastAPI:
     def install(ident: str, body: Agree, who: Member = manage) -> dict:
         services.registry.install_included(ident, body.agreed)
         return {}
+
+    @app.post('/api/extensions/mcp')
+    def connect_mcp(body: McpConnection, who: Member = manage) -> dict:
+        """Ask an MCP server for its tools and install them as an extension, once the person has agreed to each."""
+        return {'left_out': services.registry.connect_mcp(body.name, body.address, body.key, body.agreed)}
 
     @app.post('/api/extensions/package')
     async def package(request: Request, who: Member = manage, agreed: str = '') -> dict:

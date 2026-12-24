@@ -2,7 +2,9 @@
 paths:
   - "src/autopilot_next/extensions/**"
   - "scripts/service_desk.py"
+  - "src/autopilot_next/kernel/mcp.py"
   - "tests/test_extensions.py"
+  - "tests/test_mcp.py"
 ---
 <!-- Made by scripts/rules.py from docs/engineering. Change the rule, then run: python scripts/rules.py write -->
 

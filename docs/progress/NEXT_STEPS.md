@@ -1,7 +1,7 @@
 # Next steps
 
-1. Without waiting: TASK-206 (tools of MCP servers as capabilities).
-2. As soon as an AI is available: TASK-101 and TASK-209. Expect to adjust the prompt in `ai/planner.py`.
+1. Repeat the three scenarios several times with Claude Code and in the packaged program; expense needs a person field filled in the test.
+2. Without waiting: public holidays for working days, and a real MCP server if one is named.
 3. As soon as one test account exists: TASK-109, TASK-208, then TASK-104.
 4. With a person at a free desktop: the list in [INTERACTIVE](../testing/INTERACTIVE.md).
 5. With a second computer: TASK-203, then TASK-204.

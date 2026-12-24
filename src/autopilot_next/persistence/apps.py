@@ -1,8 +1,10 @@
 """Applications and their versions. Every question names the workspace, so one never sees what belongs to another."""
 
 import json
+import sqlite3
 import time
 import uuid
+from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
 
@@ -61,7 +63,9 @@ class Apps:
         ident: str = '',
         workflow: str = '',
         workflow_version: int | None = None,
+        also: Callable[[sqlite3.Connection, str], None] | None = None,
     ) -> SavedApp:
+        """also runs in the same transaction, so that records change together with their definition or not at all."""
         definition, config, now = app.model_dump_json(), encode(values), time.time()
         with self._database.write() as c:
             row = c.execute(
@@ -85,6 +89,8 @@ class Apps:
             c.execute(
                 'insert or ignore into app_versions values(?,?,?,?,?,?,?,?)', (ident, version, definition, config, workflow_version, author, note[:300], now)
             )
+            if also:
+                also(c, ident)
         return self.get(workspace, ident)
 
     def get(self, workspace: str, ident: str) -> SavedApp:

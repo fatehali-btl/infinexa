@@ -13,6 +13,7 @@ import { Preview, Review } from '../view/Review';
 import { useCopy } from '../view/Safe';
 
 const Steps = lazy(() => import('../view/Steps'));
+const DataView = lazy(() => import('../view/DataView'));
 const useStyles = makeStyles({
   code: { fontFamily: tokens.fontFamilyMonospace, width: '100%', '& textarea': { fontFamily: tokens.fontFamilyMonospace, fontSize: 'var(--code-size, 13px)', minHeight: '420px' } },
   row: { display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' },
@@ -137,16 +138,18 @@ export default function AppPage({ id }: { id: string }) {
   if (problem) return <Page title="App"><MessageBar intent="error"><MessageBarBody>{problem}</MessageBarBody></MessageBar><div><Button onClick={() => go('/apps')}>Back to My Apps</Button></div></Page>;
   if (!app || !definition) return <Loading />;
   const timed = app.workflow && app.workflow.trigger.kind !== 'manual';
+  // An app that only keeps records has nothing to run.
+  const runnable = definition.steps.length > 0;
   return (
     <Page wide title={app.name} text={app.description} actions={<>
       <Button appearance="subtle" icon={<ArrowLeftRegular />} aria-label="Back to My Apps" onClick={() => go('/apps')} />
       <Button onClick={() => setTechnical(!technical)} aria-pressed={technical}>{technical ? 'Normal view' : 'Technical view'}</Button>
       {editing && <Button icon={<SparkleRegular />} onClick={() => void act(async () => { go(`/chat/${(await post<{ id: string }>(`chats?app_id=${id}`)).id}`); })}>Change with the assistant</Button>}
-      {editing && <><Tooltip content="Undo (Ctrl+Z)" relationship="label"><Button appearance="subtle" icon={<ArrowUndoRegular />} disabled={!history.canUndo} onClick={history.undo} /></Tooltip>
+      {editing && (runnable || technical) && <><Tooltip content="Undo (Ctrl+Z)" relationship="label"><Button appearance="subtle" icon={<ArrowUndoRegular />} disabled={!history.canUndo} onClick={history.undo} /></Tooltip>
         <Tooltip content="Redo (Ctrl+Shift+Z)" relationship="label"><Button appearance="subtle" icon={<ArrowRedoRegular />} disabled={!history.canRedo} onClick={history.redo} /></Tooltip></>}
-      {editing && <Button icon={<SaveRegular />} disabled={!changed} onClick={save}>Save</Button>}
-      {running && may('run') ? <Button icon={<StopRegular />} onClick={() => void act(() => post(`runs/${latest}/cancel`), 'It stops after the current step.')}>Stop</Button>
-        : <Button appearance="primary" icon={<PlayRegular />} disabled={!possible} onClick={() => start()}>Run now</Button>}
+      {editing && (runnable || technical) && <Button icon={<SaveRegular />} disabled={!changed} onClick={save}>Save</Button>}
+      {runnable && (running && may('run') ? <Button icon={<StopRegular />} onClick={() => void act(() => post(`runs/${latest}/cancel`), 'It stops after the current step.')}>Stop</Button>
+        : <Button appearance="primary" icon={<PlayRegular />} disabled={!possible} onClick={() => start()}>Run now</Button>)}
     </>}>
       <div className={s.row}><AppState state={app.state} /><Soft>{app.text}</Soft>
         {timed && may('run') && (app.state === 'on' || app.state === 'off') && <Switch checked={app.state === 'on'} label="Start by itself" onChange={(_, d) => void act(() => post(`apps/${id}/switch`, { on: d.checked })).then(again)} />}
@@ -159,8 +162,11 @@ export default function AppPage({ id }: { id: string }) {
       {run?.retry && may('run') && !changed && <div className={s.row}><Button onClick={() => start(run.id)}>Try again what did not work</Button><Soft>Steps that worked are not repeated.</Soft></div>}
       {running && <Card><StateMark group="busy" text={`Running: ${run.steps.filter((x) => x.finished).length} of ${run.steps.length} steps done`} /></Card>}
       {technical ? <Technical app={app} at={{ definition, values }} onChange={history.change} run={run} again={again} />
-        : <AppView definition={definition} values={values} onValues={(v) => history.change({ definition, values: v })} app={id} run={run} runs={runs ?? []} gaps={app.gaps} disabled={!editing} onOpenRun={setPicked} tab={tab} onTab={setTab} />}
-      {!technical && possible && <Preview id={id} />}
+        : <>
+          {app.definition.data && <Suspense fallback={<Spinner />}><DataView key={app.version} app={id} archived={app.archived} /></Suspense>}
+          {runnable && <AppView definition={definition} values={values} onValues={(v) => history.change({ definition, values: v })} app={id} run={run} runs={runs ?? []} gaps={app.gaps} disabled={!editing} onOpenRun={setPicked} tab={tab} onTab={setTab} />}
+        </>}
+      {!technical && possible && runnable && <Preview id={id} />}
       <Ask open={name !== null} title="Rename app" yes="Rename" blocked={!name?.trim()} onNo={() => setName(null)} onYes={() => { if (name) rename(name); setName(null); }}><Input value={name ?? ''} onChange={(_, d) => setName(d.value)} aria-label="Name" style={{ width: '100%' }} /></Ask>
       <Ask open={!!asking} title={`Run “${app.name}” now?`} text={app.text} yes="Run" onNo={() => setAsking('')} onYes={() => { const retry = asking === 'all' ? '' : asking; setAsking(''); begin(retry); }} />
       <Ask open={newKey} title="Make a new key?" text="A program on this computer that has the key can start this app. An earlier key stops working." yes="Make a key" onNo={() => setNewKey(false)} onYes={() => { setNewKey(false); void act(async () => setKey(await post(`apps/${id}/key`))); }} />

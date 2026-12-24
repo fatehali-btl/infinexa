@@ -12,6 +12,7 @@ from typing import Annotated, Any, Literal
 from pydantic import BaseModel, ConfigDict
 from pydantic import Field as Entry
 
+from autopilot_next.domain import data as records
 from autopilot_next.domain.capabilities import CATALOGUE, UNAVAILABLE, Capability, Param
 from autopilot_next.domain.validation import MENTION
 from autopilot_next.domain.workflow import (
@@ -172,7 +173,9 @@ class App(_Strict):
     icon: str = Entry(default='bolt', pattern=r'[a-z_]{1,30}')
     inputs: tuple[Input, ...] = Entry(default=(), max_length=60)
     trigger: AppTrigger = Entry(default_factory=AppTrigger)
-    steps: tuple[AppStep, ...] = Entry(min_length=1, max_length=30)
+    # Empty for an app that only keeps records.
+    steps: tuple[AppStep, ...] = Entry(default=(), max_length=30)
+    data: records.DataModel | None = None
     on_failure: Literal['stop', 'continue'] = 'stop'
     parallel: int = Entry(default=1, ge=1, le=8)
     view: tuple[Tab, ...] = Entry(default=(), max_length=6)
@@ -225,8 +228,30 @@ def check(app: App) -> None:
         wrong += [f'the view shows {n}, which is not an input' for n in used if n not in names]
         if isinstance(block, ChartBlock) and known and block.value != 'duration' and block.value not in known:
             wrong.append(f'the chart shows {block.value}, which no step hands on')
+    if not app.steps and app.data is None:
+        wrong.append('an app needs steps or records')
+    if app.data is not None:
+        wrong += records.problems(app.data)
+        wrong += [f'records of {f.entity} are taken from the step {f.step}, which does not exist' for f in app.data.feeds if f.step not in ids]
+        wrong += _check_feeds(app.data)
     if wrong:
         raise BadApp('; '.join(wrong[:8]) + '.')
+
+
+def _check_feeds(model: records.DataModel) -> list[str]:
+    wrong = []
+    for feed in model.feeds:
+        entity = model.entity(feed.entity)
+        if entity is None:
+            wrong.append(f'a step adds records to {feed.entity}, which is not an entity')
+            continue
+        for name, source in feed.values.items():
+            field = entity.field(name)
+            if field is None or field.formula or field.kind in ('link', 'person'):
+                wrong.append(f'a step cannot fill in {entity.name}.{name}')
+            if not re.fullmatch(r'(output|param)\.\w+|status|time', source):
+                wrong.append(f'{entity.name}.{name} must come from output.name, param.name, status or time, not {source}')
+    return wrong
 
 
 def _kind(app: App, name: str) -> str:
@@ -752,7 +777,7 @@ def without_step(app: App, values: dict[str, Any], ident: str) -> tuple[App, dic
     gone = next((s for s in app.steps if s.id == ident), None)
     if gone is None:
         raise BadApp('This step does not exist.')
-    if len(app.steps) == 1:
+    if len(app.steps) == 1 and app.data is None:
         raise BadApp('An app needs at least one step.')
     if user := next((s for s in app.steps if s.files_from == ident or any(isinstance(v, str) and ident in _mentioned(v) for v in s.params.values())), None):
         raise BadApp(f'“{user.title or CATALOGUE[user.capability].title}” uses the result of this step. Change that first.')
@@ -782,6 +807,11 @@ def differences(old: tuple[App, dict], new: tuple[App, dict]) -> list[str]:
     found = []
     if a.name != b.name:
         found.append(f'Name: {a.name} → {b.name}')
+    if a.data != b.data:
+        if a.data is None or b.data is None:
+            found.append('It now keeps records.' if b.data else 'It no longer keeps records.')
+        else:
+            found += records.migrate(a.data, b.data, [])[1].lines
     before, after = {s.id: s for s in a.steps}, {s.id: s for s in b.steps}
 
     def called(step: AppStep) -> str:

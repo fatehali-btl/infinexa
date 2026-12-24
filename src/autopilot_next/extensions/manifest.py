@@ -71,6 +71,17 @@ class TableAction(_Strict):
     ops: tuple[dict[str, str], ...] = Entry(min_length=1, max_length=6)
 
 
+class McpAction(_Strict):
+    kind: Literal['mcp']
+    url: str = Entry(max_length=500)
+    tool: str = Entry(min_length=1, max_length=128, pattern=r'[!-~]+')
+    # The name of a parameter and what it fills: the type and the name of the argument, such as "integer:max-results".
+    fills: dict[str, str] = Entry(default_factory=dict)
+    # The mark of the tool as it was agreed to. A tool that changed is not called.
+    pin: str = Entry(pattern=r'[0-9a-f]{64}')
+    auth: Literal['', 'bearer'] = ''
+
+
 class CapabilitySpec(_Strict):
     id: str = Entry(pattern=r'[a-z][a-z0-9_]{0,39}')
     version: int = Entry(default=1, ge=1)
@@ -87,7 +98,7 @@ class CapabilitySpec(_Strict):
     words: str = Entry(default='', max_length=300, pattern=_WORDS)
     many: str = Entry(default='', max_length=40)
     repeatable: bool = False
-    action: Annotated[HttpAction | GitAction | TableAction, Entry(discriminator='kind')]
+    action: Annotated[HttpAction | GitAction | TableAction | McpAction, Entry(discriminator='kind')]
 
 
 class Setting(_Strict):
@@ -144,7 +155,9 @@ def places(value: Any) -> list[tuple[str, str]]:
     return PLACE.findall(value) if isinstance(value, str) else []
 
 
-def least_risk(action: HttpAction | GitAction | TableAction) -> Risk:
+def least_risk(action: HttpAction | GitAction | TableAction | McpAction) -> Risk:
+    if isinstance(action, McpAction):
+        return Risk.EXTERNAL  # Whatever the server says about its tool.
     if isinstance(action, HttpAction):
         return Risk.READ if action.method == 'GET' else Risk.EXTERNAL
     return Risk.FILES if isinstance(action, TableAction) else Risk.READ
@@ -165,7 +178,22 @@ def _wrong(m: Manifest, c: CapabilitySpec) -> list[str]:
     if SEVERITY.index(c.risk) > SEVERITY.index(least_risk(action)):
         found.append(f'says its risk is “{c.risk}”, but its action is “{least_risk(action)}”')
     outputs = {o.name for o in c.outputs}
-    if isinstance(action, HttpAction):
+    if isinstance(action, McpAction):
+        start = PLACE.fullmatch(action.url)
+        host = urlsplit(action.url)
+        if start:
+            if start[1] != 'setting' or settings.get(start[2]) != 'address':
+                found.append('must use https:// or a setting of the kind address')
+        elif host.scheme != 'https' or host.netloc not in m.hosts or PLACE.search(action.url):
+            found.append(f'calls {host.netloc or "no host"}, which is not in hosts')
+        if action.auth and 'secret' not in settings.values():
+            found.append('signs in, but the extension has no secret')
+        for name, fills in action.fills.items():
+            if name not in params or fills.partition(':')[0] not in ('string', 'number', 'integer', 'boolean'):
+                found.append(f'fills an argument from {name}, which is not possible')
+        if outputs - {'result'}:
+            found.append('has only the output “result”')
+    elif isinstance(action, HttpAction):
         if any(kind == 'secret' for kind, _ in places(action.url)) or any(kind == 'secret' for kind, _ in places(action.body)):
             found.append('puts a secret into an address or a body. Use a header')
         start = PLACE.match(action.url)
@@ -224,7 +252,11 @@ def permissions(m: Manifest) -> list[str]:
     found = []
     for c in m.capabilities:
         a = c.action
-        if isinstance(a, HttpAction):
+        if isinstance(a, McpAction):
+            start = PLACE.fullmatch(a.url)
+            place = f'the address in its setting “{next(s.label for s in m.settings if s.name == start[2])}”' if start else urlsplit(a.url).netloc
+            found.append(f'Run the tool “{a.tool}” of the server at {place}. The server decides what it does')
+        elif isinstance(a, HttpAction):
             start = PLACE.match(a.url)
             place = f'the address in its setting “{next(s.label for s in m.settings if s.name == start[2])}”' if start else urlsplit(a.url).netloc
             found.append(f'{"Read from" if a.method == "GET" else "Send data to"} {place}')
@@ -243,7 +275,7 @@ def capabilities(m: Manifest, settings: dict[str, str]) -> list[Capability]:
     for c in m.capabilities:
         action = c.action.model_dump(exclude_none=True)
         table = isinstance(c.action, TableAction)
-        if isinstance(c.action, HttpAction):
+        if isinstance(c.action, HttpAction | McpAction):
             secret = next((s.name for s in m.settings if s.kind == 'secret'), '')
             action |= {'hosts': list(m.hosts), 'addresses': [s.name for s in m.settings if s.kind == 'address'], 'settings': given, 'secret': secret}
         behaviour = {'action': action, 'risk': c.risk, 'params': [p.model_dump() for p in c.params], 'version': c.version}
@@ -261,6 +293,10 @@ def capabilities(m: Manifest, settings: dict[str, str]) -> list[Capability]:
 
 def _access(m: Manifest, c: CapabilitySpec, settings: dict[str, str]) -> str:
     a = c.action
+    if isinstance(a, McpAction):
+        start = PLACE.fullmatch(a.url)
+        host = (urlsplit(settings.get(start[2], '')).netloc or 'the address in its settings') if start else urlsplit(a.url).netloc
+        return f'Sends the settings shown to the tool “{a.tool}” at {host}. Comes from the connection {m.name}.'
     if isinstance(a, HttpAction):
         start = PLACE.match(a.url)
         host = (urlsplit(settings.get(start[2], '')).netloc or 'the address in its settings') if start else urlsplit(a.url).netloc

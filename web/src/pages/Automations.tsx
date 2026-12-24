@@ -20,7 +20,7 @@ export default function Automations() {
         <Button icon={paused ? <PlayRegular /> : <PauseRegular />} onClick={() => void act(() => post('pause', { on: !paused }))}>{paused ? 'Continue' : 'Pause all'}</Button>
         <Button icon={<StopRegular />} disabled={!state?.agent.running} onClick={() => setStop(true)}>Stop all runs</Button></>}>
       {apps.length === 0 ? <Empty text="No automations yet." /> : <Card style={{ overflowX: 'auto' }}>
-        <Table aria-label="Automations"><TableHeader><TableRow><TableHeaderCell>App</TableHeaderCell><TableHeaderCell>When</TableHeaderCell><TableHeaderCell>State</TableHeaderCell><TableHeaderCell>Last run</TableHeaderCell><TableHeaderCell style={{ width: 90 }}>By itself</TableHeaderCell></TableRow></TableHeader>
+        <Table aria-label="Automations" style={{ minWidth: 560 }}><TableHeader><TableRow><TableHeaderCell>App</TableHeaderCell><TableHeaderCell>When</TableHeaderCell><TableHeaderCell>State</TableHeaderCell><TableHeaderCell>Last run</TableHeaderCell><TableHeaderCell style={{ width: 90 }}>By itself</TableHeaderCell></TableRow></TableHeader>
           <TableBody>{apps.map((a) => (
             <TableRow key={a.id}>
               <TableCell><Button appearance="transparent" style={{ paddingLeft: 0, textAlign: 'left' }} onClick={() => go(`/apps/${a.id}`)}>{a.name}</Button></TableCell>

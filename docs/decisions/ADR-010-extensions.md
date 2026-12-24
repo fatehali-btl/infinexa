@@ -14,4 +14,8 @@ carries out: a request over HTTPS, a reading Git command from a fixed list, an o
 
 **Publisher.** The program shows the name that a package claims, and says that it is not verified. Signatures need a public registry, which does not exist.
 
-**MCP servers** are not connected yet ([TASK-206](../sdlc/BACKLOG.md)): a tool of an MCP server is foreign code with its own rights, so it needs its own permission model.
+**MCP servers** (added in 0.4.0). The tools of a server become a description with actions of a fourth kind, so they pass the same agreement and approval.
+Only Streamable HTTP is spoken (revision 2026-07-28, with the handshake of 2025-06-18 for older servers). A server that is started as a program (stdio)
+would run foreign code with all rights of the user, so it is not offered. Every tool counts as sending to another service. A mark of each tool is kept;
+a tool that differs is not called until the server is connected again, and changed behaviour asks for a new approval. Tried only against a server
+written for the tests.

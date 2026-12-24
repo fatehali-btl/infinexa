@@ -73,6 +73,18 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
         'create unique index memory_of on memories(user, name collate nocase)',
         'create table suggestions(user text not null, key text not null, state text not null, until real, primary key(user, key))',
     ),
+    # What the people of an application enter into it, who changed it, and who has which role in it.
+    (
+        """create table records(id text primary key, app text not null references apps, entity text not null, data text not null,
+            status text not null default '', author text not null, created real not null, updated real not null,
+            revision integer not null default 1, removed real)""",
+        'create index records_of on records(app, entity) where removed is null',
+        """create table record_events(id integer primary key, record text not null, app text not null references apps, at real not null,
+            user text not null, action text not null, changes text not null default '{}')""",
+        'create index events_of on record_events(app, record, id)',
+        """create table app_members(app text not null references apps, user text not null references users, role text not null,
+            primary key(app, user, role))""",
+    ),
 )
 
 

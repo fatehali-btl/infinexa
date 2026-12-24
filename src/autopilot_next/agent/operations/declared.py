@@ -1,7 +1,7 @@
 """Carries out the actions that extensions declare. An extension is data: nothing in it is executed as code.
 
-There are three kinds of action, and each can do only what is written here: call the hosts it was allowed to call, read a
-repository, or read tables and write new ones.
+There are four kinds of action, and each can do only what is written here: call the hosts it was allowed to call, read a
+repository, read tables and write new ones, or call one tool of an MCP server.
 """
 
 import base64
@@ -18,6 +18,8 @@ from autopilot_next.agent.operations.files import incoming
 from autopilot_next.agent.operations.workbooks import process
 from autopilot_next.agent.task import Task
 from autopilot_next.domain.capabilities import Capability, Risk
+from autopilot_next.extensions.mcp import mark
+from autopilot_next.kernel import mcp
 from autopilot_next.kernel.network import NoRedirect
 from autopilot_next.kernel.redaction import clean
 
@@ -30,6 +32,8 @@ def run(capability: Capability, task: Task, a: dict, dry: bool) -> None:
     match action['kind']:
         case 'http':
             _http(capability, action, task, a, dry)
+        case 'mcp':
+            _mcp(capability, action, task, a, dry)
         case 'git':
             _git(action, task, a)
         case 'table':
@@ -83,11 +87,7 @@ def _http(capability: Capability, action: dict, task: Task, a: dict, dry: bool) 
         return value
 
     url = _fill(action['url'], a, settings, secret, address=True)
-    place = urlsplit(url)
-    own = {urlsplit(str(settings.get(n, ''))).netloc for n in action.get('addresses', [])}
-    local = place.hostname in ('127.0.0.1', 'localhost')
-    if not place.netloc or place.netloc not in set(action['hosts']) | own or not (place.scheme == 'https' or (place.scheme == 'http' and local)):
-        raise ValueError(f'{capability.title} may not call {place.netloc or "an empty address"}. Check the settings of the extension.')
+    place = _allowed(capability, action, url)
     method = action.get('method', 'GET')
     if dry:
         task.log(f'Would send {method} to {place.scheme}://{place.netloc}{place.path}')
@@ -120,6 +120,61 @@ def _http(capability: Capability, action: dict, task: Task, a: dict, dry: bool) 
     task.data.update({name: pick(body, path) for name, path in action.get('outputs', {}).items()})
     shown = ', '.join(f'{k}: {v}' for k, v in task.data.items() if v is not None)
     task.log(clean(f'{capability.title}: done. {shown}'.strip()))
+
+
+def _mcp(capability: Capability, action: dict, task: Task, a: dict, dry: bool) -> None:
+    settings = action.get('settings', {})
+
+    def secret(name: str) -> str:
+        value = task.secrets(capability.extension, name) if task.secrets else ''
+        if not value:
+            raise ValueError(f'{capability.title}: enter the key “{name}” under Extensions first.')
+        return value
+
+    url = str(_fill(action['url'], {}, settings, secret, address=True))
+    place = _allowed(capability, action, url)
+    arguments = {}
+    for name, fills in action.get('fills', {}).items():
+        kind, _, argument = fills.partition(':')
+        value = str(a.get(name, '')).strip()
+        if value:
+            arguments[argument] = _typed(kind, value, argument)
+    if dry:
+        task.log(f'Would run the tool {action["tool"]} at {place.scheme}://{place.netloc}')
+        return
+    client = mcp.Client(url, secret(action['secret']) if action.get('auth') else '', max(1, min(60, task.deadline - time.monotonic())))
+    tool = next((t for t in client.tools() if t['name'] == action['tool']), None)
+    if tool is None or mark(tool) != action['pin']:
+        raise ValueError(f'{capability.title}: the server has changed this tool since you agreed to it. Connect the server again under Extensions.')
+    task.check()
+    answer = client.call(action['tool'], arguments)
+    task.data['result'] = answer[:4000]
+    task.log(clean(f'{capability.title}: done. {answer[:1000]}'.strip()))
+
+
+def _typed(kind: str, value: str, argument: str) -> Any:
+    try:
+        if kind == 'integer':
+            return int(value)
+        if kind == 'number':
+            return float(value)
+    except ValueError:
+        raise ValueError(f'{argument}: “{value}” is not a number.') from None
+    if kind == 'boolean':
+        if value.lower() not in ('yes', 'no', 'true', 'false'):
+            raise ValueError(f'{argument}: write yes or no.')
+        return value.lower() in ('yes', 'true')
+    return value
+
+
+def _allowed(capability: Capability, action: dict, url: str):
+    """Only the hosts of the extension and the addresses in its settings are reached."""
+    place = urlsplit(url)
+    own = {urlsplit(str(action.get('settings', {}).get(n, ''))).netloc for n in action.get('addresses', [])}
+    local = place.hostname in ('127.0.0.1', 'localhost')
+    if not place.netloc or place.netloc not in set(action['hosts']) | own or not (place.scheme == 'https' or (place.scheme == 'http' and local)):
+        raise ValueError(f'{capability.title} may not call {place.netloc or "an empty address"}. Check the settings of the extension.')
+    return place
 
 
 def _git(action: dict, task: Task, a: dict) -> None:

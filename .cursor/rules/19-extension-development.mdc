@@ -1,6 +1,6 @@
 ---
 description: Extensions
-globs: src/autopilot_next/extensions/**,scripts/service_desk.py,tests/test_extensions.py
+globs: src/autopilot_next/extensions/**,scripts/service_desk.py,src/autopilot_next/kernel/mcp.py,tests/test_extensions.py,tests/test_mcp.py
 alwaysApply: false
 ---
 Before you change these files, read and follow `docs/engineering/19-extension-development.md`. It is the only place where the rules are written.

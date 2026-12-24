@@ -7,6 +7,7 @@ from collections.abc import Callable
 from dataclasses import asdict
 from typing import Any
 
+from autopilot_next.app.data import DataApps
 from autopilot_next.app.services import Review, Services, describe, when
 from autopilot_next.domain import apps, validation
 from autopilot_next.domain.apps import App, BadApp
@@ -15,6 +16,7 @@ from autopilot_next.domain.validation import MENTION
 from autopilot_next.domain.workflow import ManualTrigger
 from autopilot_next.kernel.status import SUCCESS, Status
 from autopilot_next.persistence.apps import Apps, SavedApp
+from autopilot_next.persistence.people import People
 from autopilot_next.persistence.runs import Run, RunState
 
 FILE = 'autopilot-app-file/1'
@@ -24,6 +26,7 @@ class Studio:
     def __init__(self, services: Services):
         self.services = services
         self.store = Apps(services.database)
+        self.data = DataApps(services.database, People(services.database), services.runs, services.workflows)
 
     # Making and changing.
 
@@ -36,13 +39,19 @@ class Studio:
         followed = values.get(app.trigger.follows) if app.trigger.kind == 'run' else ''
         if followed and self.store.of_workflow(workspace, followed) is None:
             raise ValueError('The app to follow does not exist in this workspace.')
-        if missing := apps.gaps(app, values):
+        # Asked first, so that a definition that the records do not fit leaves the automation alone as well.
+        also = self.data.adapt(old, app, author) if old else None
+        if not app.steps:
+            if old and old.workflow:
+                self.services.remove(old.workflow)
+            workflow = ''
+        elif missing := apps.gaps(app, values):
             if old and old.workflow_version is not None:
                 raise ValueError(f'Fill in “{missing[0].label}” first. The app keeps its earlier settings until then.')
         else:
             made = self.services.save(apps.build(app, values), workflow, origin='app')
             workflow, version = made.id, made.version
-        return self.store.save(workspace, app, values, author, note, ident=ident, workflow=workflow, workflow_version=version)
+        return self.store.save(workspace, app, values, author, note, ident=ident, workflow=workflow, workflow_version=version, also=also)
 
     def rename(self, workspace: str, ident: str, name: str, author: str) -> SavedApp:
         saved = self.store.get(workspace, ident)
@@ -169,6 +178,8 @@ class Studio:
         lacking = [UNAVAILABLE.get(s.capability, f'“{s.capability}” is not available.') for s in saved.app.steps if s.capability not in CATALOGUE]
         if lacking:
             return 'blocked', lacking[0]
+        if not saved.app.steps:
+            return 'ready', 'Keeps records. Open it to work with them.'
         if saved.workflow_version is None:
             missing = apps.gaps(saved.app, saved.values)
             return 'incomplete', f'Still missing: {", ".join(g.label for g in missing[:3])}' if missing else 'Open Setup and save.'
@@ -236,6 +247,8 @@ class Studio:
         apps.check(app)
         values = apps.clean_values(app, values)
         missing = [g.model_dump() for g in apps.gaps(app, values)]
+        if not app.steps:
+            return {'workflow': None, 'gaps': [], 'problems': [], 'lines': []}
         try:
             flow = self.services.with_owner(apps.build(app, values))
         except (BadApp, ValueError) as error:

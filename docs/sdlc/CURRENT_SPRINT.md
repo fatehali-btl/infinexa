@@ -11,5 +11,5 @@
 |---|---|
 | TASK-101, TASK-209 Live AI | Waits for the user ([BLOCK-1](../progress/BLOCKERS.md)) |
 | TASK-109, TASK-208 One real business account | Waits for the user ([BLOCK-2](../progress/BLOCKERS.md)) |
-| TASK-206 Tools of MCP servers | **Next task that can start now** |
+| TASK-023, TASK-206 Records, MCP servers | Finished in 0.4.0 |
 | TASK-110 Clean computer, screen reader | Waits for a test computer |

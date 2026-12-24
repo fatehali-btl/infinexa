@@ -2,6 +2,9 @@
 paths:
   - "src/autopilot_next/domain/apps.py"
   - "src/autopilot_next/domain/capabilities.py"
+  - "src/autopilot_next/domain/data.py"
+  - "src/autopilot_next/domain/formula.py"
+  - "src/autopilot_next/app/data.py"
   - "src/autopilot_next/ai/composer.py"
   - "web/src/view/**"
   - "web/src/pages/AppPage.tsx"

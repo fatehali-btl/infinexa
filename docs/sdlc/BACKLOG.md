@@ -34,6 +34,8 @@ Every finished task was also used in the running program. "Blocker –" means no
 | TASK-202 | Suggestions from repeated work | – | 3 | Only from data of this program, never started by itself | Verified | `app/suggestions.py` | `chat.spec.ts` | – |
 | TASK-205 | Personal memory | – | 2 | Never a secret, nothing without being told | Verified with the built-in guide | `app/conversation.py` | `test_starts.py` | Use by a live AI: BLOCK-1 |
 | TASK-106 | Find repositories in a folder, choose branches from a list | 010 | 2 | Five repositories are added in one go | Verified | `server/computer.py`, `web/src/view/fields.tsx` | `journey.spec.ts` | – |
+| TASK-023 | Apps that keep records: model, rules, approvals, balances, reports, roles, import, changes that keep data | 015 | 1 | Leave, expense, inventory and monitoring apps through the same code | Verified with written definitions; designed once each by Claude Code (leave, expense, inventory) | `domain/data.py`, `app/data.py`, `web/src/view/DataView.tsx` | `test_data.py`, `records.spec.ts`, `.work/live` (not in the suite) | Repeats and the packaged program |
+| TASK-206 | Tools of MCP servers as capabilities | 018 | 2 | Each tool has permissions and an approval | Verified against a test server only | `kernel/mcp.py`, `extensions/mcp.py` | `test_mcp.py`, `mcp.spec.ts` | A real server to try |
 
 ## Open
 
@@ -50,7 +52,6 @@ Every finished task was also used in the running program. "Blocker –" means no
 | TASK-201 | Desktop window with own icon and sign beside the clock (Tauri) | 017 | 2 | Same pages, own identity in the taskbar | Blocked | `web` | Rust is not installed |
 | TASK-203 | Several computers: pairing with a confirmation on both sides | 016 | 2 | A second computer runs a step, and can be removed | Backlog | `server`, `agent` | A second computer for the test |
 | TASK-204 | Central server: TLS, PostgreSQL, sign-in of a company | 203 | 2 | Two people on two computers work in one workspace | Backlog | `persistence`, `server` | No PostgreSQL or Docker here |
-| TASK-206 | Tools of MCP servers as capabilities | 018 | 2 | Each tool has permissions and an approval | Backlog | `extensions` | – |
 | TASK-207 | Calculations in extensions with WebAssembly | 018 | 3 | Limits of time and memory hold | Backlog | `extensions` | Decide if wanted |
 | TASK-208 | Search for tickets that exist in Jira before creating one | 018 | 2 | Works with a real project | Blocked | `extensions/samples/jira-cloud` | BLOCK-2 |
 | TASK-209 | Change longer apps in words: add, move and remove any step | 101 | 1 | Twenty wishes with a live AI | Blocked | `ai/composer.py` | BLOCK-1 |
@@ -95,4 +96,4 @@ All are fixed and have a test unless noted.
 
 | ID | Defect | State |
 |---|---|---|
-| BUG-029 | Once, directly after a build and while other tests ran, the freshly installed program showed a box "Error" and did not start. It wrote no log, so the cause lies before our own code. It did not come back in the installation checks after that | Cause unknown. `scripts/quiet.py` now records what such a box says, so the next time explains it |
+| BUG-029 | Once, directly after a build and while other tests ran, the freshly installed program showed a box "Error" and did not start, without a log | Cause not proven. A copy without `python312.dll` or `base_library.zip` shows such a box and writes nothing (reproduced), so an incomplete folder is the likeliest cause. 20 fresh copies under load all started. Since 0.4.0 the build swaps its folder by renaming, and the installer refuses a copy whose files are missing or of the wrong size. A file locked by a virus scanner is not ruled out |
