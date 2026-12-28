@@ -11,7 +11,7 @@
 - The folder is `D:\Utilities\Infinexa` since 2026-12-28. `dist/AutoPilotStudioNext` is the old program of 0.4; ask the owner before it is deleted.
 - `.work/infinexa` holds the state before the change of the name: `before.bundle` (all of Git), `before.patch`, and the build of 0.4 for `check_install.py --earlier .work/infinexa/legacy/AutoPilotStudioNext`.
 - The interface must be built before the server can show it: `.\dev.ps1 build-web`. `test` and `build` do it themselves.
-- To look at it with empty data: set `INFINEXA_HOME` to a scratch folder, then `.\dev.ps1 start`. Without it the program uses the real data folder.
+- To look at it with empty data: set `INFINEXA_HOME` to a scratch folder, then `.\dev.ps1 start`. Without it the program uses the real data folder. It returns at once and the program goes on without the terminal; `--quit` with the same variable ends it.
 - `SHOTS=<folder>` makes the browser tests write pictures of every page. The pictures can contain names of the computer.
 - Somebody works at this computer. Everything runs through `scripts/quiet.py`; its watcher fails a run when a window opens, and says what a message box said.
 - Two runs of Playwright at the same time delete each other's files in `.work/e2e`. Run one, or give the second `--output`.

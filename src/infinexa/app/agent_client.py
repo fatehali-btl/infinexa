@@ -11,6 +11,7 @@ from functools import cached_property
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from infinexa.kernel import programs
 from infinexa.kernel.link import HEADER, HOST, LOCK, NOTE
 from infinexa.kernel.sealed import unseal
 from infinexa.kernel.single import Lock
@@ -32,10 +33,17 @@ def command(*args: str) -> list[str]:
     return [sys.executable, '-m', 'infinexa', *args]
 
 
+def start_apart(*args: str) -> 'programs.Apart | subprocess.Popen':
+    """Start this same application again, so that it does not end with this process or with what started this one."""
+    # A packaged program must not take the new process for a part of this one.
+    env = {**os.environ, 'PYINSTALLER_RESET_ENVIRONMENT': '1'}
+    return programs.start_apart(command(*args), command('--apart', *args), env)
+
+
 class AgentClient:
     def __init__(self, root: Path):
         self._root = root
-        self._child: subprocess.Popen | None = None
+        self._child: programs.Apart | subprocess.Popen | None = None
         self._starting = threading.Lock()
 
     @cached_property
@@ -88,13 +96,7 @@ class AgentClient:
         raise AgentGone('The background process could not be started. Details are in the logs folder.')
 
     def _spawn(self) -> None:
-        flags = subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP if sys.platform == 'win32' else 0
-        # A packaged program must not take the new process for a part of this one.
-        env = {**os.environ, 'PYINSTALLER_RESET_ENVIRONMENT': '1'}
-        self._child = subprocess.Popen(
-            command('--agent'), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-            creationflags=flags, env=env, start_new_session=sys.platform != 'win32',
-        )  # fmt: skip
+        self._child = start_apart('--agent')
 
     @property
     def starting(self) -> bool:

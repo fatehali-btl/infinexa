@@ -14,3 +14,5 @@ by `.\dev.ps1 test`. Before anyone does one on a computer that is in use, the pe
 | IV-7 | Start with Windows after a real sign-in | Changes the account and needs a new sign-in | Pending |
 | IV-8 | Applications that an automation opens in front of other windows | Takes the focus on purpose | Pending |
 | IV-9 | Touch on a real phone or tablet | No such device can connect yet | Pending |
+| IV-10 | Closing a console window or Windows Terminal by hand after it started the program | Windows makes no console window on the hidden desktop. The terminals of Claude and Visual Studio Code were closed for real | Pending |
+| IV-11 | The window comes to the front when a terminal or the setup file opened the program | The hidden desktop has no front | Pending |

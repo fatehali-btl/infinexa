@@ -14,12 +14,13 @@ import webbrowser
 from pathlib import Path
 from typing import Any
 
-from infinexa.app.agent_client import command
+from infinexa.app.agent_client import command, start_apart
 from infinexa.app.services import Services
 from infinexa.domain import preferences
 from infinexa.kernel import places
 from infinexa.kernel.desktop import QUIET, take_over_sign_in, tell
 from infinexa.kernel.link import HOST, PAGE_HEADER
+from infinexa.kernel.programs import opened_by_windows
 from infinexa.kernel.sealed import seal, unseal
 from infinexa.kernel.single import Lock
 from infinexa.persistence.older import NotNow, take_over
@@ -28,6 +29,8 @@ from infinexa.server.sessions import Sessions
 log = logging.getLogger(__name__)
 LOCK, NOTE = 'web.lock', 'web.json'
 PORT = 8765
+# Seconds between looks at the background process, and the longest pause when it ends again and again.
+LOOK, PAUSE = 2, 60
 
 
 def interface() -> Path:
@@ -115,9 +118,11 @@ def run(root: Path, how: str = 'window', port: int = 0, ready: threading.Event |
     threading.Thread(target=_tidy, args=(services,), name='tidy', daemon=True).start()
     sock, port = _listen(port or PORT)
     server: uvicorn.Server | None = None
+    ending = threading.Event()
 
     def end() -> None:
         assert server  # noqa: S101
+        ending.set()
         # Pages listen for changes without an end. Tell them first, or the server waits for them.
         app.state.ending = True
         server.should_exit = True
@@ -140,7 +145,7 @@ def run(root: Path, how: str = 'window', port: int = 0, ready: threading.Event |
     app.router.routes.insert(0, _route('/finish', finish))
     server = uvicorn.Server(uvicorn.Config(app, log_config=None, access_log=False, server_header=False, timeout_graceful_shutdown=2))
     (root / NOTE).write_text(json.dumps({'port': port, 'key': seal(key)}), encoding='utf-8')
-    starting = threading.Thread(target=_agent, args=(services,), name='agent-start', daemon=True)
+    starting = threading.Thread(target=_agent, args=(services, ending), name='agent-start', daemon=True)
     starting.start()
     address = f'http://{HOST}:{port}/open?ticket={sessions.ticket()}'
     show(address, how, root)
@@ -150,6 +155,7 @@ def run(root: Path, how: str = 'window', port: int = 0, ready: threading.Event |
     try:
         server.run(sockets=[sock])
     finally:
+        ending.set()
         # Who ends the program right after its start must also find the background process to end.
         starting.join(25)
         (root / NOTE).unlink(missing_ok=True)
@@ -189,11 +195,23 @@ def _listen(port: int):
     raise OSError('No port is free on this computer.')
 
 
-def _agent(services: Services) -> None:
-    try:
-        services.agent.ensure()
-    except ValueError:
-        log.exception('The background process did not start')
+def _agent(services: Services, ending: threading.Event) -> None:
+    """Start the background process, and again whenever it is lost, because schedules need it."""
+    pause, started = LOOK, False
+    while True:
+        if services.agent.alive():
+            pause = LOOK
+        else:
+            if started:
+                log.warning('The background process was lost and is started again')
+            pause = min(pause * 2, PAUSE)
+            try:
+                services.agent.ensure()
+            except ValueError:
+                log.exception('The background process did not start')
+            started = True
+        if ending.wait(pause):
+            return
 
 
 def finish(root: Path) -> int:
@@ -217,5 +235,9 @@ def finish(root: Path) -> int:
 def main(args: list[str]) -> int:
     if '--quit' in args:
         return finish(places.data_folder())
+    if sys.platform == 'win32' and not {'--no-window', '--stay'} & set(args) and not opened_by_windows():
+        # A terminal or an editor may end with everything that it started. --no-window stays with its terminal on purpose.
+        start_apart(*args, '--stay')
+        return 0
     how = 'browser' if '--browser' in args else 'none' if '--no-window' in args else 'window'
     return run(places.data_folder(), how)

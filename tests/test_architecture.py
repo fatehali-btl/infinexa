@@ -40,7 +40,6 @@ def test_a_part_knows_only_what_it_may(part):
 # Everything that starts another program, and why no console or window of it can surprise anybody.
 STARTS = {
     'agent/operations/apps.py': 'opens the application that the user chose',
-    'app/agent_client.py': 'CREATE_NO_WINDOW',
     'kernel/desktop.py': 'QUIET',
     'kernel/programs.py': 'CREATE_NO_WINDOW',
     'self_check.py': 'the built program itself, which has no console',

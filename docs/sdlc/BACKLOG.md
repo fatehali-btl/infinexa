@@ -103,6 +103,9 @@ All are fixed and have a test unless noted.
 | BUG-039 | The days of a schedule needed two lines beside the drawing of the steps. `sizes.spec.ts` checks it now |
 | BUG-040 | When Windows refused for a moment to move the program folder, the installer moved it file by file, stopped halfway, and put the rest inside of the half at the next try. The program then did not start. Older than the change of the name. Found by `check_install.py`, which holds a file during an update now |
 | BUG-041 | `dev.ps1` refused its own commands, because only the second parameter had a position. Found by running `move_project.ps1` completely |
+| BUG-045 | The program and its background process ended, without a word in the log, with the terminal that had started them. Seen on 2026-12-28 at 07:21:59: the terminal of Claude was closed, which ends all descendants of its shell. The same was done again on purpose with the same result. `test_lifecycle.py`, `check_lifecycle.py` |
+| BUG-046 | The server did not start a lost background process again, although DESKTOP_AGENT.md said so; only the first interface did. Schedules waited until somebody pressed “Start it”. `test_lifecycle.py` |
+| BUG-047 | The window check forgave WinError 10054 at any time and overlooked errors without a traceback. It forgives only the exact note, only after it closed the browser. `test_program_log.py` |
 | BUG-043 | Stop had no effect while a provider had not answered at all yet. Found after one failure of `test_stop_ends_an_answer…` in a full run |
 | BUG-044 | The setup file ended with OK only, so its user expected the program to open and started the setup again. It asks now, checked by `check_window.py` |
 | BUG-042 | Of two quick changes of one setting, the first could win, and two settings changed at the same moment could undo each other. Found by `workspace.spec.ts` once in a full run |

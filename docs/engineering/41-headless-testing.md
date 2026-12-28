@@ -7,6 +7,8 @@ paths:
   - "scripts/check.py"
   - "scripts/quiet.py"
   - "scripts/check_window.py"
+  - "scripts/check_lifecycle.py"
+  - "scripts/program_log.py"
 checks:
   - python scripts/check.py ui
   - python scripts/check.py package

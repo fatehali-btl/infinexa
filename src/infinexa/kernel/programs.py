@@ -1,4 +1,4 @@
-"""Start a program so that it, and everything it starts, can be ended together."""
+"""Start a program so that it, and everything it starts, can be ended together, or so that it is not ended together with this one."""
 
 import contextlib
 import ctypes
@@ -103,6 +103,77 @@ class Program:
         if self._job is not None:
             self._job.Close()
             self._job = None
+
+
+class Apart:
+    """A program that is no descendant of this one, so that nobody ends it by ending this one or what started this one.
+
+    Terminals of development tools end a program with all its descendants, and find those by their parents. So a short-lived
+    process starts the program and ends. After that no parent leads to it any more.
+    """
+
+    def __init__(self, relay: list[str], env: dict[str, str]):
+        """relay is a command that calls pass_on."""
+        import win32api
+        import win32con
+
+        self._program: Any = None
+        between = subprocess.Popen(
+            relay, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW, env=env
+        )
+        try:
+            assert between.stdout  # noqa: S101
+            said = between.stdout.readline().strip()
+            if not said.isdigit():
+                raise OSError('The program could not be started.')
+            # It holds the program until its input ends, so the number cannot belong to another one yet.
+            self._program = win32api.OpenProcess(win32con.SYNCHRONIZE | win32con.PROCESS_QUERY_LIMITED_INFORMATION, False, int(said))
+        finally:
+            between.communicate()
+
+    def poll(self) -> int | None:
+        """Its exit code, or None while it runs."""
+        import win32event
+        import win32process
+
+        if win32event.WaitForSingleObject(self._program, 0) == win32event.WAIT_TIMEOUT:
+            return None
+        return win32process.GetExitCodeProcess(self._program)
+
+
+def start_apart(args: list[str], relay: list[str], env: dict[str, str]) -> Apart | subprocess.Popen:
+    if WINDOWS:
+        return Apart(relay, env)
+    nothing = subprocess.DEVNULL
+    return subprocess.Popen(args, stdin=nothing, stdout=nothing, stderr=nothing, env=env, start_new_session=True)
+
+
+def pass_on(args: list[str]) -> int:
+    """The short-lived process of Apart."""
+    flags = subprocess.CREATE_NO_WINDOW | subprocess.CREATE_NEW_PROCESS_GROUP
+    options: dict[str, Any] = {'stdin': subprocess.DEVNULL, 'stdout': subprocess.DEVNULL, 'stderr': subprocess.DEVNULL}
+    try:
+        program = subprocess.Popen(args, creationflags=flags | subprocess.CREATE_BREAKAWAY_FROM_JOB, **options)
+    except PermissionError:
+        # The job that this process belongs to lets nobody go, like the one of the tests.
+        program = subprocess.Popen(args, creationflags=flags, **options)
+    os.write(1, b'%d\n' % program.pid)
+    os.read(0, 1)
+    return 0
+
+
+def opened_by_windows() -> bool:
+    """Whether the start menu, the desktop or the start of Windows opened this program, and no terminal or tool."""
+    import win32api
+    import win32con
+    import win32process
+
+    try:
+        parent = win32api.OpenProcess(win32con.PROCESS_QUERY_LIMITED_INFORMATION, False, os.getppid())
+        name = win32process.GetModuleFileNameEx(parent, 0)
+    except Exception:  # noqa: BLE001  pywin32 has an error of its own. Who has ended or may not be asked is not the desktop.
+        return False
+    return os.path.normcase(name) == os.path.normcase(Path(os.environ['SYSTEMROOT']) / 'explorer.exe')
 
 
 def _new_job():

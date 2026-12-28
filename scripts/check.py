@@ -28,7 +28,7 @@ WEB, OUT = ROOT / 'web', ROOT / '.work' / 'checks'
 PY = [sys.executable, '-m']
 NPX = shutil.which('npx') or 'npx'
 # These start whole processes, a server or the first interface. The rest needs no more than files.
-WHOLE = ('test_server', 'test_process', 'test_product', 'test_ui')
+WHOLE = ('test_server', 'test_process', 'test_lifecycle', 'test_product', 'test_ui')
 LIVE = 'tests/test_n8n_live.py'
 
 
@@ -115,6 +115,7 @@ def main() -> int:
         good = run('build', [*out_of_sight, sys.executable, 'scripts/package.py'])
         good = good and run('install', [*out_of_sight, sys.executable, 'scripts/check_install.py'])
         good = good and run('window', [sys.executable, 'scripts/check_window.py'])
+        good = good and run('lifecycle', [sys.executable, 'scripts/check_lifecycle.py'])
         return 0 if good else 1
     if args.mode == 'integration':
         good = together(python('integration', whole, most), 1)

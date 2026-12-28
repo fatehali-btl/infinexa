@@ -4,6 +4,11 @@ import sys
 
 
 def main() -> int:
+    if sys.argv[1:2] == ['--apart']:
+        from infinexa.app.agent_client import command
+        from infinexa.kernel.programs import pass_on
+
+        return pass_on(command(*sys.argv[2:]))
     if '--agent' in sys.argv[1:]:
         from infinexa.agent.process import main as agent
 

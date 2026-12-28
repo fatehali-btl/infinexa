@@ -6,6 +6,8 @@ paths:
   - "scripts/check.py"
   - "scripts/quiet.py"
   - "scripts/check_window.py"
+  - "scripts/check_lifecycle.py"
+  - "scripts/program_log.py"
 ---
 <!-- Made by scripts/rules.py from docs/engineering. Change the rule, then run: python scripts/rules.py write -->
 

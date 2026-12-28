@@ -9,6 +9,8 @@ Not released.
 - `Infinexa-Setup.exe`, an entry under Installed apps, and a way back to the earlier version.
 - The browser tab shows the square icon, and the page can be installed as an app of the browser.
 - Fixed: an update could leave half a program when a virus scanner held one of its files (BUG-040).
+- Fixed: the program and its automations ended with the terminal, editor or tool that had started it (BUG-045). `.\dev.ps1 start` returns at once now; `--quit` ends the program.
+- Fixed: when the background process was lost, automations waited until somebody started it again (BUG-046).
 - The setup file asks at its end whether to open Infinexa.
 - Fixed: Stop now also ends a question that the provider has not begun to answer (BUG-043).
 - Fixed: two quick changes of a setting could end with the earlier one (BUG-042), and `dev.ps1` refused its commands (BUG-041).

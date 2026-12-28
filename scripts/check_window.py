@@ -7,7 +7,6 @@ screens or a screen reader behave. Those are in docs/testing/INTERACTIVE.md.
 
 import json
 import os
-import re
 import subprocess
 import sys
 import tempfile
@@ -15,16 +14,12 @@ import time
 from pathlib import Path
 
 import check_install
+import program_log
 import quiet
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'src'))
 from infinexa import brand
-
-# A browser that closes cuts its connection, and Python on Windows notes that. Nothing else may stand in the log as an error of Python.
-CUT_OFF = re.compile(
-    r'Exception in callback _ProactorBasePipeTransport\._call_connection_lost\(None\)\n.*\nTraceback.*\n(?:  .*\n)+ConnectionResetError: \[WinError 10054\].*\n'
-)
 
 
 def setup_asks() -> dict[str, bool]:
@@ -81,12 +76,14 @@ def main() -> None:
             assert found, 'No window appeared.'
             window, title = next(iter(found.items()))
             print(json.dumps({'seconds': round(time.monotonic() - began, 2), 'title': title, 'kind': win32gui.GetClassName(window)}, ensure_ascii=False))
+            closed = time.time()
             win32gui.PostMessage(window, win32con.WM_CLOSE, 0, 0)
         finally:
             assert subprocess.run([str(program), '--quit'], env=env, timeout=60, check=False).returncode == 0
         assert process.wait(20) == 0
-        said = CUT_OFF.sub('', (Path(folder) / 'logs/web.log').read_text(encoding='utf-8'))
-        assert 'Traceback' not in said, said[-4000:]
+        for name in ('web', 'agent'):
+            faults = program_log.faults((Path(folder) / f'logs/{name}.log').read_text(encoding='utf-8'), closed)
+            assert not faults, '\n'.join(faults)
     # Last, because the browser may show the window that it opens for a moment longer than the program runs.
     print(json.dumps(setup_asks()))
 

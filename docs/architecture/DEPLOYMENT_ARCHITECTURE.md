@@ -18,7 +18,7 @@ If Windows blocks the script: `powershell -ExecutionPolicy Bypass -File install.
 | Start | |
 |---|---|
 | `Infinexa.exe` | Server, agent and a window |
-| `--browser`, `--no-window` | In the browser, or only the server. The last one prints the address with its ticket |
+| `--browser`, `--no-window` | In the browser, or only the server. The last one prints the address with its ticket and ends with its terminal; the agent goes on |
 | `--quit` | Ends server and agent |
 | `--classic` | The first window |
 | `--extensions …` | Tools for authors, see [EXTENSIONS](EXTENSIONS.md) |

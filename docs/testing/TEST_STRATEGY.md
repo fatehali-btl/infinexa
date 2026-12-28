@@ -16,7 +16,7 @@
 | First window | `test_ui.py` | Real controls with clicks and keys, without a screen |
 | Data, keys, sign-in, whole program | `test_product.py` | Real Credential Manager and registry, under test names |
 | n8n | `test_n8n_live.py` | **Real n8n**. Outside sites are simulated and named so |
-| Package | `scripts/package.py`, `check_install.py`, `check_window.py` | The real program without Python in its path |
+| Package | `scripts/package.py`, `check_install.py`, `check_window.py`, `check_lifecycle.py` | The real program without Python in its path |
 | Performance | `scripts/benchmark.py` | Both products in turn, own data folders |
 
 `.\dev.ps1 test` runs all of this except the live tests, in parts that run at the same time. `unit`, `integration`, `ui` and `package` run one part. Nothing appears on the desktop.

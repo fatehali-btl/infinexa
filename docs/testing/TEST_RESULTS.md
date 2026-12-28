@@ -7,13 +7,13 @@ Windows 11 (10.0.26300), 24 cores, 32 GB, Python 3.12.10, Node 24.15, Edge, n8n 
 
 | Result | Number | What |
 |---|---|---|
-| Passed | 379 Python, 52 browser, the unit tests of the interface | |
+| Passed | 395 Python, 52 browser, the unit tests of the interface | |
 | Failed | 0 in the final run | While the name was changed, the installer check failed in two of five runs (BUG-040, older than the change). Fixed; then 9 of 9 runs passed, 6 of them two at a time. A full run of the browser tests had 4 failures: three because a scheduled task of this computer emptied Temp under the running servers (they have another folder now), one was BUG-042, fixed. Two browser tests failed once while a build ran beside them, and passed afterwards. In the last full run one of three real n8n ended by itself without a message, which failed 2 of the 16 live tests; the cause is not known. The next three runs passed completely, and the test names the exit code now. Before: On 2026-12-28 `test_the_repository_journey` failed once under load (BUG-036) and the installer check once (BUG-037). Both causes were fixed. The first has a test that fails without the fix; for the second the check now holds a file of a leftover folder. Earlier: Found on the way and fixed: an overlapping table and covered navigation on a phone, a build that could not rename its folder while a scanner held it |
 | Skipped | 0 | |
 | Blocked | – | Live AI, real business accounts, a second computer, PostgreSQL, Tauri, signature, clean computer, macOS, Linux: [BLOCKERS](../progress/BLOCKERS.md) |
 | Simulated | Part of the above | The AI model that designs and changes apps in `test_data.py` and `test_ai.py`, the MCP server in `test_mcp.py` and `mcp.spec.ts`, service desk, Jira, the outside sites that n8n calls |
 | Live verified | 16 of 16, three times in a row, after one run with 14 | A real n8n. Real Git, files, processes, SQLite, HTTP and Edge in the other tests |
-| Pending interactive verification | IV-1 to IV-9 | [INTERACTIVE](INTERACTIVE.md). None was done |
+| Pending interactive verification | IV-1 to IV-11 | [INTERACTIVE](INTERACTIVE.md). None was done |
 
 ## Kinds of app generation
 
@@ -32,14 +32,32 @@ Windows 11 (10.0.26300), 24 cores, 32 GB, Python 3.12.10, Node 24.15, Edge, n8n 
 | ruff, format, pyright, tsc, eslint, 46 rules and links, lists of settings and shortcuts | 0 findings |
 | axe, pages in light, dark, high contrast, and the screens for records | 0 findings. Markers that Fluent UI puts around groups are left out, reason in the test |
 | Nothing cut off at 375 and 820 pixels and zoomed | Passed. Screenshots of all pages were looked at |
-| Package, 128.1 MB, without Python in its path | All self-checks passed. `Infinexa.exe` sha256 `96850b06eecce0fcb294d0a1ac36be9988a421369a8f5776e7f930213868c36b`, `Infinexa-Setup.exe` `8e76b0dd0a9556af07166bbf1e9e7de466aaf87a4f721e574227084cac6392d8` |
+| Package, 128.4 MB, without Python in its path | All self-checks passed. `Infinexa.exe` sha256 `03b555cea901a91fcf7a81a883fbb6b0ec10968eee0ca76deb4248c4940fade1`, `Infinexa-Setup.exe` `5f34119eefe1161f657d960ae1f997d1199faf90c075c3335f7a33f6b8014b24` |
 | Update from the real build of 0.4 with `Infinexa-Setup.exe`, and back | Apps, approvals, chats, memory, preferences and runs were the same before and after. Back in 0.4 the automations are paused |
 | Details of both files in Windows | Name, description, version 0.5.0. No publisher |
 | `move_project.ps1` | Renamed a clone in a folder with a space and an ü; refused when the target was there and when a file was held. The whole script, with a new Python environment and interface, was then run on a copy of the working tree in such a folder; the tests of the name, of the data and of the borders passed there |
-| Install, refuse an incomplete copy, update while running, roll back, remove with data kept | Passed. Start until both processes are ready: 1234 to 1953 ms |
+| Install, refuse an incomplete copy, update while running, roll back, remove with data kept | Passed. Start until both processes are ready: 1515 to 2125 ms |
 | Window of the packaged program on the unseen desktop | Appeared with its title after about 2 s, and everything ended |
 | BUG-029 | 20 fresh copies started while the Python tests ran: all started (build before the last change). Two kinds of incomplete copy show a box and write no log |
 
 Scenarios with their tests: [TEST_CASES](TEST_CASES.md).
 
 **Not tested**: a live AI in the packaged program, a real MCP server, many repetitions of the real model (each scenario was run once),  a real Jira or other cloud service, a screen reader with a person, memory use of the web interface, a clean computer, macOS, Linux.
+
+## What ends, and what goes on
+
+The built program, 2026-12-28. In every row an automation that is due each minute was afterwards started by its schedule and completed, unless the row says otherwise.
+
+| What ended | How | Interface | Background process |
+|---|---|---|---|
+| Terminal of Claude, before the fix | A tab closed for real, twice: 07:21:59 by accident, 07:52:27 on purpose | Ended | Ended |
+| Terminal of Claude, after the fix | A tab closed for real. Looked at both processes, not at a schedule | Goes on | Goes on |
+| Task of a coding agent | A real background task of Claude Code stopped. Looked at both processes, not at a schedule | Goes on | Goes on |
+| Any tool that ends all descendants | `taskkill /T` on the shell | Goes on | Goes on |
+| Visual Studio Code 1.151.1 | The real editor with its own profile and terminal, window closed | Goes on | Goes on |
+| Window of Infinexa minimised, then closed | The real window on the hidden desktop | Goes on | Goes on |
+| Interface | “End” in the settings | Ended, as asked | Goes on |
+| Background process | Killed | Goes on | Back within seconds |
+| Job object of a tool | `test_lifecycle.py`, from source, without a schedule | Goes on | Goes on |
+
+Not checked: closing a console window or Windows Terminal by hand (IV-10), the Claude app or Visual Studio Code of the user as a whole, signing out of Windows.

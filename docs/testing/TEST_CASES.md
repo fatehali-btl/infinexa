@@ -50,3 +50,5 @@ and Teams are a simulated site. `test_the_real_connector_creates_an_issue_in_a_s
 | TC-41 | Keyboard, conflict of shortcuts, settings, unsaved changes | `shell.spec.ts` | Real |
 | TC-43b | Every page with real content at five window sizes, light and dark: layout, width, sidebar, nothing cut off | `sizes.spec.ts` | Real |
 | TC-42 | Every page in three themes and three sizes | `looks.spec.ts` | Real |
+| TC-44 | The terminal, tool, editor, window or worker ends; schedules go on | `test_lifecycle.py`, `scripts/check_lifecycle.py` | Real |
+| TC-45 | A log of the program with a fault fails its checks | `test_program_log.py` | Text of a real log |

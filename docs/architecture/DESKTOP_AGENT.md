@@ -3,6 +3,10 @@
 `python -m infinexa --agent`, started by the web server, with the rights of the user. One per data folder, held by a lock that ends
 with the process. It keeps working when page and server are closed or crash. It ends with `--quit`, or when Windows signs out. **Devices** can start it with Windows.
 
+It is no descendant of what started it. Terminals of development tools end a program with all its descendants, so a short-lived process
+(`--apart`) starts it, takes it out of the job of the tool where that is allowed, and ends (`kernel/programs.py`, `Apart`). The server
+does the same for itself when a terminal, an editor or an agent started it, and not when Windows did. With `--no-window` the server stays with its terminal.
+
 | Route | Caller | |
 |---|---|---|
 | `/control/state, start, cancel, pause, stop_all, publish, withdraw, n8n, quit` | Web server | New key at each start. The page never gets it |
@@ -19,7 +23,8 @@ A second request for the same step gets the recorded result. A folder in use by 
 |---|---|
 | Agent killed or computer off during a step | "Unknown" at the next start, not repeated |
 | A run ended with failures | “Try again” starts a new run that takes over what worked. Only failed and skipped steps run |
-| Agent dies while the server runs | Started again within seconds |
+| Agent dies while the server runs | The server starts it again within seconds, later each time when it ends again and again |
+| Agent dies while no server runs | Nothing starts it until the program is opened or Windows signs in again, if **Devices** says so |
 | Agent cannot start | Says so at once and names the log |
 | Schedule missed | Runs once or is skipped, as the workflow says |
 | Watched folder gone | Reported, and watched again when it returns |

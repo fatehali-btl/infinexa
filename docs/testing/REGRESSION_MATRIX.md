@@ -8,6 +8,7 @@
 | Dependencies, `kernel`, `agent/process.py`, `packaging` | `.\dev.ps1 build`, `python scripts/check_install.py` |
 | `web` | Browser tests with `SHOTS=<folder>`, and look at the pictures |
 | `ui` | `python scripts/screenshots.py` and look at the pictures, also at 150 and 200 % |
+| `kernel/programs.py`, `agent_client.py`, `server/main.py` | `python scripts/check_lifecycle.py` on a new build |
 | `ui/main.py`, icon | `python scripts/check_window.py` |
 | Start, database, imports | `python scripts/benchmark.py`, compare with [the baseline](PERFORMANCE_BASELINE.md) |
 | A table | A new migration, `test_migrations_keep_data_and_run_as_a_whole` |
