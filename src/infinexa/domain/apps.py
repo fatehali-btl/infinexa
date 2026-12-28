@@ -768,6 +768,27 @@ def with_setting(app: App, values: dict[str, Any], step: str, param: str) -> tup
     return changed, values
 
 
+# What names a place or somebody, also in the middle of a text.
+_PERSONAL_KINDS = frozenset({'folder', 'app', 'files', 'program', 'url', 'automation', 'table'})
+_PERSONAL = re.compile(r'(?<![A-Za-z])[A-Za-z]:[\\/]|\\\\\w|https?://|\w@\w')
+
+
+def _personal(kind: str, value: Any) -> bool:
+    return bool(value) and (kind in _PERSONAL_KINDS or (isinstance(value, str) and bool(_PERSONAL.search(value))))
+
+
+def without_settings(app: App) -> App:
+    """The same app for somebody else. What names a folder, an address or a person is asked again instead of being handed on."""
+    for step in app.steps:
+        kinds = {p.name: p.kind for p in CATALOGUE[step.capability].params} if step.capability in CATALOGUE else {}
+        for name, value in step.params.items():
+            # A mention of an earlier step is no setting.
+            if isinstance(value, str) and name in kinds and not value.startswith('{{') and _personal(kinds[name], value):
+                app, _ = with_setting(app, {}, step.id, name)
+    blank = tuple(i.model_copy(update={'default': ''}) if _personal(i.kind, i.default) else i for i in app.inputs)
+    return app.model_copy(update={'inputs': blank})
+
+
 def _shown(view: tuple[Tab, ...], block: FormBlock) -> tuple[Tab, ...]:
     if any(t.title == 'Setup' for t in view):
         return tuple(t.model_copy(update={'blocks': (*t.blocks, block)}) if t.title == 'Setup' else t for t in view)

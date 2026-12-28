@@ -1,8 +1,8 @@
-# The one way to install, start, test and build: .\dev.ps1 install | start | services | build-web | test [mode] [-Live] | rules | build
+# The one way to install, start, test and build: .\dev.ps1 install | start | services | build-web | test [mode] [-Live] | rules | build | screenshots [test …]
 # Modes of test: all (default), unit, integration, ui, package, interactive. Nothing of it appears on your desktop.
 param(
-    [Parameter(Mandatory, Position = 0)][ValidateSet('install', 'start', 'services', 'build-web', 'test', 'rules', 'build')][string]$Task,
-    [Parameter(Position = 1)][ValidateSet('all', 'unit', 'integration', 'ui', 'package', 'interactive')][string]$Mode = 'all',
+    [Parameter(Mandatory, Position = 0)][ValidateSet('install', 'start', 'services', 'build-web', 'test', 'rules', 'build', 'screenshots')][string]$Task,
+    [Parameter(Position = 1, ValueFromRemainingArguments)][string[]]$More = @(),
     [switch]$Live
 )
 $ErrorActionPreference = 'Stop'
@@ -35,10 +35,10 @@ switch ($Task) {
     }
     'build-web' { Invoke-Web @('run', 'build') }
     'test' {
-        $more = @($Mode)
-        if ($Live) { $more += '--live' }
-        Invoke-Checked $python (@('scripts\check.py') + $more)
+        if ($Live) { $More += '--live' }
+        Invoke-Checked $python (@('scripts\check.py') + $More)
     }
     'rules' { Invoke-Checked $python @('scripts\rules.py', 'for', 'changed') }
+    'screenshots' { Invoke-Checked $python (@('scripts\gallery.py') + $More) }
     'build' { Invoke-Checked $python @('scripts\package.py') }
 }

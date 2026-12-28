@@ -233,7 +233,7 @@ def test_every_preference_has_an_effect():
     """A setting that nothing reads must not be shown."""
     project = Path(__file__).parents[1]
     page = '\n'.join(p.read_text(encoding='utf-8') for p in (project / 'web/src').rglob('*.ts*'))
-    server = '\n'.join((project / f'src/infinexa/{n}.py').read_text(encoding='utf-8') for n in ('server/main', 'server/api', 'app/conversation'))
+    server = '\n'.join((project / f'src/infinexa/{n}.py').read_text(encoding='utf-8') for n in ('server/main', 'server/api', 'app/conversation', 'app/context'))
     for p in preferences.PREFERENCES:
         assert f"'{p.key}'" in (server if 'device' in p.scopes or p.key in ('automation.minutes', 'chat.memory') else page), p.key
 

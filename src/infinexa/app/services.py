@@ -5,11 +5,10 @@ import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
-from functools import cached_property
 from pathlib import Path
-from typing import TYPE_CHECKING
 
-from infinexa.agent import bindings
+from infinexa.agent.review import head, of_workflow
+from infinexa.agent.review import preview as preview_step
 from infinexa.app.agent_client import AgentClient
 from infinexa.app.assistant import Assistant
 from infinexa.domain import validation
@@ -28,9 +27,6 @@ from infinexa.persistence.workflows import Saved, Workflows
 from infinexa.scheduling import calendar
 from infinexa.scheduling.watch import present
 
-if TYPE_CHECKING:
-    from infinexa.agent.executor import Executor
-
 
 @dataclass(frozen=True)
 class Review:
@@ -48,7 +44,7 @@ def _there(workflow: Workflow) -> dict | None:
     t = workflow.trigger
     if isinstance(t, GitTrigger):
         try:
-            return {'commit': bindings.head(t.folder, t.branch)}
+            return {'commit': head(t.folder, t.branch)}
         except (OSError, RuntimeError, ValueError):
             return None
     return present(t.folder, t.pattern, t.subfolders) if isinstance(t, FileTrigger) else None
@@ -65,13 +61,6 @@ class Services:
         self.registry = Registry(self._database, root, self.vault)
         self.registry.refresh()
         self.assistant = Assistant(self.conversations, self.settings, self.vault)
-
-    @cached_property
-    def _executor(self) -> 'Executor':
-        """Only for previews, which change nothing. Automations run in the background process."""
-        from infinexa.agent.executor import Executor
-
-        return Executor(self._database, self.vault)
 
     def pulse(self) -> tuple[int, ...]:
         """Changes whenever anything was written. Cheap enough to ask for all the time."""
@@ -115,7 +104,7 @@ class Services:
         good = True
         for step in workflow.ordered():
             try:
-                self._executor.preview(step, lambda text, ident=step.id: report(ident, str(text)), stop)
+                preview_step(step, lambda text, ident=step.id: report(ident, str(text)), stop)
             except (ValueError, OSError, RuntimeError) as error:
                 good = False
                 report(step.id, f'Would not work: {error}')
@@ -129,7 +118,7 @@ class Services:
         saved = review.saved
         validation.validate(saved.workflow)
         self._no_circle(saved)
-        bound, risks = bindings.of_workflow(saved.workflow), [str(r) for r in review.risks]
+        bound, risks = of_workflow(saved.workflow), [str(r) for r in review.risks]
         self.workflows.approve(saved.id, saved.version, saved.workflow.behaviour(), bound, risks, _there(saved.workflow))
         self._database.audit('Approved', f'{saved.workflow.name}, version {saved.version}')
         if saved.workflow.owner is Owner.N8N:
@@ -227,7 +216,7 @@ class Services:
         """A failure in plain words, with what to do next."""
         workflow = self.workflows.version(run.workflow, run.version)
         if run.state is RunState.UNKNOWN:
-            return 'It was cut off, so nobody knows whether the last step took effect. Look at the result yourself before you run it again.'
+            return 'It was cut off, so nobody knows whether the last step took effect. Look at the result yourself, then say below what you found.'
         bad = next((s for s in steps if s.state in ('Failed', 'Conflict')), None)
         if bad is None:
             return run.problem

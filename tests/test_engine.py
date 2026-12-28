@@ -235,6 +235,32 @@ def test_two_runs_do_not_work_in_one_folder(executor, engine, tmp_path):
     assert finished(executor, one).state is RunState.COMPLETED
 
 
+def test_review_reads_git_without_creating_an_executor(root, tmp_path, monkeypatch):
+    from infinexa.app.services import Services
+    from infinexa.kernel.vault import MemoryVault
+    from infinexa.server.computer import branches
+
+    def forbid(*args):
+        raise AssertionError('Preview must work without a live executor')
+
+    monkeypatch.setattr(Executor, '__init__', forbid)
+    services = Services(root, MemoryVault())
+    repo, copies = tmp_path / 'preview', tmp_path / 'copies'
+    repo.mkdir()
+    copies.mkdir()
+    git(repo, 'init', '-q', '-b', 'feature')
+    commit(repo, 'note.txt', 'only local', 'initial')
+    step = Step(id='m', capability='files.backup', params={'folder': str(repo), 'destination': str(copies), 'keep': 2})
+    before = git(repo, 'rev-parse', 'feature')
+    assert 'feature' in branches(str(repo))['branches']
+    lines = []
+    assert services.preview(Workflow(name='Check', steps=(step,)), lambda step, text: lines.append((step, text)))
+    assert lines and all(step == 'm' for step, _ in lines)
+    assert git(repo, 'rev-parse', 'feature') == before
+    assert not any(copies.iterdir())
+    assert not services.runs.recent()
+
+
 def test_a_preview_changes_nothing(executor, tmp_path):
     repo = repository(tmp_path / 'r', 'one')
     head, lines = git(repo, 'rev-parse', 'feature'), []

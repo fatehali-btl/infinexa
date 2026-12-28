@@ -10,7 +10,7 @@
 | Update | The same script of the newer folder. It ends the running program and keeps the build before in `Infinexa-previous`. That one is given up only when the new one is in place. If it cannot finish, the build before is put back; if it was cut off, the next run puts things in order |
 | The same build again | Repairs the program and keeps the build before. `BUILD.txt` tells builds of one version apart; **Settings, About** shows it |
 | From the earlier name | The same. `Programs\AutoPilotStudioNext` becomes the version to go back to, and its start menu entry is replaced. Data: [DATA_ARCHITECTURE](DATA_ARCHITECTURE.md#data-of-the-earlier-name) |
-| Roll back | `install.ps1 -Rollback`. If the newer version changed the database, the older one refuses to open it, and says so |
+| Roll back | `install.ps1 -Rollback`. If the newer version converted the database, the data from before the update are put back, automations are paused, and the newer data are kept in `backups`. When that fails, both builds stay where they were. `DATA.txt` says which data a build can open |
 | Remove | Installed apps in Windows, or `install.ps1 -Uninstall`. Data and keys stay until the user deletes them |
 | Check | `scripts/check_install.py` does all of this for real in folders of its own. With `--earlier <folder>` it starts from a real build of 0.4, with `--before <folder>` from a real build of the same name |
 

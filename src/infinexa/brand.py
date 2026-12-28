@@ -17,6 +17,8 @@ def _fact(name: str) -> str:
 
 
 NAME, TAGLINE, DESCRIPTION, IDENTIFIER = (_fact(n) for n in ('name', 'tagline', 'description', 'identifier'))
+# What answers in the interface, whichever provider writes the text.
+ASSISTANT = f'{NAME} AI'
 EXECUTABLE, INSTALLER, AGENT = (_fact(n) for n in ('executable', 'installer', 'agent'))
 # The folder of the data, the start of the names in the vault, the entry for starting at sign-in, and what Windows groups windows by.
 STORAGE, TASKBAR = _fact('storage'), _fact('taskbar')

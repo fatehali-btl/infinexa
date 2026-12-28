@@ -11,6 +11,7 @@ from typing import Any
 from infinexa.domain.apps import App
 from infinexa.kernel.encoding import encode
 from infinexa.persistence.database import Database
+from infinexa.persistence.people import visible
 
 
 @dataclass(frozen=True)
@@ -27,6 +28,7 @@ class SavedApp:
     archived: bool
     updated: float
     category: str = ''
+    project: str = ''
 
 
 @dataclass(frozen=True)
@@ -44,13 +46,17 @@ _SELECT = """select a.*,v.definition,v.config,v.workflow_version from apps a
 def _saved(row: Any) -> SavedApp:
     return SavedApp(
         row['id'], row['version'], App.model_validate_json(row['definition']), json.loads(row['config']), row['workflow'] or '',
-        row['workflow_version'], bool(row['pinned']), row['archived'] is not None, row['updated'], row['category'],
+        row['workflow_version'], bool(row['pinned']), row['archived'] is not None, row['updated'], row['category'], row['project'] or '',
     )  # fmt: skip
 
 
 class Apps:
     def __init__(self, database: Database):
         self._database = database
+
+    def _find(self, workspace: str, more: str = '', *values: object) -> list[SavedApp]:
+        seen, who = visible(workspace, 'a.project')
+        return [_saved(r) for r in self._database.read(_SELECT + seen + more, workspace, *who, *values)]
 
     def save(
         self,
@@ -63,6 +69,7 @@ class Apps:
         ident: str = '',
         workflow: str = '',
         workflow_version: int | None = None,
+        project: str = '',
         also: Callable[[sqlite3.Connection, str], None] | None = None,
     ) -> SavedApp:
         """also runs in the same transaction, so that records change together with their definition or not at all."""
@@ -76,8 +83,8 @@ class Apps:
             if row is None:
                 ident, version = uuid.uuid4().hex, 1
                 c.execute(
-                    'insert into apps(id,workspace,name,version,workflow,created,updated) values(?,?,?,?,?,?,?)',
-                    (ident, workspace, app.name, version, workflow or None, now, now),
+                    'insert into apps(id,workspace,name,version,workflow,created,updated,project) values(?,?,?,?,?,?,?,?)',
+                    (ident, workspace, app.name, version, workflow or None, now, now, project or None),
                 )
             else:
                 if row['workspace'] != workspace:
@@ -94,17 +101,17 @@ class Apps:
         return self.get(workspace, ident)
 
     def get(self, workspace: str, ident: str) -> SavedApp:
-        rows = self._database.read(_SELECT + ' and a.id=?', workspace, ident)
-        if not rows:
+        found = self._find(workspace, ' and a.id=?', ident)
+        if not found:
             raise ValueError('This app no longer exists.')
-        return _saved(rows[0])
+        return found[0]
 
     def all(self, workspace: str) -> list[SavedApp]:
-        return [_saved(r) for r in self._database.read(_SELECT + ' order by a.pinned desc, a.updated desc', workspace)]
+        return self._find(workspace, ' order by a.pinned desc, a.updated desc')
 
     def of_workflow(self, workspace: str, workflow: str) -> SavedApp | None:
-        rows = self._database.read(_SELECT + ' and a.workflow=?', workspace, workflow)
-        return _saved(rows[0]) if rows else None
+        found = self._find(workspace, ' and a.workflow=?', workflow)
+        return found[0] if found else None
 
     def versions(self, workspace: str, ident: str) -> list[AppVersion]:
         self.get(workspace, ident)
@@ -127,6 +134,12 @@ class Apps:
                 c.execute('update apps set category=? where id=?', (category.strip()[:40], ident))
             if archived is not None:
                 c.execute('update apps set archived=? where id=?', (time.time() if archived else None, ident))
+
+    def place(self, workspace: str, ident: str, project: str) -> None:
+        """Put an app into a project, or with '' into none. Who may do that is asked before."""
+        self.get(workspace, ident)
+        with self._database.write() as c:
+            c.execute('update apps set project=? where id=?', (project or None, ident))
 
     def remove(self, workspace: str, ident: str) -> None:
         self.get(workspace, ident)

@@ -1,15 +1,18 @@
 # Current sprint
 
-**Sprint 1, first usable version (0.1.0): finished.**
-**Sprint 2, web interface, generated apps, extensions, rules (0.2.0): finished on 2026-12-24.** TASK-015 to 019 and 106 in the [backlog](BACKLOG.md).
+**Sprint 5, workspace evolution (0.6).** Order and state of all phases: [ROADMAP](ROADMAP.md).
 
-**Sprint 3, directive of the owner (0.3.0): finished on 2026-12-24.** What it asked and what is there: [GAP_MATRIX](GAP_MATRIX.md).
-
-**Sprint 4, proof with real services and people.** In this order.
-
-| Task | Ready? |
+| Work | State |
 |---|---|
-| TASK-101, TASK-209 Live AI | Waits for the user ([BLOCK-1](../progress/BLOCKERS.md)) |
-| TASK-109, TASK-208 One real business account | Waits for the user ([BLOCK-2](../progress/BLOCKERS.md)) |
-| TASK-023, TASK-206 Records, MCP servers | Finished in 0.4.0 |
-| TASK-110 Clean computer, screen reader | Waits for a test computer |
+| Phase 1, preview apart from execution | Verified |
+| Phase 2, projects | Verified |
+| Phase 3, context and memory | In progress. All places have an interface |
+| Phase 4, one description of capabilities, finding what is there | Verified for built-in ones |
+| Phase 5, the assistant beside every page | In progress, live AI not tried with it |
+| Phase 10, unknown results | Verified |
+| Phase 8, own templates | Verified |
+| **Conversation that is really live** (priority of the owner) | Verified, also in the built program and once with Claude Code |
+| Pictures of every change, gallery | Verified |
+| Next | TASK-302, then TASK-303 in the [backlog](BACKLOG.md) |
+
+Sprints 1 to 4 (0.1 to 0.5) are finished, except what waits for a person: TASK-101, 109, 110, 208 and 209 in the [blockers](../progress/BLOCKERS.md).

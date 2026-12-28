@@ -2,7 +2,7 @@
 import { Avatar, Badge, Button, Field, Input, Link, makeStyles, mergeClasses, MessageBar, MessageBarBody, Select, Switch, Text, tokens, Tooltip } from '@fluentui/react-components';
 import { BRAND, PRODUCT } from '../brand';
 import {
-  ArrowDownRegular, ArrowResetRegular, ArrowUpRegular, BotRegular, BrainCircuitRegular, BuildingRegular, DesktopRegular, HistoryRegular, InfoRegular, KeyboardRegular, NavigationRegular, PeopleRegular, PersonAddRegular, PowerRegular, ShieldKeyholeRegular,
+  ArrowDownRegular, ArrowResetRegular, ArrowUpRegular, BotRegular, BuildingRegular, DesktopRegular, HistoryRegular, InfoRegular, KeyboardRegular, NavigationRegular, PeopleRegular, PersonAddRegular, PowerRegular, ShieldKeyholeRegular,
 } from '@fluentui/react-icons';
 import { useState } from 'react';
 import { post, put, remove } from '../api';
@@ -11,6 +11,7 @@ import { Columns, Section } from '../layout';
 import { ago, Ask, Loading, Soft, StateMark } from '../parts';
 import { ordered } from '../places';
 import { useData, useStudio } from '../studio';
+import { Remembered } from '../view/Remembered';
 
 const useStyles = makeStyles({
   line: { display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap', minHeight: '44px', padding: '4px 0', boxSizing: 'border-box', '& > svg': { fontSize: '20px', flexShrink: 0 }, ':not(:first-child)': { borderTop: `1px solid ${tokens.colorNeutralStroke2}` } },
@@ -106,27 +107,14 @@ export function About() {
   return <Section title={PRODUCT} icon={InfoRegular}><img src="/mark.png" alt="" width={88} height={44} /><Text>{BRAND.tagline}</Text>{data && <Text>Version {data.version}{data.build && `, build ${data.build}`}</Text>}{data?.data && <Soft>Your data: {data.data}</Soft>}{BRAND.publisher && <Soft>{BRAND.publisher}</Soft>}
     {[['Website', BRAND.website], ['Support', BRAND.support]].map(([name, at]) => at && <Link key={name} href={at} target="_blank" rel="noreferrer">{name}</Link>)}</Section>;
 }
-interface Known { id: number; name: string; value: string; created: number }
 /** Everything the assistant remembers about a person. Only they see it. */
 export function Memory() {
-  const s = useStyles();
-  const { act } = useStudio();
-  const { data, again } = useData<Known[]>('memory');
-  const [name, setName] = useState('');
-  const [value, setValue] = useState('');
-  const [change, setChange] = useState<Known | null>(null);
-  const [all, setAll] = useState(false);
-  return <Section title="What the assistant remembers" icon={BrainCircuitRegular} text="Names that you use, such as “work folder”, and what they mean. You can also say “remember that my work folder is …” in a chat. Passwords and keys are refused.">
-    {data?.length === 0 && <Soft>Nothing yet.</Soft>}
-    {data?.map((m) => <div key={m.id} className={s.line}><div className={s.wide}><Text weight="semibold">{m.name}</Text><br /><Soft>{m.value}</Soft></div>
-      <Button size="small" onClick={() => setChange(m)}>Change</Button><Button size="small" aria-label={`Forget ${m.name}`} onClick={() => void act(() => remove(`memory/${m.id}`)).then(again)}>Forget</Button></div>)}
-    <form style={{ display: 'flex', gap: 8, alignItems: 'end', flexWrap: 'wrap' }} onSubmit={(e) => { e.preventDefault(); void act(() => post('memory', { name, value })).then((ok) => { if (ok) { setName(''); setValue(''); } again(); }); }}>
-      <Field label="Name"><Input value={name} maxLength={60} onChange={(_, d) => setName(d.value)} /></Field><Field label="Means" style={{ flex: '1 1 220px' }}><Input value={value} maxLength={300} onChange={(_, d) => setValue(d.value)} /></Field>
-      <Button type="submit" disabled={!name.trim() || !value.trim()}>Add</Button>{!!data?.length && <Button onClick={() => setAll(true)}>Forget everything</Button>}</form>
-    <Ask open={!!change} title="Change what is remembered" yes="Save" blocked={!change?.name.trim() || !change.value.trim()} onNo={() => setChange(null)} onYes={() => { const m = change; setChange(null); if (m) void act(() => put(`memory/${m.id}`, { name: m.name, value: m.value })).then(again); }}>
-      {change && <><Field label="Name"><Input value={change.name} onChange={(_, d) => setChange({ ...change, name: d.value })} /></Field><Field label="Means"><Input value={change.value} onChange={(_, d) => setChange({ ...change, value: d.value })} /></Field></>}</Ask>
-    <Ask open={all} danger title="Forget everything?" text="All entries of your memory are deleted for good. Your apps do not change." yes="Forget everything" onNo={() => setAll(false)} onYes={() => { setAll(false); void act(() => remove('memory/0')).then(again); }} />
-  </Section>;
+  return <Remembered title="What the assistant remembers" text="Names that you use, such as “work folder”, and what they mean. You can also say “remember that my work folder is …” in a chat. Passwords and keys are refused." />;
+}
+/** What everybody of the workspace shares. */
+export function Common() {
+  const { may } = useStudio();
+  return <Remembered scope="workspace" title="What the assistant remembers for the workspace" text="Everybody in this workspace sees it, and it is used in all chats and projects here." edit={may('edit')} />;
 }
 /** “Edge on Windows” from what a browser says about itself. */
 function browserName(text: string) {

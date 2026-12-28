@@ -1,19 +1,19 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { pictures } from './pictures';
 import { expect, repository, test } from './server';
 
-const shot = process.env.SHOTS;
 test('five repositories: from a sentence to a report, a retry and a changed app', async ({ app, studio }) => {
   const root = join(studio.work, 'repos');
   repository(root, 'one'); repository(root, 'two'); const dirty = repository(root, 'three', 'dirty'); repository(root, 'four', 'conflict'); repository(root, 'five', 'same');
-  const look = async (name: string) => { if (shot) await app.screenshot({ path: join(shot, `${name}.png`) }); };
-  await look('home');
+  const look = pictures(app, 'journey');
+  await look('1-home');
   await app.getByLabel('What should happen by itself?').fill('I have five repositories. Every morning at 9 AM, reverse merge them, skip dirty repositories and show me a consolidated report.');
   await app.keyboard.press('Enter');
   const draft = app.getByRole('region', { name: 'App from this chat' });
   await expect(draft.getByRole('button', { name: 'Save as App' })).toBeVisible();
   await expect(draft.getByRole('checkbox', { name: /Use row/ })).toHaveCount(5);
-  await look('chat');
+  await look('2-chat');
   await draft.getByRole('button', { name: 'Find repositories' }).click();
   // Opens at the known places. The path of the test folder is found by walking down from its drive.
   const dialog = app.getByRole('dialog');
@@ -23,16 +23,16 @@ test('five repositories: from a sentence to a report, a retry and a changed app'
   await dialog.getByRole('button', { name: 'Use 5 repositories' }).click();
   await expect(draft.getByRole('combobox', { name: /row 1$/ }).last()).toHaveValue('feature');
   await expect(draft.getByText('Still missing')).toHaveCount(0);
-  await look('filled');
+  await look('3-filled');
   await draft.getByRole('button', { name: 'Technical view' }).click();
   await expect(draft.locator('.react-flow__node')).toHaveCount(6);
-  await look('technical');
+  await look('4-technical');
   await draft.getByRole('button', { name: 'Save as App' }).click();
   await expect(app.getByText('Needs approval').first()).toBeVisible();
   await expect(app.getByRole('button', { name: 'Run now' })).toBeDisabled();
   await app.getByRole('button', { name: 'Preview without changes' }).click();
   await expect(app.getByLabel('Preview', { exact: true })).toContainText('Nothing was changed');
-  await look('approve');
+  await look('5-approve');
   expect(readFileSync(join(root, 'one', 'file.txt'), 'utf8')).toBe('one\n');
   await app.getByRole('button', { name: 'Approve', exact: true }).click();
   await app.getByRole('button', { name: 'Run now' }).click();
@@ -40,7 +40,7 @@ test('five repositories: from a sentence to a report, a retry and a changed app'
   await expect(results).toContainText('Conflict');
   await expect(app.getByText('Try again what did not work')).toBeVisible();
   for (const text of ['Completed', 'Skipped', 'Up to date']) await expect(results).toContainText(text);
-  await look('report');
+  await look('6-report');
   expect(readFileSync(join(root, 'one', 'file.txt'), 'utf8')).toBe('theirs\n');
   expect(readFileSync(join(dirty, 'own.txt'), 'utf8')).toBe('not committed\n');
   writeFileSync(join(dirty, 'own.txt'), 'own\n');
@@ -56,7 +56,7 @@ test('five repositories: from a sentence to a report, a retry and a changed app'
   await app.getByLabel('Message', { exact: true }).fill('Show failed repositories at the top.');
   await app.keyboard.press('Enter');
   await expect(app.getByText('What changes')).toBeVisible();
-  await look('change');
+  await look('7-change');
   await app.getByRole('button', { name: 'Apply changes' }).click();
   await expect(app.getByText('Version 2 is saved.')).toBeVisible();
   await app.goto(address);
@@ -73,5 +73,5 @@ test('five repositories: from a sentence to a report, a retry and a changed app'
   await app.getByRole('button', { name: 'Technical view' }).click();
   await app.getByRole('tab', { name: 'Versions' }).click();
   await expect(app.getByText('Version 3 (now)')).toBeVisible();
-  await look('versions');
+  await look('8-versions');
 });

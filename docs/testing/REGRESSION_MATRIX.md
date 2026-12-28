@@ -6,7 +6,7 @@
 |---|---|
 | `engine/n8n`, `agent/server.py`, `domain/capabilities.py`, version of n8n | `.\dev.ps1 test -Live` |
 | Dependencies, `kernel`, `agent/process.py`, `packaging` | `.\dev.ps1 build`, `python scripts/check_install.py` |
-| `web` | Browser tests with `SHOTS=<folder>`, and look at the pictures |
+| `web` | `.\dev.ps1 screenshots`, and look at the changed pictures |
 | `ui` | `python scripts/screenshots.py` and look at the pictures, also at 150 and 200 % |
 | `kernel/programs.py`, `kernel/losses.py`, `agent/guard.py`, `agent_client.py`, `server/main.py` | `python scripts/check_lifecycle.py` on a new build |
 | `ui/main.py`, icon | `python scripts/check_window.py` |

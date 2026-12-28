@@ -21,6 +21,10 @@ running program, and the evidence is written down. A mock or a picture alone is 
 | REQ-014 | Install → discover → use → switch off → update → roll back, bad packages refused | Met: `test_extensions.py` |
 | REQ-015 | Another workspace and a missing right are refused | Met on one computer |
 | REQ-016 | Search, commands and shortcuts without a mouse | Met: `shell.spec.ts` |
+| REQ-139 | The first words are visible before the provider has finished, in the browser and in the built program | Met: `streaming.spec.ts`, with a model that waits at a gate |
+| REQ-139 | Stop frees the chat within 0.2 s and closes the connection, also before the first word | Met: 0.12 s at worst of 12 |
+| REQ-139 | Nothing of an answer turns up in another chat, twice, or after Stop | Met: `streaming.spec.ts`, `test_streaming.py` |
+| Pictures | One command renews all pictures in one place and leaves nothing twice | Met: run twice, see [TEST_RESULTS](../testing/TEST_RESULTS.md) |
 
 ## The first complete journey
 

@@ -37,6 +37,11 @@ def web_check(task, a, dry):
     except urllib.error.HTTPError as error:
         status = error.code
         error.close()
+    except OSError as error:
+        why = getattr(error, 'reason', error)
+        task.log(f'{a["url"]}: {why}')
+        what = 'did not answer in time' if isinstance(why, TimeoutError) else 'could not be reached'
+        raise ValueError(f'{a["name"] or a["url"]} {what}. Check the address, and whether the service runs.') from error
     ms = round((time.perf_counter() - began) * 1000)
     task.data.update(ms=ms, status=status)
     name = a['name'] or a['url']

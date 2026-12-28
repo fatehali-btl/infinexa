@@ -7,15 +7,40 @@ import time
 import uuid
 from dataclasses import dataclass
 
-from infinexa.domain.roles import Role
+from infinexa.domain.roles import ALLOWED, May, Role
 from infinexa.persistence.database import Database
+
+
+class Space(str):
+    """A workspace as one person sees it. Every question about apps, runs and chats carries it, so that a private project stays hidden without
+    each caller thinking of it. A plain text means the program itself, which sees the whole workspace."""
+
+    __slots__ = ('manages', 'user')
+    user: str
+    manages: bool
+
+    def __new__(cls, ident: str, user: str, manages: bool) -> 'Space':
+        made = super().__new__(cls, ident)
+        made.user, made.manages = user, manages
+        return made
+
+
+def visible(workspace: str, column: str) -> tuple[str, tuple[str, ...]]:
+    """The condition that a row without a project, or with one that this person may see, fulfils. For the end of a where."""
+    if not isinstance(workspace, Space) or workspace.manages:
+        return '', ()
+    return (
+        f""" and ({column} is null or exists(select 1 from projects p where p.id={column} and p.removed is null and (p.private=0
+        or exists(select 1 from project_members pm where pm.project=p.id and pm.user=?))))""",
+        (workspace.user,),
+    )
 
 
 @dataclass(frozen=True)
 class Member:
     user: str
     name: str
-    workspace: str
+    workspace: Space
     role: Role
 
 
@@ -33,7 +58,8 @@ class People:
         )
         if not rows:
             raise PermissionError('You are not a member of this workspace.')
-        return Member(rows[0][0], rows[0][1], rows[0][2], Role(rows[0][3]))
+        role = Role(rows[0][3])
+        return Member(rows[0][0], rows[0][1], Space(rows[0][2], user, May.MANAGE in ALLOWED[role]), role)
 
     def workspaces(self, user: str) -> list[dict[str, str]]:
         rows = self._database.read('select w.id,w.name,m.role from workspaces w join members m on m.workspace=w.id where m.user=? order by w.created', user)
@@ -74,6 +100,7 @@ class People:
                 raise ValueError('A workspace needs an owner.')
             if role is None:
                 c.execute('delete from members where workspace=? and user=?', (workspace, user))
+                c.execute('delete from project_members where user=? and project in (select id from projects where workspace=?)', (user, workspace))
             else:
                 c.execute('update members set role=? where workspace=? and user=?', (role, workspace, user))
 

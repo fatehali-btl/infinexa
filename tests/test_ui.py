@@ -10,6 +10,7 @@ from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QAbstractButton, QApplication, QLabel, QLineEdit
 
 from helpers import approved, finished, repository, wait_for
+from infinexa.agent.executor import Executor
 from infinexa.ai.providers import Billing, Ready
 from infinexa.app.services import Services
 from infinexa.domain.workflow import FileTrigger, ScheduleTrigger, Step, Workflow
@@ -27,7 +28,8 @@ class InProcess:
     """The agent without its process: the same engine, called directly."""
 
     def __init__(self, services):
-        self.engine, self.services, self.calls = LocalEngine(services._executor), services, []
+        self.executor = Executor(services.database, services.vault)
+        self.engine, self.services, self.calls = LocalEngine(self.executor), services, []
 
     def start(self, ident, retry=''):
         return self.engine.start(self.services.workflows.get(ident), 'Started by you', f'manual:{time.time_ns()}', [])
@@ -39,7 +41,7 @@ class InProcess:
         self.services.settings.set('paused', on)
 
     def stop_all(self):
-        self.services._executor.cancel()
+        self.executor.cancel()
         self.pause(True)
 
     def check_n8n(self):
@@ -299,9 +301,9 @@ def test_the_schedule_form_reads_what_it_writes(window, cron):
 def test_a_conflict_is_explained_and_can_be_seen(window, tmp_path):
     place = repository(tmp_path, 'shop', conflict=True)
     params = {'folder': str(place), 'source': 'main', 'target': 'feature'}
-    saved = approved(window.services._executor, Workflow(name='Merge', steps=(Step(id='m', capability='git.reverse_merge', params=params),)))
+    saved = approved(window.services.agent.executor, Workflow(name='Merge', steps=(Step(id='m', capability='git.reverse_merge', params=params),)))
     run = window.services.start(saved.id)
-    assert finished(window.services._executor, run).state is RunState.ATTENTION
+    assert finished(window.services.agent.executor, run).state is RunState.ATTENTION
     window.look(force=True)
     assert '1' in window.rail.buttons['activity'].text()
     window.go('run', run=run)
@@ -332,7 +334,7 @@ def test_a_rejected_automation_asks_again_only_after_a_change(window, tmp_path):
 
 def test_a_change_after_approval_needs_a_new_one(window, tmp_path):
     services = window.services
-    saved = approved(services._executor, backup(tmp_path))
+    saved = approved(services.agent.executor, backup(tmp_path))
     window.go('builder', ident=saved.id)
     page = window.pages['builder']
     page.edit(lambda w: w.model_copy(update={'on_failure': 'continue'}))

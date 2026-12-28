@@ -58,3 +58,13 @@ and Teams are a simulated site. `test_the_real_connector_creates_an_issue_in_a_s
 | TC-50 | Lost between writing down a run and what was handled | `test_scheduling.py` | Simulated at exactly that place |
 | TC-51 | Update between two builds of one version, again, cut off, failed, and back | `check_install.py --before` | Real |
 | TC-45 | A log of the program with a fault fails its checks | `test_program_log.py` | Text of a real log |
+| TC-52 | Two projects: chats, apps, runs, search, memory and knowledge do not turn up in the other one | `test_projects.py`, `projects.spec.ts` | Real database and server, built-in guide |
+| TC-53 | An unknown result is settled by a person before anything is repeated | `test_projects.py` | The loss of the process is simulated in the ledger |
+| TC-54 | Data converted by an update, and back | `test_copies.py`, `check_install.py --before` | Real |
+| TC-55 | The first words are on the screen while the model waits at a gate, then a list, open code, a table | `streaming.spec.ts` | Real browser and server, simulated model with the real protocol |
+| TC-56 | Stop before the first word, before the chat exists, and in the middle. The connection is closed, nothing arrives later | `streaming.spec.ts`, `test_streaming.py` | As TC-55 |
+| TC-57 | Broken connection, limit of a subscription, no network in the browser | `streaming.spec.ts`, `test_streaming.py` | Simulated faults |
+| TC-60 | The program is lost in the middle of an answer and started again: what had come is there, with the reason, and can be asked for again | `restart.spec.ts` | Real process, ended without a word |
+| TC-61 | The gallery filters, enlarges, fills the screen and renews itself | `gallery.spec.ts` | Real page, made-up pictures |
+| TC-58 | Two chats at once, a changed message, a message that could not be sent, marked text, scrolling, a phone | `streaming.spec.ts` | As TC-55 |
+| TC-59 | Nothing there, loading, an error, hover, focus, tooltip, menu, a failed run | `moments.spec.ts` | Real failure of a website |

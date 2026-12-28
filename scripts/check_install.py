@@ -12,6 +12,7 @@ import hashlib
 import json
 import os
 import shutil
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -23,6 +24,7 @@ from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
+from unittest import mock
 
 import httpx
 
@@ -43,6 +45,7 @@ from infinexa.kernel.link import GUARD, HOST, LOCK, NOTE, PAGE_HEADER, hook_key
 from infinexa.kernel.sealed import unseal
 from infinexa.kernel.single import Lock
 from infinexa.kernel.vault import Vault
+from infinexa.persistence import database
 from infinexa.persistence.database import FILE
 from infinexa.server.main import LOCK as WEB
 from infinexa.server.main import NOTE as WEB_NOTE
@@ -340,7 +343,8 @@ def check_before(before: Path | None) -> dict[str, object]:
         menu.mkdir()
         shutil.copytree(before or BUILT, old)
         if not before:
-            (old / 'BUILD.txt').write_text('another')
+            # As long as a real one, because the installer compares the sizes.
+            (old / 'BUILD.txt').write_text('anotherbuild\n')
         first, latest = fingerprint(old), fingerprint(BUILT)
         assert first != latest, 'This is the same build.'
         env = {k: v for k, v in os.environ.items() if k not in ('PYTHONPATH', 'PYTHONHOME')} | {'INFINEXA_HOME': str(data), 'QT_QPA_PLATFORM': 'offscreen'}
@@ -359,7 +363,10 @@ def check_before(before: Path | None) -> dict[str, object]:
         succeed(script(old / 'install.ps1', *places), env)
         assert fingerprint(target) == first
         start(program, data, env)
-        services, ident = Services(data, vault), ''
+        # Opened as the build before knows the data. Otherwise this check would convert them under a program that is running.
+        knows = int((old / 'DATA.txt').read_text()) if (old / 'DATA.txt').exists() else 5
+        with mock.patch.object(database, 'MIGRATIONS', database.MIGRATIONS[:knows]):
+            services, ident = Services(data, vault), ''
         try:
             person = Person(data)
             fill(person, base)
@@ -428,10 +435,24 @@ def check_before(before: Path | None) -> dict[str, object]:
                 assert done([str(SETUP), '--quiet', *places], env).returncode != 0
             order(latest, first)
             result['an update that fails changes neither'] = True
+            converted = not (old / 'DATA.txt').exists() or (old / 'DATA.txt').read_text() != (BUILT / 'DATA.txt').read_text()
+            if converted:
+                # What was made since the update is set aside, and nothing starts by itself until a person says so.
+                start(program, data, env)
+                Person(data).send('POST', 'projects', {'name': 'Made after the update'})
+                leave(program, data, env)
             setup('-Rollback')
             order(first, latest)
             start(program, data, env)
-            assert snapshot(Person(data)) | {'runs': 0} == known | {'runs': 0}
+            person = Person(data)
+            assert snapshot(person) | {'runs': 0} == known | {'runs': 0}
+            assert person.get('state')['agent']['paused'] is converted
+            if converted:
+                kept = next((data / 'backups').glob('after-the-update-*.sqlite'))
+                with contextlib.closing(sqlite3.connect(kept)) as c:
+                    assert c.execute('select name from projects').fetchall() == [('Made after the update',)]
+                person.send('POST', 'pause', {'on': False})
+                result['data that the update had converted are back, the newer ones are kept'] = True
             assert called('back') == 200
             result['went back to the build before, with its data'] = True
             setup()

@@ -103,7 +103,7 @@ PREFERENCES = (
         section='Quiet times'),
     Preference('notifications.quiet_to', 'Notifications', 'Quiet until', '', 'time', '08:00', scopes=('user',), needs=('notifications.quiet', True),
         section='Quiet times'),
-    Preference('privacy.drafts', 'Privacy', 'Keep messages that I have not sent', 'In this browser tab, until you send or delete them.',
+    Preference('privacy.drafts', 'Privacy', 'Keep messages that I have not sent', 'In this browser, until you send or delete them.',
         'flag', True, scopes=('user',), words='draft unsent', section='What is kept'),
     Preference('privacy.keep_runs', 'Privacy', 'Keep the history of runs', 'Older runs are deleted once a day. Runs with an unknown result stay.',
         'choice', 'always',

@@ -1,5 +1,29 @@
 # Performance baseline
 
+## Answers in the chat, 2026-12-28
+
+`web/e2e/measure.spec.ts`: a simulated model on this computer that speaks the protocol of OpenAI, everything after it real, Edge without a window. All times in
+milliseconds. “Built” is the packaged program `28c156e73935`.
+
+| | Before | After | Built |
+|---|---|---|---|
+| Sending until the model is asked, first answer after a start | 1152 | 42 | 47 |
+| Sending until the first words are on the screen, first answer (the model needs 32 to 43 of it) | 1333 | 87 | 102 |
+| The same for the next answer | 543 | 56 | 68 |
+| A piece from the model to the screen, median (95 %) | 75 (141) | 9 (17) | 10 (18) |
+| Changes of the text on the screen in a second, model with 30 and with 100 pieces a second | 6.5 and 6.5 | 32 and 59 | 31 and 59 |
+| Stop until the chat is free, median (worst) of 6 | not measured | 91 (121) | 68 (93) |
+| Stop until the connection to the model is closed | not measured | 8 (46) | 5 (25) |
+| Longest frame | 17 | 17 | 17 |
+
+A chat with 400 messages: open in 0.4 s, 15 MB of memory for the page (6 when empty), 17 after a further answer of 600 pieces. First words 0.1 s after sending, 11 (37) ms for a
+piece, longest frame 50 to 67 ms. With all messages drawn it was 1.0 s, 43 MB and 450 ms, so the newest 60 are drawn and the others on request.
+
+What took the time: the certificates of Windows were read for every message (260 ms), and the planner was loaded with the first one (0.5 s). Now both happen once, when a chat opens.
+A real answer of Claude Code (subscription) began after 3.0 s and grew for 7 s in about 100 changes. Its start is the time of the provider.
+
+## The first window
+
 **These numbers are of the first window (0.1, `--classic`).** For the web interface only the packaged start was measured: until server and agent answer 1.2 s, first two starts after
 installing 1.8 and 2.1 s, quit 1.7 s (5 starts, 4 ends, `dist/install-check.json`). Memory was not measured. The window of the browser needs its own.
 

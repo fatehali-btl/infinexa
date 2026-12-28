@@ -293,7 +293,7 @@ def test_a_definition_that_does_not_fit_together_says_why():
 
 
 class Simulated:
-    name, title, key_name, billing = 'simulated', 'Simulated model', '', Billing.NONE
+    name, title, key_name, billing, streams = 'simulated', 'Simulated model', '', Billing.NONE, True
 
     def __init__(self, *answers: str):
         self.answers, self.asked = list(answers), []
@@ -340,7 +340,7 @@ def test_the_chosen_assistant_answers_what_the_rules_do_not_cover_and_each_answe
     assert len(model.asked) == 1 and chat['messages'][-1]['extra']['by'] == 'Simulated model'
     assert chat['draft']['values'] == before, 'The schedule of the app is not what the wish was about.'
     chat = ask(client, 'Run it every day at 6 PM', chat['id'])
-    assert len(model.asked) == 1 and chat['messages'][-1]['extra']['by'] == 'Infinexa'
+    assert len(model.asked) == 1 and chat['messages'][-1]['extra']['by'] == 'Infinexa AI'
     assert chat['draft']['values'] != before
 
 

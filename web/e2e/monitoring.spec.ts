@@ -1,6 +1,7 @@
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { approve, ask, run } from './build';
+import { picture } from './pictures';
 import { expect, test } from './server';
 
 let web: Server;
@@ -35,7 +36,7 @@ test('websites are measured, a slow one is reported and a chart is added by aski
   await app.getByRole('button', { name: 'Open app' }).click();
   await expect(app.getByRole('img', { name: /Duration, 1 runs/ })).toBeVisible();
   await app.getByRole('img', { name: /Duration, 1 runs/ }).hover();
-  if (process.env.SHOTS) await app.screenshot({ path: `${process.env.SHOTS}/chart.png` });
+  await picture(app, 'interactions', 'chart-light');
   // Only the interface changed, so the approval still holds.
   await expect(app.getByRole('button', { name: 'Run now' })).toBeEnabled();
 });

@@ -20,6 +20,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication
 
 from helpers import approved, finished, repository
+from infinexa.agent.executor import Executor
 from infinexa.ai.providers import Stop
 from infinexa.app.services import Services
 from infinexa.domain.workflow import FileTrigger, ScheduleTrigger, Step, Workflow
@@ -35,7 +36,8 @@ def example(services: Services) -> dict[str, str]:
         folder.mkdir()
     (work / 'notes.txt').write_text('hello', encoding='utf-8')
     one, two = repository(home, 'web-shop'), repository(home, 'payments', conflict=True)
-    ex, engine = services._executor, LocalEngine(services._executor)
+    ex = Executor(services.database, services.vault)
+    engine = LocalEngine(ex)
     backup = Workflow(name='Daily backup', trigger=ScheduleTrigger(cron='0 20 * * *'), steps=(
         Step(id='back_up', capability='files.backup', params={'folder': str(work), 'destination': str(copies), 'keep': 7}),))  # fmt: skip
     merge = Workflow(name='Reverse merge my projects', on_failure='continue', steps=tuple(

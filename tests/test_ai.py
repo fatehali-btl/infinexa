@@ -23,7 +23,7 @@ from infinexa.persistence.conversations import Conversations
 class Scripted:
     """A provider whose answers the test wrote."""
 
-    name, title, key_name, billing = 'scripted', 'Scripted', '', Billing.NONE
+    name, title, key_name, billing, streams = 'scripted', 'Scripted', '', Billing.NONE, True
 
     def __init__(self, *answers: str):
         self.answers, self.asked = list(answers), []
@@ -237,6 +237,25 @@ def test_openai_and_compatible(server):
     assert remote.billing is Billing.PAID
     with pytest.raises(ProviderError, match='HTTPS'):
         list(remote.stream('rules', TURNS, 'm', Stop()))
+
+
+def test_a_service_that_sends_everything_at_once_is_said_to(server):
+    address, handler = server
+    body = {'choices': [{'message': {'content': 'All at once'}, 'finish_reason': 'stop'}], 'usage': {'prompt_tokens': 3, 'completion_tokens': 2}}
+    handler.answers['/chat/completions'] = (200, 'application/json', [json.dumps(body)])
+    stop = Stop()
+    assert ''.join(OpenAi(lambda: '', lambda: address).stream('rules', TURNS, 'm', stop)) == 'All at once'
+    assert stop.whole and stop.used == {'read': 3, 'written': 2}
+
+
+def test_a_connection_that_ends_early_is_not_a_complete_answer(server):
+    address, handler = server
+    handler.answers['/chat/completions'] = (200, 'text/event-stream', ['data: {"choices":[{"delta":{"content":"Half"}}]}\n\n'])
+    handler.answers['/api/chat'] = (200, 'application/x-ndjson', ['{"message":{"content":"Half"},"done":false}\n'])
+    for api in (OpenAi(lambda: '', lambda: address), Ollama(lambda: address)):
+        got = []
+        with pytest.raises(ProviderError, match='before the answer was complete'):
+            got.extend(api.stream('rules', TURNS, 'm', Stop()))
 
 
 def test_ollama(server):

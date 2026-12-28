@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Screenshots</title>
+<style>
+  :root { color-scheme: light dark; --page: light-dark(#fafafa, #1f1f1f); --card: light-dark(#fff, #292929); --line: light-dark(#e0e0e0, #3d3d3d); --text: light-dark(#242424, #fff); --soft: light-dark(#616161, #adadad); --brand: light-dark(#5b3cc4, #a99bf0); --mark: light-dark(#ede8fb, #38305c); }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/20px 'Segoe UI Variable', 'Segoe UI', system-ui, sans-serif; background: var(--page); color: var(--text); }
+  header { position: sticky; top: 0; z-index: 1; background: var(--page); border-bottom: 1px solid var(--line); padding: 14px 24px; display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; }
+  h1 { font-size: 20px; line-height: 26px; margin: 0; } h2 { font-size: 16px; margin: 28px 0 10px; }
+  p { margin: 0; color: var(--soft); } #about { flex-basis: 100%; }
+  input[type=search], select { font: inherit; color: inherit; background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 6px 10px; min-height: 34px; } input[type=search] { width: 220px; }
+  button { font: inherit; color: inherit; background: var(--card); border: 1px solid var(--line); border-radius: 6px; padding: 6px 12px; min-height: 34px; cursor: pointer; } button:disabled { opacity: .45; cursor: default; }
+  [aria-pressed=true] { background: var(--mark); border-color: var(--brand); color: var(--brand); font-weight: 600; }
+  :focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+  .set { display: inline-flex; gap: 4px; } label { display: inline-flex; gap: 6px; align-items: center; }
+  main { padding: 0 24px 40px; } .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
+  .card { padding: 0; overflow: hidden; text-align: start; display: flex; flex-direction: column; border-radius: 8px; }
+  .card:hover { border-color: var(--brand); } .card > span:first-child { aspect-ratio: 16 / 9; display: block; background: var(--line); overflow: hidden; }
+  .card img, .card video { width: 100%; height: 100%; object-fit: cover; object-position: top; display: block; } .card.tall img { object-fit: contain; }
+  .card .name { padding: 8px 12px 0; font-weight: 600; } .card .more { padding: 0 12px 10px; color: var(--soft); font-size: 12px; line-height: 16px; }
+  .tag { display: inline-block; background: var(--mark); color: var(--brand); border-radius: 4px; padding: 0 6px; margin-inline-start: 6px; font-size: 12px; line-height: 18px; font-weight: 600; }
+  dialog { width: 100vw; height: 100vh; max-width: none; max-height: none; border: 0; padding: 0; background: var(--page); color: var(--text); } #sheet { height: 100%; display: flex; flex-direction: column; background: var(--page); }
+  .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 10px 16px; border-bottom: 1px solid var(--line); } .bar b { flex: 1; min-width: 160px; }
+  .stage { flex: 1; overflow: auto; display: grid; place-items: center; padding: 12px; } .stage img, .stage video { display: block; border: 1px solid var(--line); }
+  .stage.fit img, .stage.fit video { max-width: 100%; max-height: calc(100vh - 90px); } .stage:not(.fit) { place-items: start; } .none { padding: 60px 0; text-align: center; }
+  @media (max-width: 600px) { header, main { padding-inline: 12px; } }
+</style>
+<header>
+  <h1>Screenshots</h1>
+  <input type="search" id="find" placeholder="Search names" aria-label="Search names">
+  <select id="category" aria-label="Category"></select>
+  <span class="set" id="theme" role="group" aria-label="Theme"></span>
+  <span class="set" id="device" role="group" aria-label="Window"></span>
+  <label><input type="checkbox" id="changed"> Changed in the last capture</label>
+  <p id="about" role="status"></p>
+</header>
+<main id="list"></main>
+<dialog id="view" aria-label="Picture"><div id="sheet">
+  <div class="bar"><b id="title"></b><span id="facts" style="color:var(--soft)"></span>
+    <button id="before">Previous</button><button id="after">Next</button><button id="less" aria-label="Smaller">−</button><button id="size" title="Fit to the window or show each pixel">Fit</button><button id="more" aria-label="Larger">+</button>
+    <button id="full">Full screen</button><button id="close">Close</button></div>
+  <div class="stage fit" id="stage" tabindex="0"></div>
+</div></dialog>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const CATEGORIES = [['Chat and assistant', /^(chat|streaming|designing|answered|run-in-chat|ready|phone-ready|project-chat)/], ['Journey from a sentence to a report', /^journey/], ['Apps and records', /^(app|records|run-|chart)/], ['Settings', /^(settings|switches)/], ['Projects', /^project/], ['High contrast', /^contrast/], ['States and controls', /^(hover|focus|tooltip|loading|error|dialog|menu|search|phone)/]];
+  const DEVICES = { desktop: 'Desktop', tablet: 'Tablet', mobile: 'Mobile', interactions: 'Interactions' };
+  const chosen = { theme: '', device: '' };
+  let all = [], shown = [], at = 0, zoom = 0, known = 0;
+  const when = (t) => new Date(t * 1000).toLocaleString();
+  const words = (s) => { const w = s.replace(/-(light|dark)$/, '').replaceAll('-', ' '); return w[0].toUpperCase() + w.slice(1); };
+  const make = (tag, props, ...inner) => { const x = Object.assign(document.createElement(tag), props); x.append(...inner); return x; };
+  const source = (f) => `${f.path}?v=${f.key}`;
+  const media = (f, still) => f.path.endsWith('.webm') ? make('video', { src: source(f), muted: true, loop: true, autoplay: !still, controls: !still, preload: 'metadata' }) : make('img', { src: source(f), alt: f.name, loading: 'lazy' });
+  function pressed(id, options) {
+    $(id).replaceChildren(...Object.entries({ '': 'All', ...options }).map(([value, text]) => { const b = make('button', { textContent: text, onclick: () => { chosen[id] = value; pressed(id, options); draw(); } }); b.setAttribute('aria-pressed', chosen[id] === value); return b; }));
+  }
+  function read(g) {
+    known = g.updated;
+    all = Object.entries(g.files).map(([path, f]) => {
+      const parts = path.split('/'), file = parts.at(-1).replace(/\.\w+$/, '');
+      const theme = parts.length === 3 ? parts[1] : (/-(light|dark)$/.exec(file)?.[1] ?? (file.startsWith('contrast') ? 'contrast' : 'light'));
+      return { ...f, path, theme, device: parts[0], name: words(file), category: (CATEGORIES.find(([, x]) => x.test(file)) ?? ['Pages'])[0], recent: f.changed === g.updated };
+    });
+    const names = [...new Set(all.map((f) => f.category))].sort(), was = $('category').value;
+    $('category').replaceChildren(make('option', { value: '', textContent: 'All categories' }), ...names.map((n) => make('option', { value: n, textContent: n })));
+    $('category').value = names.includes(was) ? was : '';
+    $('about').textContent = `Updated ${when(g.updated)}. Version ${g.version}, web build ${g.build}, commit ${g.commit}${g.changes ? ` with ${g.changes} files not committed` : ''}. ${all.filter((f) => f.recent).length} of ${g.last.length} pictures of the last capture are new or changed.`;
+    draw();
+  }
+  function draw() {
+    const text = $('find').value.trim().toLowerCase(), category = $('category').value;
+    shown = all.filter((f) => (!text || `${f.name} ${f.category} ${f.path}`.toLowerCase().includes(text)) && (!category || f.category === category) && (!chosen.theme || f.theme === chosen.theme) && (!chosen.device || f.device === chosen.device) && (!$('changed').checked || f.recent));
+    const groups = [...Map.groupBy(shown, (f) => f.category)].sort((a, b) => a[0].localeCompare(b[0]));
+    shown = groups.flatMap(([, fs]) => fs);
+    $('list').replaceChildren(...groups.flatMap(([name, fs]) => [make('h2', { textContent: `${name} (${fs.length})` }), make('div', { className: 'grid' }, ...fs.map((f) => {
+      const title = make('span', { className: 'name', textContent: f.name });
+      if (f.recent) title.append(make('span', { className: 'tag', textContent: f.new ? 'New' : 'Changed' }));
+      if (f.path.endsWith('.webm')) title.append(make('span', { className: 'tag', textContent: 'Recording' }));
+      return make('button', { className: `card ${f.height > f.width ? 'tall' : ''}`, onclick: () => { at = shown.indexOf(f); open(); } }, make('span', {}, media(f, true)), title, make('span', { className: 'more', textContent: `${DEVICES[f.device]}, ${f.theme}. Changed ${when(f.changed)}` }));
+    }))]));
+    if (!shown.length) $('list').replaceChildren(make('p', { className: 'none', textContent: all.length ? 'Nothing fits these filters.' : 'There are no pictures yet. Run .\\dev.ps1 screenshots' }));
+  }
+  function open() {
+    const f = shown[at]; if (!f) return;
+    $('title').textContent = f.name; $('facts').textContent = `${DEVICES[f.device]}, ${f.theme}${f.width ? `, ${f.width} × ${f.height}` : ''}. ${at + 1} of ${shown.length}`;
+    $('stage').replaceChildren(media(f)); $('before').disabled = at === 0; $('after').disabled = at === shown.length - 1; enlarge(0);
+    if (!$('view').open) $('view').showModal();
+  }
+  function enlarge(to) {
+    zoom = to && Math.min(4, Math.max(.25, to)); $('stage').classList.toggle('fit', !zoom); $('size').textContent = zoom ? `${Math.round(zoom * 100)} %` : 'Fit';
+    const x = $('stage').firstChild; x.style.width = zoom ? `${(shown[at].width ?? 1360) * zoom}px` : '';
+  }
+  const step = (n) => { if (shown[at + n]) { at += n; open(); } };
+  $('before').onclick = () => step(-1); $('after').onclick = () => step(1); $('close').onclick = () => $('view').close();
+  $('less').onclick = () => enlarge((zoom || 1) / 1.25); $('more').onclick = () => enlarge((zoom || .8) * 1.25); $('size').onclick = () => enlarge(zoom ? 0 : 1);
+  $('full').onclick = () => document.fullscreenElement ? document.exitFullscreen() : $('sheet').requestFullscreen();
+  $('view').onkeydown = (e) => { const act = { ArrowLeft: () => step(-1), ArrowRight: () => step(1), '+': $('more').onclick, '-': $('less').onclick, 0: () => enlarge(0), f: $('full').onclick }[e.key]; if (act && !(zoom && e.key.startsWith('Arrow'))) { act(); e.preventDefault(); } };
+  $('find').oninput = $('category').onchange = $('changed').onchange = draw;
+  pressed('theme', { light: 'Light', dark: 'Dark', contrast: 'High contrast' }); pressed('device', DEVICES);
+  // The newest list is read again every few seconds, and only a newer one changes the page. An open picture stays open.
+  const load = () => { const s = make('script', { src: `gallery.js?t=${Date.now()}` }); s.onload = () => { s.remove(); if (window.gallery.updated !== known) { const open_ = $('view').open && shown[at]?.path; read(window.gallery); if (open_) { const n = shown.findIndex((f) => f.path === open_); if (n >= 0) { at = n; open(); } } } }; s.onerror = () => { s.remove(); if (!known) draw(); }; document.head.append(s); };
+  load(); setInterval(load, 4000);
+</script>
+</html>

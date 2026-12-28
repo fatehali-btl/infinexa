@@ -5,6 +5,7 @@ interface gets no key, password or address of n8n, and nothing here runs a comma
 """
 
 import asyncio
+import contextlib
 import json
 import logging
 import sys
@@ -24,11 +25,13 @@ from pydantic import BaseModel, ConfigDict
 from pydantic import Field as Entry
 
 from infinexa import __version__, brand
-from infinexa.ai.providers import Billing, ConsentNeeded, ProviderError, Stop
+from infinexa.ai.providers import Billing, ConsentNeeded, ProviderError
 from infinexa.app import suggestions
 from infinexa.app.agent_client import AgentGone
+from infinexa.app.answers import Live
 from infinexa.app.assistant import LARGEST_FILE
 from infinexa.app.conversation import Conversation
+from infinexa.app.projects import Workroom
 from infinexa.app.services import Services
 from infinexa.app.studio import Studio, run_card
 from infinexa.domain import apps, preferences
@@ -42,8 +45,9 @@ from infinexa.kernel import desktop
 from infinexa.kernel.itself import build, command
 from infinexa.kernel.link import PAGE_HEADER
 from infinexa.kernel.redaction import clean
+from infinexa.persistence.conversations import Message
 from infinexa.persistence.people import Member, People
-from infinexa.server import computer, data_api
+from infinexa.server import computer, data_api, projects_api
 from infinexa.server.sessions import COOKIE, Sessions
 
 log = logging.getLogger(__name__)
@@ -65,10 +69,17 @@ LARGEST_BODY = 3_000_000
 
 # Seconds. Somebody who signs in elsewhere sees it here soon after.
 READY_FOR = 30
+# Between two looks at whether anything was written, and the least between two parts of an answer.
+LOOK, FRAME = 0.15, 0.025
+PREVIEW = 2000
 
 
 class _Body(BaseModel):
     model_config = ConfigDict(extra='forbid')
+
+
+class TemplateName(_Body):
+    name: str = Entry(default='', max_length=80)
 
 
 class Login(_Body):
@@ -81,6 +92,7 @@ class Draft(_Body):
     values: dict[str, Any]
     note: str = Entry(default='', max_length=300)
     conversation: str = ''
+    project: str = ''
 
 
 class Change(_Body):
@@ -88,6 +100,8 @@ class Change(_Body):
     pinned: bool | None = None
     archived: bool | None = None
     category: str | None = Entry(default=None, max_length=40)
+    # '' takes it out of its project.
+    project: str | None = Entry(default=None, max_length=40)
 
 
 class Version(_Body):
@@ -109,11 +123,6 @@ class Target(_Body):
     workspace: str
 
 
-class Memory(_Body):
-    name: str = Entry(max_length=60)
-    value: str = Entry(max_length=300)
-
-
 class Answered(_Body):
     state: str
 
@@ -128,6 +137,8 @@ class Say(_Body):
     files: list[dict[str, str]] = Entry(default_factory=list, max_length=5)
     # A message of the user to replace. What came after it is forgotten.
     replace: int | None = None
+    # The page the person is on, when they ask from there: its name and the app or run that is open.
+    screen: dict[str, str] | None = None
 
 
 class Answers(_Body):
@@ -196,13 +207,37 @@ class Name(_Body):
     name: str = Entry(min_length=1, max_length=80)
 
 
-@dataclass
-class Live:
-    """An answer that is being written."""
+def _preview(file: dict[str, str]) -> dict[str, Any]:
+    """The beginning of an attached file. All of it would travel again with every look at the chat."""
+    return {'name': file['name'], 'text': file['text'][:PREVIEW], 'size': len(file['text'])}
 
-    text: str
-    stop: Stop
-    problem: str = ''
+
+def _shown(message: Message) -> dict[str, Any]:
+    files = {'files': [_preview(f) for f in message.extra['files']]} if message.extra.get('files') else {}
+    return message.__dict__ | {'extra': message.extra | files}
+
+
+class Told:
+    """What one page knows of an answer. It gets only what is new, so a long answer costs no more than its length."""
+
+    def __init__(self) -> None:
+        self.text, self.rest = '', None
+
+    def part(self, answer: Live) -> dict[str, Any] | None:
+        text, problem, steps = answer.text, answer.problem, answer.steps[:]
+        rest = (problem, len(steps))
+        if text == self.text and rest == self.rest:
+            return None
+        same = len(self.text)
+        if not text.startswith(self.text):
+            same = next((n for n, (a, b) in enumerate(zip(self.text, text, strict=False)) if a != b), min(len(self.text), len(text)))
+        # Counted as the browser counts, where some letters are two.
+        at = len(text[:same].encode('utf-16-le')) // 2
+        found = {'id': answer.chat, 'number': answer.number, 'at': at, 'text': text[same:], 'problem': problem, 'streams': answer.streams, 'by': answer.by}
+        if rest != self.rest:
+            found['steps'] = [{'text': s['text'], 'at': s['at']} for s in steps]
+        self.text, self.rest = text, rest
+        return found
 
 
 @dataclass(frozen=True)
@@ -221,10 +256,12 @@ def create(host: Host) -> FastAPI:
     services, sessions = host.services, host.sessions
     studio = Studio(services)
     talk = Conversation(studio)
+    room = Workroom(studio)
     people = People(services.database)
-    live: dict[str, Live] = {}
+    writing = talk.answers
+    writing.recover()
     app = FastAPI(title=brand.NAME, version=__version__, docs_url=None, redoc_url=None, openapi_url=None)
-    app.state.ending = False
+    app.state.answers, app.state.ending = writing, False
     allowed = {f'127.0.0.1:{host.port}', f'localhost:{host.port}'}
 
     @app.middleware('http')
@@ -277,10 +314,34 @@ def create(host: Host) -> FastAPI:
             raise HTTPException(401, 'Sign in first.')
         return people.member(session.user, session.workspace)
 
+    def project_of(request: Request, who: Member) -> str:
+        """The project that the address is about, by its app or run."""
+        parts, ident = request.url.path.split('/'), request.path_params.get('ident', '')
+        if not ident or len(parts) < 4 or parts[3] != ident:
+            return ''
+        if parts[2] == 'apps':
+            return studio.store.get(who.workspace, ident).project
+        if parts[2] in ('runs', 'decisions'):
+            found = studio.store.of_workflow(who.workspace, services.runs.get(ident).workflow)
+            return found.project if found else ''
+        return ''
+
     def need(what: May) -> Any:
-        def check(who: Annotated[Member, Depends(signed_in)]) -> Member:
+        def check(request: Request, who: Annotated[Member, Depends(signed_in)]) -> Member:
             if what not in ALLOWED[who.role]:
                 raise PermissionError(f'As {who.role} you may not do this. Ask an owner of the workspace.')
+            # An app or run in a project also needs what the project allows. Looking is decided where the rows are read.
+            if what is not May.VIEW and (project := project_of(request, who)):
+                room.need(who, project, what)
+            # Records are written by everybody whom the app itself allows, but not in a project that is put away.
+            elif (
+                what is May.VIEW
+                and request.method != 'GET'
+                and '/data/' in request.url.path
+                and (project := project_of(request, who))
+                and (room.store.get(who.workspace, project).archived)
+            ):
+                raise PermissionError('This project is archived. Restore it first.')
             return who
 
         return Depends(check)
@@ -288,8 +349,15 @@ def create(host: Host) -> FastAPI:
     view, run, edit, agree, manage, at_computer = map(need, (May.VIEW, May.RUN, May.EDIT, May.APPROVE, May.MANAGE, May.COMPUTER))
 
     def mine(ident: str, who: Member) -> None:
-        if services.conversations.owner(ident) != who.user:
+        project = services.conversations.project(ident)
+        if services.conversations.owner(ident) != who.user or (project and not in_project(project, who)):
             raise ValueError('This chat no longer exists.')
+
+    def in_project(ident: str, who: Member) -> bool:
+        try:
+            return bool(room.store.get(who.workspace, ident))
+        except ValueError:
+            return False
 
     def let_in(answer: Response, user: str, request: Request) -> None:
         spaces = people.workspaces(user)
@@ -379,24 +447,37 @@ def create(host: Host) -> FastAPI:
     @app.get('/api/events')
     async def events(request: Request, who: Member = view) -> StreamingResponse:
         async def stream() -> AsyncIterator[str]:
-            seen, told, quiet = None, dict[str, tuple[str, bool, str]](), time.monotonic()
-            yield 'event: hello\ndata: {}\n\n'
-            while not app.state.ending and not await request.is_disconnected():
-                if (now := services.pulse()) != seen:
-                    seen, quiet = now, time.monotonic()
-                    yield 'event: changed\ndata: {}\n\n'
-                for ident, answer in list(live.items()):
-                    state = (answer.text, False, answer.problem)
-                    if told.get(ident) != state and services.conversations.owner(ident) == who.user:
-                        told[ident] = state
-                        yield f'event: chat\ndata: {json.dumps({"id": ident, "text": answer.text, "problem": answer.problem})}\n\n'
-                for ident in [i for i in told if i not in live]:
-                    del told[ident]
-                    yield f'event: answered\ndata: {json.dumps({"id": ident})}\n\n'
-                if time.monotonic() - quiet > 15:
-                    quiet = time.monotonic()
-                    yield ': still here\n\n'
-                await asyncio.sleep(0.15)
+            seen, looked, quiet = None, 0.0, time.monotonic()
+            told: dict[tuple[str, int], Told] = {}
+            loop, news = asyncio.get_running_loop(), asyncio.Event()
+            unwatch = writing.watch(lambda: loop.call_soon_threadsafe(news.set))
+            try:
+                yield 'event: hello\ndata: {}\n\n'
+                while not app.state.ending and not await request.is_disconnected():
+                    news.clear()
+                    if time.monotonic() - looked >= LOOK:
+                        looked = time.monotonic()
+                        if (now := services.pulse()) != seen:
+                            seen, quiet = now, looked
+                            yield 'event: changed\ndata: {}\n\n'
+                    there = [a for a in writing.all() if a.owner == who.user]
+                    for answer in there:
+                        before = told.get((answer.chat, answer.number)) or Told()
+                        if part := before.part(answer):
+                            told[answer.chat, answer.number] = before
+                            yield f'event: chat\ndata: {json.dumps(part, ensure_ascii=False)}\n\n'
+                    for chat, number in set(told) - {(a.chat, a.number) for a in there}:
+                        del told[chat, number]
+                        yield f'event: answered\ndata: {json.dumps({"id": chat, "number": number})}\n\n'
+                    if time.monotonic() - quiet > 15:
+                        quiet = time.monotonic()
+                        yield ': still here\n\n'
+                    # At once when an answer goes on, but not more often than a screen can use.
+                    await asyncio.sleep(FRAME)
+                    with contextlib.suppress(TimeoutError):
+                        await asyncio.wait_for(news.wait(), LOOK)
+            finally:
+                unwatch()
 
         return StreamingResponse(stream(), media_type='text/event-stream')
 
@@ -412,9 +493,15 @@ def create(host: Host) -> FastAPI:
 
     @app.post('/api/apps')
     def make_app(body: Draft, who: Member = edit) -> dict:
-        saved = studio.save(who.workspace, body.definition, body.values, who.name, body.note or 'Created')
+        project = body.project
         if body.conversation:
             mine(body.conversation, who)
+            project = project or services.conversations.project(body.conversation)
+        room.need(who, project, May.EDIT)
+        saved = studio.save(who.workspace, body.definition, body.values, who.name, body.note or 'Created', project=project)
+        if project:
+            room.store.note(project, who.user, 'App added', saved.app.name)
+        if body.conversation:
             talk.keep(body.conversation, saved.app, saved.values, saved.id)
         return studio.detail(saved)
 
@@ -430,6 +517,8 @@ def create(host: Host) -> FastAPI:
     def mark_app(ident: str, body: Change, who: Member = edit) -> dict:
         if body.name is not None:
             studio.rename(who.workspace, ident, body.name, who.name)
+        if body.project is not None:
+            room.move_app(who, ident, body.project)
         if body.archived is not None:
             studio.archive(who.workspace, ident, body.archived)
         studio.store.mark(who.workspace, ident, pinned=body.pinned, category=body.category)
@@ -443,6 +532,16 @@ def create(host: Host) -> FastAPI:
     @app.post('/api/apps/{ident}/duplicate')
     def copy_app(ident: str, who: Member = edit) -> dict:
         return studio.card(studio.duplicate(who.workspace, ident, who.name))
+
+    @app.post('/api/apps/{ident}/template')
+    def keep_template(ident: str, body: TemplateName, who: Member = edit) -> dict:
+        return {'id': studio.keep_template(who.workspace, ident, body.name, who.name)}
+
+    @app.delete('/api/templates/{ident}')
+    def drop_template(ident: str, who: Member = edit) -> dict:
+        room.need(who, studio.templates.get(who.workspace, ident).project, May.EDIT)
+        studio.templates.remove(who.workspace, ident)
+        return {}
 
     @app.get('/api/apps/{ident}/versions')
     def app_versions(ident: str, who: Member = view) -> list:
@@ -497,6 +596,7 @@ def create(host: Host) -> FastAPI:
         return services.new_hook_key(saved.workflow)
 
     data_api.add(app, studio, view, edit)
+    projects_api.add(app, room, view, mine)
 
     @app.get('/api/capabilities')
     def capabilities(who: Member = view) -> list:
@@ -573,6 +673,12 @@ def create(host: Host) -> FastAPI:
         services.runs.mark_seen(ident)
         return {}
 
+    @app.post('/api/runs/{ident}/steps/{step}/settle')
+    def settle(ident: str, step: str, body: Switch, who: Member = run) -> dict:
+        """on: it took effect."""
+        studio.settle(who.workspace, ident, step, body.on, who.name)
+        return {}
+
     @app.post('/api/runs/{ident}/cancel')
     def cancel(ident: str, who: Member = run) -> dict:
         studio.run(who.workspace, ident)
@@ -610,30 +716,45 @@ def create(host: Host) -> FastAPI:
 
     @app.get('/api/chats')
     def chats(who: Member = view, search: str = '') -> list:
-        return [c.__dict__ for c in services.conversations.all(search, who.user)]
+        return [c.__dict__ for c in services.conversations.all(search, who.user, who.workspace)]
 
     @app.post('/api/chats')
-    def new_chat(who: Member = edit, app_id: str = '') -> dict:
-        return {'id': talk.about(who.workspace, app_id, who.user) if app_id else services.conversations.create(owner=who.user)}
+    def new_chat(who: Member = edit, app_id: str = '', project: str = '') -> dict:
+        if app_id:
+            return {'id': talk.about(who.workspace, app_id, who.user)}
+        room.need(who, project, May.VIEW)
+        return {'id': services.conversations.create(owner=who.user, project=project)}
 
     @app.get('/api/chats/{ident}')
     def chat(ident: str, who: Member = view) -> dict:
         mine(ident, who)
         # Asked first. An answer that ends while the rest is read then still counts as busy, and the old draft never as the finished one.
-        answer = live.get(ident)
+        answer = writing.get(ident)
         found = talk.draft(ident)
         draft = None
         if found:
-            draft = {'definition': found[0].model_dump(mode='json'), 'values': found[1], 'saved': found[2], 'pending': True}
+            draft = {
+                'definition': found[0].model_dump(mode='json'),
+                'values': found[1],
+                'saved': found[2],
+                'pending': True,
+                'missing': len(apps.gaps(found[0], found[1])),
+            }
             if found[2]:
                 try:
                     saved = studio.store.get(who.workspace, found[2])
                     draft['pending'] = saved.app != found[0] or saved.values != found[1]
                 except ValueError:
                     draft['saved'] = ''
+        messages = services.conversations.messages(ident)
         return {
-            'id': ident, 'title': services.conversations.title(ident), 'messages': [m.__dict__ for m in services.conversations.messages(ident)], 'draft': draft,
+            'id': ident, 'title': services.conversations.title(ident), 'project': services.conversations.project(ident),
+            # The program ended before the answer was there. The question is kept, so it can be asked again without writing it anew.
+            'unanswered': answer is None and bool(messages) and messages[-1].role == 'user',
+            'messages': [_shown(m) for m in messages],
+            'draft': draft,
             'busy': answer is not None and not answer.problem, 'text': answer.text if answer else '', 'problem': answer.problem if answer else '',
+            'number': answer.number if answer else 0,
         }  # fmt: skip
 
     @app.patch('/api/chats/{ident}')
@@ -641,71 +762,67 @@ def create(host: Host) -> FastAPI:
         mine(ident, who)
         if body.name is not None:
             services.conversations.rename(ident, body.name)
+        if body.project is not None:
+            room.move_chat(who, ident, body.project)
         services.conversations.mark(ident, pinned=body.pinned, archived=body.archived)
         return {}
 
     @app.delete('/api/chats/{ident}')
     def delete_chat(ident: str, who: Member = view) -> dict:
         mine(ident, who)
-        if ident in live:
-            live[ident].stop.set()
+        writing.drop(ident)
         services.conversations.delete(ident)
         return {}
 
-    def work(ident: str) -> None:
-        if ident in live and not live[ident].problem:
-            raise ValueError('The assistant is still answering. Stop it first.')
-        answer = live[ident] = Live('', Stop())
-
-        def tell(text: str) -> None:
-            answer.text = text
+    def work(ident: str, who: Member) -> None:
+        may_edit = May.EDIT in room.rights(who, services.conversations.project(ident))
+        answer = talk.begin(ident, who.user)
 
         def job() -> None:
             try:
-                talk.answer(ident, tell, answer.stop)
+                talk.answer(answer, who.workspace, may_edit)
+                writing.finished(answer)
             except ConsentNeeded as error:
-                answer.problem = f'consent:{error}'
+                writing.failed(answer, f'consent:{error}')
             except (ProviderError, ValueError, OSError) as error:
-                answer.problem = clean(str(error))
+                writing.failed(answer, clean(str(error)))
             except Exception:
                 log.exception('An answer failed')
-                answer.problem = 'The assistant could not answer because of a fault. Details are in the logs folder.'
-            if not answer.problem:
-                live.pop(ident, None)
+                writing.failed(answer, 'The assistant could not answer because of a fault. Details are in the logs folder.')
 
         threading.Thread(target=job, name=f'chat-{ident[:8]}', daemon=True).start()
 
     @app.post('/api/chats/{ident}/messages')
     def say(ident: str, body: Say, who: Member = edit) -> dict:
         mine(ident, who)
-        if ident in live and not live[ident].problem:
-            raise ValueError('The assistant is still answering. Stop it first.')
+        writing.free(ident)
         for item in body.files:
             if item.keys() != {'name', 'text'} or len(item['text']) > LARGEST_FILE:
                 raise ValueError('Attach text files of up to 200 KB.')
         files = [{'name': f['name'][:200], 'text': clean(f['text'])} for f in body.files]
+        screen = {k: v[:200] for k, v in (body.screen or {}).items() if k in ('page', 'app', 'run') and v}
+        if screen:
+            # Refused here already when the person may not see it.
+            talk.contexts.known(who.workspace, who.user, ident, '', screen)
         if body.replace is not None:
             services.assistant.edit(ident, body.replace, body.text)
         else:
-            services.assistant.say(ident, body.text, files or None)
-        work(ident)
+            services.assistant.say(ident, body.text, files or None, screen or None)
+        work(ident, who)
         return {}
 
     @app.post('/api/chats/{ident}/again')
     def again(ident: str, who: Member = edit) -> dict:
         mine(ident, who)
+        writing.free(ident)
         services.assistant.again(ident)
-        work(ident)
+        work(ident, who)
         return {}
 
     @app.post('/api/chats/{ident}/stop')
     def stop(ident: str, who: Member = edit) -> dict:
         mine(ident, who)
-        if answer := live.get(ident):
-            answer.stop.set()
-            if answer.problem:
-                live.pop(ident, None)
-        return {}
+        return {'stopped': writing.stop(ident)}
 
     @app.post('/api/chats/{ident}/answers')
     def answers(ident: str, body: Answers, who: Member = edit) -> dict:
@@ -799,7 +916,10 @@ def create(host: Host) -> FastAPI:
 
     @app.get('/api/templates')
     def templates(who: Member = view) -> list:
-        found = []
+        found: list[dict] = []
+        for own in studio.templates.all(who.workspace):
+            found.append({'id': own.id, 'name': own.app.name, 'description': own.app.description, 'icon': own.app.icon, 'category': 'Your own', 'own': True,
+                          'project': own.project, 'definition': own.app.model_dump(mode='json'), 'values': {}})  # fmt: skip
         for t in TEMPLATES:
             app_, values = apps.design(apps.plan_from(t.workflow))
             found.append({'id': t.id, 'name': app_.name, 'description': app_.description, 'icon': app_.icon,
@@ -807,7 +927,7 @@ def create(host: Host) -> FastAPI:
         for m in (i.manifest for i in services.registry.installed() if i.enabled and not i.problem):
             for n, made in enumerate(m.templates):
                 found.append({'id': f'{m.id}:{n}', 'name': made.name, 'description': made.description, 'icon': made.icon, 'category': m.name,
-                              'definition': made.model_dump(mode='json'), 'values': made.defaults()})  # fmt: skip
+                              'definition': made.model_dump(mode='json'), 'values': {}})  # fmt: skip
         return found
 
     @app.get('/api/search')
@@ -820,7 +940,9 @@ def create(host: Host) -> FastAPI:
 
         found = [{'kind': 'App', 'title': a.app.name, 'text': a.app.description[:120], 'to': f'/apps/{a.id}'}
                  for a in studio.store.all(who.workspace) if fits(a.app.name, a.app.description)]  # fmt: skip
-        found += [{'kind': 'Chat', 'title': c.title, 'text': '', 'to': f'/chat/{c.id}'} for c in services.conversations.all(q, who.user)[:20]]
+        found += [{'kind': 'Chat', 'title': c.title, 'text': '', 'to': f'/chat/{c.id}'} for c in services.conversations.all(q, who.user, who.workspace)[:20]]
+        found += [{'kind': 'Project', 'title': p.name, 'text': p.description[:120], 'to': f'/projects/{p.id}'}
+                  for p in room.store.all(who.workspace) if fits(p.name, p.description)]  # fmt: skip
         known = {a.workflow: a for a in studio.store.all(who.workspace) if a.workflow}
         for r in services.runs.recent(300):
             if r.workflow in known and fits(known[r.workflow].app.name, r.reason, r.state, r.problem) and sum(f['kind'] == 'Run' for f in found) < 5:
@@ -830,6 +952,8 @@ def create(host: Host) -> FastAPI:
                   for p in preferences.PREFERENCES if not p.hidden and fits(p.label, p.help, p.words, p.group)][:8]  # fmt: skip
         found += [{'kind': 'Memory', 'title': m['name'], 'text': m['value'], 'to': '/settings?find=memory'}
                   for m in services.memories.all(who.user) if fits(m['name'], m['value'])]  # fmt: skip
+        found += [{'kind': 'Template', 'title': t.app.name, 'text': t.app.description[:120], 'to': '/templates'}
+                  for t in studio.templates.all(who.workspace) if fits(t.app.name, t.app.description)]  # fmt: skip
         found += [{'kind': 'Template', 'title': t.workflow.name, 'text': t.workflow.description[:120], 'to': '/templates'}
                   for t in TEMPLATES if fits(t.workflow.name, t.workflow.description)]  # fmt: skip
         found += [{'kind': 'Extension', 'title': m.name, 'text': m.description[:120], 'to': '/extensions'}
@@ -863,26 +987,6 @@ def create(host: Host) -> FastAPI:
                     chosen[key] = value
                 services.settings.set('preferences', everything | {place: chosen})
         return preferences.resolve(services.settings.get('preferences'), who.user, who.workspace)
-
-    @app.get('/api/memory')
-    def memory(who: Member = view) -> list:
-        return services.memories.all(who.user)
-
-    @app.post('/api/memory')
-    def remember(body: Memory, who: Member = view) -> list:
-        services.memories.keep(who.user, body.name, body.value)
-        return services.memories.all(who.user)
-
-    @app.put('/api/memory/{ident}')
-    def change_memory(ident: int, body: Memory, who: Member = view) -> list:
-        services.memories.keep(who.user, body.name, body.value, ident)
-        return services.memories.all(who.user)
-
-    @app.delete('/api/memory/{ident}')
-    def forget(ident: int, who: Member = view) -> list:
-        """One entry. 0 forgets everything."""
-        services.memories.forget(who.user, ident)
-        return services.memories.all(who.user)
 
     def wants_ideas(who: Member) -> bool:
         return bool(preferences.resolve(services.settings.get('preferences'), who.user, who.workspace)['automation.suggestions']['value'])
@@ -922,10 +1026,11 @@ def create(host: Host) -> FastAPI:
 
     @app.get('/api/models')
     def models(who: Member = view) -> dict:
+        talk.warm()
         found = []
         for p, ready in readiness():
             found.append({'name': p.name, 'title': p.title, 'ready': ready.ok, 'text': ready.text, 'paid': p.billing is Billing.PAID, 'billing': p.billing,
-                          'agreed': p.name in services.settings.get('paid_agreed'), 'needs_key': bool(p.key_name)})  # fmt: skip
+                          'agreed': p.name in services.settings.get('paid_agreed'), 'streams': p.streams, 'needs_key': bool(p.key_name)})  # fmt: skip
         chosen = services.assistant.provider
         return {'providers': found, 'provider': chosen.name, 'model': services.settings.get('model')}
 

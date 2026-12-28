@@ -8,6 +8,7 @@ from typing import Any
 
 from infinexa.kernel.redaction import clean
 from infinexa.persistence.database import Database
+from infinexa.persistence.people import visible
 
 
 @dataclass(frozen=True)
@@ -26,33 +27,47 @@ class Conversation:
     updated: float
     pinned: bool = False
     archived: bool = False
+    project: str = ''
 
 
 class Conversations:
     def __init__(self, database: Database):
         self._database = database
 
-    def create(self, title: str = 'New chat', owner: str = 'owner') -> str:
+    def create(self, title: str = 'New chat', owner: str = 'owner', project: str = '') -> str:
         ident, now = uuid.uuid4().hex, time.time()
         with self._database.write() as c:
-            c.execute('insert into conversations(id,title,created,updated,owner) values(?,?,?,?,?)', (ident, title, now, now, owner))
+            c.execute('insert into conversations(id,title,created,updated,owner,project) values(?,?,?,?,?,?)', (ident, title, now, now, owner, project or None))
         return ident
 
     def owner(self, ident: str) -> str:
         rows = self._database.read('select owner from conversations where id=?', ident)
         return rows[0][0] if rows else ''
 
-    def all(self, search: str = '', owner: str = 'owner') -> list[Conversation]:
+    def project(self, ident: str) -> str:
+        rows = self._database.read('select project from conversations where id=?', ident)
+        return rows[0][0] or '' if rows else ''
+
+    def place(self, ident: str, project: str) -> None:
+        with self._database.write() as c:
+            c.execute('update conversations set project=? where id=?', (project or None, ident))
+
+    def all(self, search: str = '', owner: str = 'owner', workspace: str = '') -> list[Conversation]:
+        """With a workspace: its projects as far as the person sees them, and what belongs to no project. Without one: only the latter."""
         like = '%' + search.replace('\\', '\\\\').replace('%', '\\%').replace('_', '\\_') + '%'
+        seen, who = visible(workspace, 'c.project')
         rows = self._database.read(
-            """select id,title,updated,pinned,archived from conversations c where owner=? and (?='' or title like ? escape '\\' or exists(
+            f"""select id,title,updated,pinned,archived,project from conversations c where owner=?
+            and (c.project is null or c.project in (select id from projects where workspace=?)){seen} and (?='' or title like ? escape '\\' or exists(
             select 1 from messages m where m.conversation=c.id and m.text like ? escape '\\')) order by pinned desc, updated desc limit 500""",
             owner,
+            workspace,
+            *who,
             search,
             like,
             like,
         )
-        return [Conversation(r[0], r[1], r[2], bool(r[3]), bool(r[4])) for r in rows]
+        return [Conversation(r[0], r[1], r[2], bool(r[3]), bool(r[4]), r[5] or '') for r in rows]
 
     def title(self, ident: str) -> str:
         rows = self._database.read('select title from conversations where id=?', ident)
@@ -74,6 +89,7 @@ class Conversations:
     def delete(self, ident: str) -> None:
         with self._database.write() as c:
             c.execute('delete from messages where conversation=?', (ident,))
+            c.execute("delete from memories where scope='chat' and place=?", (ident,))
             c.execute('delete from conversations where id=?', (ident,))
 
     def add(self, ident: str, role: str, text: str, extra: dict[str, Any] | None = None) -> int:

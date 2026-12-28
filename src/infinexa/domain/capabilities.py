@@ -344,17 +344,50 @@ UNAVAILABLE: dict[str, str] = {}
 
 # Letters of English and Hindi.
 _WORD = re.compile(r'[a-z\u0900-\u097f]{3,}')
+_PIECE = re.compile(r'[.;,!?\n]+|\s(?:and|then|aur|phir|और|फिर)\s', re.IGNORECASE)
+_COMMON = re.compile(
+    r'the|and|for|with|from|into|this|that|then|when|every|each|all|them|they|are|was|its|you|your|our|show|please|want|need|apps?|one',
+)
 
 
-def relevant(request: str, limit: int = 8) -> list[Capability]:
-    """The capabilities that fit a request, so that the assistant never receives the whole catalogue."""
-    asked = set(_WORD.findall(request.casefold()))
+def _stem(word: str) -> str:
+    """“monitoring”, “monitors” and “monitor” are one word here."""
+    for end in ('ing', 'ies', 'es', 'ed', 's'):
+        if word.endswith(end) and len(word) - len(end) >= 4:
+            return word[: -len(end)] + ('y' if end == 'ies' else '')
+    return word
 
-    def score(c: Capability) -> int:
-        named = set(_WORD.findall(f'{c.title} {c.words} {c.id}'.casefold()))
-        exact = len(asked & named)
-        near = sum(1 for a in asked for n in named if a != n and len(n) > 3 and len(a) > 3 and (a.startswith(n) or n.startswith(a)))
-        return 2 * exact + near
 
-    ranked = sorted(((score(c), -i, c) for i, c in enumerate(CATALOGUE.values())), reverse=True, key=lambda x: x[:2])
-    return [c for points, _, c in ranked if points][:limit]
+def terms(text: str) -> set[str]:
+    return {_stem(w) for w in _WORD.findall(text.casefold()) if not _COMMON.fullmatch(w)}
+
+
+def ranked(asked: str, texts: list[tuple[str, str]]) -> list[tuple[float, int]]:
+    """How well each text fits the words, the best first, as points and place in the list. A text is what names it and what else describes it.
+
+    A word that many of them share says little, so it counts less. Nothing is sent anywhere, and the same words give the same order each time.
+    """
+    wanted = terms(asked)
+    entries = [(terms(names), terms(more)) for names, more in texts]
+    spread = {w: sum(w in a or w in b for a, b in entries) for w in wanted}
+    found = []
+    for n, (names, more) in enumerate(entries):
+        points = sum((3 if w in names else 1) / (1 + spread[w] / 4) for w in wanted if w in names or w in more)
+        if points:
+            found.append((points, n))
+    return sorted(found, key=lambda f: (-f[0], f[1]))
+
+
+def relevant(request: str, limit: int = 10) -> list[Capability]:
+    """The capabilities that fit a request, so that the assistant never receives the whole catalogue.
+
+    A request may ask for several things. Each part names its own best ones first, so that a long part does not push out what a short one needs.
+    """
+    usable = list(CATALOGUE.values())
+    texts = [(f'{c.title} {c.words} {c.id} {c.verbs} {c.objects}', c.summary) for c in usable]
+    whole = [n for _, n in ranked(request, texts)]
+    parts = [p for p in _PIECE.split(request) if p and terms(p)]
+    each = [[n for _, n in ranked(p, texts)[:2]] for p in parts[-12:]] if len(parts) > 1 else []
+    order = [n for place in range(2) for found in each for n in found[place : place + 1]]
+    # The best fit for the whole request stands first.
+    return [usable[n] for n in dict.fromkeys([*whole[:1], *order, *whole])][:limit]

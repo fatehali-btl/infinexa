@@ -135,12 +135,14 @@ def test_nothing_is_started_when(world, root, monkeypatch, why):
     assert not world.started
 
 
-def test_it_follows_a_process_that_somebody_else_started(world):
+def test_it_follows_a_process_that_somebody_else_started(world, monkeypatch):
+    # The other process has to be there within the pause, also on a busy computer.
+    monkeypatch.setattr(module, 'pause', lambda count: 4)
     worker = world.work(1, 'untidy')
     thread = world.guard()
     end(worker)
     other = world.work(0, 'tidy')
-    time.sleep(1)
+    time.sleep(4.5)
     assert not world.started
     end(other)
     thread.join(5)

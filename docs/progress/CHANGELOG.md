@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.6, being made
+
+- **Answers appear while they are written**, up to 60 times a second instead of 6, and the first words come a second earlier. The chat shows what is really being done, stops at once, and keeps what came when an answer breaks off.
+- Messages appear at once, can be changed and sent again, and unsent text stays, also after closing the page. Proposals for the next message, folders and files with a look inside, long messages folded.
+- An app can be approved, started and followed inside its chat. On a phone the chat has the whole window.
+- Ordinary questions get ordinary answers.
+- **Projects** hold folders, files, repositories with their branches, extensions, variables, knowledge, chats, apps, people and a history. What belongs to one does not turn up in another ([ADR-014](../decisions/ADR-014-projects.md)).
+- **Infinexa AI** opens beside every page with Alt+A, knows what is open, and says why a run failed without asking an AI.
+- Memory for a workspace, project, app or chat, with an end and a switch. “What the assistant knows here” shows all that is sent.
+- Extensions, **All actions** lists everything the program can do. The chat points out an app or template that does the same already.
+- When the result of a step is unknown, a person says what became of it, and the rest can be tried again.
+- “Save as a template” under My Apps. Folders and addresses are left out and asked again, also in exported files (BUG-055, BUG-056).
+- Going back to the build before also brings back data that it can open (BUG-054).
+
 ## 0.5.0, 2026-12-28
 
 Not released.

@@ -3,8 +3,8 @@ import {
   Avatar, Button, CounterBadge, FluentProvider, makeStyles, Menu, MenuDivider, MenuItem, MenuList, MenuPopover, MenuTrigger, mergeClasses,
   useArrowNavigationGroup, MessageBar, MessageBarActions, MessageBarBody, Spinner, Text, tokens, Tooltip,
 } from '@fluentui/react-components';
-import { AlertOffRegular, AlertRegular, ArrowLeftRegular, ArrowRightRegular, BuildingRegular, CheckmarkRegular, DismissRegular, MoreHorizontalRegular, QuestionCircleFilled, QuestionCircleRegular, SearchRegular, SettingsFilled, SettingsRegular } from '@fluentui/react-icons';
-import { PRODUCT } from './brand';
+import { AlertOffRegular, AlertRegular, BotSparkleFilled, BotSparkleRegular, ArrowLeftRegular, ArrowRightRegular, BuildingRegular, CheckmarkRegular, DismissRegular, MoreHorizontalRegular, QuestionCircleFilled, QuestionCircleRegular, SearchRegular, SettingsFilled, SettingsRegular } from '@fluentui/react-icons';
+import { ASSISTANT, PRODUCT } from './brand';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { post } from './api';
 import { type Command, COMMANDS, inText, keysOf, Running, shortcutOf, shown, useCommand } from './commands';
@@ -21,6 +21,8 @@ import type { RunCard } from './types';
 
 const Home = lazy(() => import('./pages/Home'));
 const Chat = lazy(() => import('./pages/Chat'));
+const Projects = lazy(() => import('./pages/Projects'));
+const Assistant = lazy(() => import('./view/Assistant'));
 const Apps = lazy(() => import('./pages/Apps'));
 const AppPage = lazy(() => import('./pages/AppPage'));
 const Automations = lazy(() => import('./pages/Automations'));
@@ -52,7 +54,7 @@ const useStyles = makeStyles({
   fold: { display: 'contents', '@media (max-width: 760px)': { display: 'none' } },
   inline: { display: 'contents' },
   more: { display: 'none', '@media (max-width: 760px)': { display: 'flex', flex: '1 1 0', minWidth: 0 } },
-  body: { display: 'grid', gridTemplateColumns: 'auto minmax(0, 1fr)', minHeight: 0, '@media (max-width: 760px)': { gridTemplateColumns: 'minmax(0, 1fr)', gridTemplateRows: 'minmax(0, 1fr) auto' } },
+  body: { display: 'grid', gridTemplateColumns: 'auto minmax(0, 1fr) auto', minHeight: 0, '@media (max-width: 760px)': { gridTemplateColumns: 'minmax(0, 1fr)', gridTemplateRows: 'minmax(0, 1fr) auto' } },
   rail: { display: 'flex', flexDirection: 'column', width: '84px', padding: '4px', gap: '2px', overflowY: 'auto', scrollbarWidth: 'thin', '@media (max-width: 760px)': { flexDirection: 'row', width: 'auto', order: 2, borderTop: `1px solid ${tokens.colorNeutralStroke2}` } },
   narrow: { width: '48px' },
   item: { position: 'relative', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '3px', padding: '9px 2px 7px', border: 'none', background: 'none', borderRadius: tokens.borderRadiusLarge, color: tokens.colorNeutralForeground2, cursor: 'pointer', fontFamily: 'inherit', fontSize: '12px', fontWeight: tokens.fontWeightRegular, lineHeight: '16px', '& svg': { width: '24px', height: '24px' }, '@media (max-height: 840px)': { paddingTop: '6px', paddingBottom: '5px', '& svg': { width: '20px', height: '20px' } }, ':hover': { backgroundColor: tokens.colorNeutralBackground3Hover, color: tokens.colorBrandForeground1 }, ':focus-visible': { outline: `2px solid ${tokens.colorStrokeFocus2}`, outlineOffset: '-2px' }, '@media (max-width: 760px)': { flex: '1 1 0', minWidth: 0 } },
@@ -67,7 +69,7 @@ const useStyles = makeStyles({
 const HELP: Place = { id: 'help', name: 'Help', to: '/help', icon: QuestionCircleRegular, on: QuestionCircleFilled, main: false };
 const SETTINGS: Place = { id: 'settings', name: 'Settings', to: '/settings', icon: SettingsRegular, on: SettingsFilled, main: false };
 /** Main places that a phone shows under More, because five fit. */
-const FOLDED = new Set(['activity', 'approvals']);
+const FOLDED = new Set(['projects', 'activity', 'approvals']);
 /** The places that do not fit on a phone, behind one button. */
 function More({ places, count, here }: { places: Place[]; count: number; here: string }) {
   const s = useStyles();
@@ -108,6 +110,7 @@ function Content() {
     case '': return <Home />;
     case 'chat': return <Chat id={id} />;
     case 'apps': return id ? <AppPage key={id} id={id} /> : <Apps />;
+    case 'projects': return <Projects id={id} />;
     case 'automations': return <Automations />;
     case 'activity': return <Activity id={id} />;
     case 'approvals': return <Approvals />;
@@ -154,6 +157,7 @@ function Frame() {
   const s = useStyles();
   const { me, state, path, go, pref, setPref, may, act, toasts, dismiss, reload, canGo } = useStudio();
   const [palette, setPalette] = useState<'' | 'all' | 'commands'>('');
+  const [asking, setAsking] = useState(false);
   const dnd = pref<boolean>('notifications.dnd');
   const space = me.workspaces.find((w) => w.id === me.workspace)?.name ?? '';
   const hint = (id: string, text: string) => { const c = COMMANDS.find((x) => x.id === id); const keys = c && shortcutOf(c, me.shortcuts); return keys ? `${text} (${shown(keys)})` : text; };
@@ -197,7 +201,7 @@ function Frame() {
   const count = (id: string) => (id === 'approvals' ? state?.approvals : id === 'activity' ? state?.problems : 0) ?? 0;
   return (
     <Running.Provider value={running}>
-      <Global open={setPalette} />
+      <Global open={setPalette} assistant={here === '/chat' ? null : () => setAsking(!asking)} />
       <a className="skip" href="#content" onClick={(e) => { e.preventDefault(); document.getElementById('content')?.focus(); }}>Skip to content</a>
       <div className={s.frame}>
         <header className={s.top}>
@@ -208,6 +212,7 @@ function Frame() {
           </div></div>
           <Button className={s.searchButton} icon={<SearchRegular />} aria-label="Search or run a command" onClick={() => setPalette('all')}><span className={s.long}>Search or run a command</span><span className={s.short}>Search</span><span className={s.searchKeys} aria-hidden>{shown(shortcutOf(COMMANDS[0] as Command, me.shortcuts))}</span></Button>
           <div className={mergeClasses(s.side, s.end)}>
+          {here !== '/chat' && <Tooltip content={hint('assistant', ASSISTANT)} relationship="label"><Button appearance="subtle" aria-pressed={asking} icon={asking ? <BotSparkleFilled /> : <BotSparkleRegular />} onClick={() => setAsking(!asking)} /></Tooltip>}
           <Menu>
             <MenuTrigger disableButtonEnhancement><Button className={s.space} appearance="subtle" icon={<BuildingRegular />} aria-label={`Workspace ${space}. Switch`}><span>{space}</span></Button></MenuTrigger>
             <MenuPopover><MenuList>
@@ -254,6 +259,7 @@ function Frame() {
             <More places={[...places.filter((p) => FOLDED.has(p.id)), ...others]} count={count('approvals') + count('activity')} here={here} />
           </nav>
           <main id="content" className={s.main} tabIndex={-1}><Suspense fallback={<Spinner style={{ padding: 60 }} label="Loading" />}><Content /></Suspense></main>
+          {asking && here !== '/chat' && <Suspense fallback={null}><Assistant key={me.workspace} onClose={() => setAsking(false)} /></Suspense>}
         </div>
       </div>
       {palette && <Palette only={palette === 'commands'} onClose={() => setPalette('')} />}
@@ -270,10 +276,11 @@ function Frame() {
   );
 }
 /** Commands that work everywhere. */
-function Global({ open }: { open: (what: 'all' | 'commands') => void }) {
+function Global({ open, assistant }: { open: (what: 'all' | 'commands') => void; assistant: (() => void) | null }) {
   const { pref, setPref, act, canGo } = useStudio();
   useCommand('palette', () => open('all'));
   useCommand('commands', () => open('commands'));
+  useCommand('assistant', assistant);
   useCommand('back', canGo.back ? () => history.back() : null);
   useCommand('forward', canGo.forward ? () => history.forward() : null);
   useCommand('dnd', () => void act(() => setPref('notifications.dnd', !pref('notifications.dnd'))));

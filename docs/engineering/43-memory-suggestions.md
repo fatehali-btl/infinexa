@@ -17,7 +17,9 @@ The assistant knows only what the person told it, and only offers.
 
 ## Mandatory
 
-- Memory holds names that the person taught it. They see, change and delete each entry, and others cannot.
+- Memory holds names that a person taught it, for themselves, a workspace, a project, an app or a chat. Whoever may see the place sees its entries, whoever may edit it changes, switches off and forgets them. Personal entries are seen by nobody else.
+- What the assistant is told is put together in `app/context.py` only, within its budget. What was left out is named, and a person can look at all of it.
+- Something said in a chat of a project is remembered in that project, never for the person.
 - A secret is refused.
 - Suggestions are off until they are switched on, and look only at runs of the person’s own apps.
 - A suggestion opens a proposal in the chat. Its change needs review and approval like any other.
@@ -33,11 +35,11 @@ The assistant knows only what the person told it, and only offers.
 
 ## Shared components and services
 
-- `suggestions.current`, `conversation.recall`
+- `suggestions.current`, `app/context.py`, `Remembered`, `Shared`
 
 ## Definition of done
 
-- Tests cover another person, a secret, declining and putting off
+- Tests cover another person, another project, a secret, declining and putting off
 
 ## Related rules
 

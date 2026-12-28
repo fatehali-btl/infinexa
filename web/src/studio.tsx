@@ -2,7 +2,9 @@
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { get, prefer, Refused } from './api';
 import { setClock } from './times';
+import { trouble } from './troubles';
 import type { Json, Me, State } from './types';
+import { ended, type Part, receive } from './writing';
 
 interface Toast { id: number; text: string; kind: 'success' | 'error' | 'info'; to?: string }
 interface Studio {
@@ -18,7 +20,6 @@ interface Studio {
   toasts: Toast[]; dismiss: (id: number) => void;
   /** Do something and show why when it is refused. True when it worked. */
   act: (work: () => Promise<unknown>, done?: string) => Promise<boolean>;
-  answers: Record<string, { text: string; problem: string }>;
   setDirty: (key: string, dirty: boolean) => void;
 }
 /** Pages with changes that are not saved. There is one page, so there is one set. */
@@ -42,7 +43,6 @@ export function StudioProvider({ children, out }: { children: ReactNode; out: (g
   const [tick, setTick] = useState(0);
   const [place, setPlace] = useState(location.pathname + location.search);
   const [toasts, setToasts] = useState<Toast[]>([]);
-  const [answers, setAnswers] = useState<Studio['answers']>({});
 
   const reload = useCallback(async () => {
     try {
@@ -110,13 +110,11 @@ export function StudioProvider({ children, out }: { children: ReactNode; out: (g
       clearTimeout(timer);
       timer = window.setTimeout(() => setTick((n) => n + 1), 120);
     });
-    source.addEventListener('chat', (e) => {
-      const found = JSON.parse(e.data) as { id: string; text: string; problem: string };
-      setAnswers((all) => ({ ...all, [found.id]: found }));
-    });
+    source.addEventListener('hello', () => { ended(); setTick((n) => n + 1); });
+    source.addEventListener('chat', (e) => receive(JSON.parse(e.data) as Part));
     source.addEventListener('answered', (e) => {
-      const { id } = JSON.parse(e.data) as { id: string };
-      setAnswers((all) => Object.fromEntries(Object.entries(all).filter(([k]) => k !== id)));
+      const { id, number } = JSON.parse(e.data) as { id: string; number: number };
+      ended(id, number);
       setTick((n) => n + 1);
     });
     // The connection comes back by itself. Only a session that ended needs a look.
@@ -129,7 +127,7 @@ export function StudioProvider({ children, out }: { children: ReactNode; out: (g
   }, [signedIn, tick]);
 
   const value = useMemo<Studio | null>(() => me && {
-    me, state, tick, toasts, dismiss, tell, act, go, reload, answers, setDirty, canGo: { back: trail.at > 0, forward: trail.at < trail.last },
+    me, state, tick, toasts, dismiss, tell, act, go, reload, setDirty, canGo: { back: trail.at > 0, forward: trail.at < trail.last },
     path: place.split('?')[0] ?? '/', query: new URLSearchParams(place.split('?')[1] ?? ''),
     pref: <T extends Json>(key: string) => me.preferences[key]?.value as T,
     setPref: async (key, wanted, scope = 'user') => {
@@ -138,7 +136,7 @@ export function StudioProvider({ children, out }: { children: ReactNode; out: (g
       setMe((old) => old && { ...old, preferences });
     },
     may: (what) => me.may.includes(what),
-  }, [me, state, tick, toasts, dismiss, tell, act, go, reload, answers, setDirty, place]);
+  }, [me, state, tick, toasts, dismiss, tell, act, go, reload, setDirty, place]);
 
   if (gone) return out(gone === 'off');
   return value ? <Context.Provider value={value}>{children}</Context.Provider> : null;
@@ -153,11 +151,12 @@ export function useData<T>(path: string | null): { data: T | null; problem: stri
     if (!path) return;
     let current = true;
     get<T>(path).then(
-      (data) => { if (current) setFound({ path, data, problem: '' }); },
-      (e: unknown) => { if (current) setFound({ path, data: null, problem: e instanceof Error ? e.message : 'This did not work.' }); },
+      (data) => { if (current) { setFound({ path, data, problem: '' }); trouble(path, ''); } },
+      (e: unknown) => { if (!current) return; const problem = e instanceof Error ? e.message : 'This did not work.'; setFound({ path, data: null, problem }); trouble(path, problem, () => setExtra((n) => n + 1)); },
     );
     return () => { current = false; };
   }, [path, tick, extra]);
+  useEffect(() => () => { if (path) trouble(path, ''); }, [path]);
   const fits = found.path === path;
   return { data: fits ? found.data : null, problem: fits ? found.problem : '', again: () => setExtra((n) => n + 1) };
 }

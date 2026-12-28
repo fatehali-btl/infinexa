@@ -13,6 +13,10 @@ def main() -> int:
         from infinexa.agent.guard import main as guard
 
         return guard(sys.argv[2:])
+    if sys.argv[1:2] == ['--data-for']:
+        from infinexa.persistence.copies import main as go_back
+
+        return go_back(sys.argv[2:])
     if '--agent' in sys.argv[1:]:
         from infinexa.agent.process import main as agent
 

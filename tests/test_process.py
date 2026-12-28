@@ -36,8 +36,8 @@ def slow(tmp_path, marker='done.txt', seconds=30) -> Workflow:
     return Workflow(name='Slow', steps=(Step(id='slow', capability='script.run', params=params),))
 
 
-def begun(services, tmp_path) -> str:
-    saved = approved(services._executor, slow(tmp_path))
+def begun(services, executor, tmp_path) -> str:
+    saved = approved(executor, slow(tmp_path))
     run = services.start(saved.id)
     wait_for((tmp_path / 'begun.txt').exists, what='the script')
     return run
@@ -78,10 +78,10 @@ def test_only_one_process_looks_after_a_folder(services):
     assert services.agent.state()['running'] == 0
 
 
-def test_emergency_stop_ends_the_script_and_pauses(services, tmp_path):
-    run = begun(services, tmp_path)
+def test_emergency_stop_ends_the_script_and_pauses(services, executor, tmp_path):
+    run = begun(services, executor, tmp_path)
     services.agent.stop_all()
-    assert finished(services._executor, run, 15).state is RunState.CANCELLED
+    assert finished(executor, run, 15).state is RunState.CANCELLED
     assert services.settings.get('paused')
     assert not (tmp_path / 'done.txt').exists()
     with pytest.raises(ValueError, match='paused'):
@@ -90,21 +90,21 @@ def test_emergency_stop_ends_the_script_and_pauses(services, tmp_path):
     assert not services.agent.state()['paused']
 
 
-def test_a_killed_process_is_replaced_and_the_result_is_unknown(services, root, tmp_path):
-    run = begun(services, tmp_path)
+def test_a_killed_process_is_replaced_and_the_result_is_unknown(services, executor, root, tmp_path):
+    run = begun(services, executor, tmp_path)
     # The recorded process, because python.exe of a virtual environment only starts another one.
     os.kill(json.loads((root / NOTE).read_text(encoding='utf-8'))['pid'], signal.SIGTERM)
     wait_for(lambda: not services.agent.alive(), what='the end of the process')
     fresh = AgentClient(root)
     fresh.ensure()
-    assert finished(services._executor, run, 10).state is RunState.UNKNOWN
+    assert finished(executor, run, 10).state is RunState.UNKNOWN
     assert len(services.runs.recent()) == 1, 'it is not started again by itself'
     assert 'nobody knows' in services.explain(services.runs.get(run), services.runs.steps(run))
     assert fresh.quit()
 
 
-def test_quit_records_what_it_stopped(services, tmp_path):
-    run = begun(services, tmp_path)
+def test_quit_records_what_it_stopped(services, executor, tmp_path):
+    run = begun(services, executor, tmp_path)
     assert services.agent.quit()
     assert services.runs.get(run).state is RunState.CANCELLED
 

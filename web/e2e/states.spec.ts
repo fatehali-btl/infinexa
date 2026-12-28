@@ -1,13 +1,12 @@
 /** What opens on top of the pages, and a chat with an answer, on a wide window and on a phone. Pages themselves are in looks.spec.ts. */
-import { join } from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
+import { picture } from './pictures';
 import { expect, test } from './server';
 
-const shot = process.env.SHOTS;
 async function look(app: Page, name: string) {
   await app.waitForTimeout(350);
-  if (shot) await app.screenshot({ path: join(shot, `state-${name}.png`) });
+  await picture(app, 'interactions', name);
   const result = await new AxeBuilder({ page: app }).exclude('[data-tabster-dummy]').withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
   expect(result.violations.map((v) => `${name} ${v.id} ${v.nodes[0]?.target.join(' ')} ${v.nodes[0]?.failureSummary ?? ''}`)).toEqual([]);
 }
@@ -21,6 +20,11 @@ for (const theme of ['light', 'dark']) {
     await look(app, `ready-to-send-${theme}`);
     await app.getByRole('button', { name: 'Send' }).click();
     await expect(app.getByRole('button', { name: 'Save as app' }).or(app.getByRole('button', { name: /Save/ })).first()).toBeVisible();
+    // Every column of the addresses, and the button to remove one, can be seen without moving the table, in the chat and in the panel.
+    await app.getByRole('tab', { name: 'Setup' }).click();
+    const tables = app.getByRole('table', { name: 'Addresses' });
+    await expect(tables).toHaveCount(2);
+    for (const t of await tables.all()) expect(await t.evaluate((x) => { const y = x.parentElement; return y ? y.scrollWidth - y.clientWidth : -1; })).toBe(0);
     await look(app, `answered-${theme}`);
     await app.keyboard.press('Control+K');
     await expect(app.getByRole('listbox', { name: 'Results' })).toBeVisible();
@@ -40,7 +44,7 @@ for (const theme of ['light', 'dark']) {
     const nav = app.getByRole('navigation', { name: 'Main' });
     await expect(nav.getByRole('button')).toHaveCount(5);
     await nav.getByRole('button', { name: /^More/ }).click();
-    await expect(app.getByRole('menuitem')).toHaveCount(8);
+    await expect(app.getByRole('menuitem')).toHaveCount(9);
     await look(app, `phone-more-${theme}`);
     await app.getByRole('menuitem', { name: 'Approvals' }).click();
     await expect(app).toHaveURL(/\/approvals$/);

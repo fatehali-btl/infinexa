@@ -7,13 +7,13 @@ so a repeated request gets the recorded result instead of a second effect.
 import logging
 import re
 import threading
-from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 from infinexa.agent import bindings
 from infinexa.agent.operations import operation
+from infinexa.agent.review import parameters, preview
 from infinexa.agent.task import Task
 from infinexa.domain.capabilities import CATALOGUE, UNAVAILABLE
 from infinexa.domain.validation import MENTION
@@ -140,7 +140,7 @@ class Executor:
             if approval is None or approval.behaviour != workflow.behaviour():
                 raise NotAllowed('The approval was withdrawn.')
             self._check_step(step, approval.bindings)
-            action = self._filled(run, step, self._action(step))
+            action = self._filled(run, step, parameters(step))
             task = Task(action['folder'], stop, step.timeout, note)
             task.run, task.step = run, step.id
             task.database, task.workflow = self._database, record.workflow
@@ -165,23 +165,7 @@ class Executor:
             self._stops.pop((run, ident), None)
         return Result(state, self.runs.step(run, ident).detail, files)
 
-    def preview(self, step: Step, report: Callable[[object], None], stop: threading.Event | None = None) -> Status:
-        """What a step would do, without doing it."""
-        if not CATALOGUE[step.capability].dry_run:
-            report('This step cannot be tried without its effect. Its settings were checked.')
-            return Status.PREVIEW
-        action = self._action(step)
-        task = Task(action['folder'], stop or threading.Event(), 60, report)
-        if step.files_from:
-            report('The files are known only when the automation runs.')
-            return Status.PREVIEW
-        return Status(operation(step.capability)(task, action, True) or Status.PREVIEW)
-
-    @staticmethod
-    def _action(step: Step) -> dict[str, Any]:
-        action = {**CATALOGUE[step.capability].defaults(), **step.params}
-        action.setdefault('folder', str(Path.home()))
-        return action
+    preview = staticmethod(preview)
 
     def _secret(self, extension: str, name: str) -> str:
         return self._vault.get(f'extension:{extension}:{name}') if self._vault else ''

@@ -3,11 +3,10 @@
 import os
 import string
 import sys
-import threading
 from pathlib import Path
 from typing import Any
 
-from infinexa.agent.task import Task
+from infinexa.agent.review import branches as branches
 
 _MOST = 500
 
@@ -72,17 +71,6 @@ def repositories(path: str, depth: int = 3) -> list[dict[str, str]]:
         if len(found) >= 100:
             break
     return sorted(found, key=lambda r: r['name'].casefold())[:100]
-
-
-def branches(folder: str) -> dict[str, Any]:
-    task = Task(folder, threading.Event(), 10, lambda text: None)
-    try:
-        local = task.git('for-each-ref', '--format=%(refname:short)', '--sort=-committerdate', 'refs/heads').splitlines()
-        remote = task.git('for-each-ref', '--format=%(refname:lstrip=3)', 'refs/remotes').splitlines()
-        current = task.git('branch', '--show-current')
-    except (RuntimeError, OSError, ValueError):
-        return {'current': '', 'branches': [], 'remote': []}
-    return {'current': current, 'branches': local[:200], 'remote': sorted({r for r in remote if r and r != 'HEAD'})[:200]}
 
 
 def programs() -> list[dict[str, str]]:

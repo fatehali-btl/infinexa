@@ -20,6 +20,7 @@ import quiet
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'src'))
 from infinexa import __version__, brand
+from infinexa.persistence.database import MIGRATIONS
 
 NAME = brand.EXECUTABLE
 RESOURCE = """VSVersionInfo(
@@ -95,6 +96,8 @@ def build(work: Path) -> Path:
     (made / 'LICENCES.txt').write_text(licences(), encoding='utf-8')
     shutil.copyfile(ROOT / 'README.md', made / 'README.md')
     shutil.copyfile(ROOT / 'packaging/install.ps1', made / 'install.ps1')
+    # Which data this build can open. Going back to it from a newer one needs to know that.
+    (made / 'DATA.txt').write_text(f'{len(MIGRATIONS)}\n', encoding='utf-8')
     # Two builds of one version are told apart by this. The installer needs it to keep the build before, and a person to see which one runs.
     content = sorted((f.relative_to(made).as_posix(), hashlib.sha256(f.read_bytes()).hexdigest()) for f in made.rglob('*') if f.is_file())
     (made / 'BUILD.txt').write_text(hashlib.sha256(repr(content).encode()).hexdigest()[:12] + '\n', encoding='utf-8')

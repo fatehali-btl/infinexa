@@ -111,7 +111,8 @@ def propose(text: str) -> Workflow | None:
 
 class Guide:
     name, title, key_name = 'guide', 'Built-in guide (no AI)', ''
-    billing = Billing.NONE
+    # It reads and answers at once, so there is nothing to show in parts.
+    billing, streams = Billing.NONE, False
 
     def ready(self) -> Ready:
         return Ready(True, 'Always available')

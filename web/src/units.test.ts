@@ -6,7 +6,10 @@ import { ACCENTS, themeFor } from './theme';
 import { ago, setClock, silent } from './times';
 import { steps } from './view/Chart';
 import { begin, changed, redone, undone } from './view/history';
+import type { Message } from './types';
+import { blocks } from './view/blocks';
 import { before } from './view/order';
+import { joined, nameOf, type Part, shown as visible } from './writing';
 
 describe('schedules', () => {
   it.each(['*/5 * * * *', '0 * * * *', '0 */6 * * *', '0 9 * * *', '30 7 * * 1-5', '0 20 * * 0,6'])('%s stays the same after editing', (cron) => {
@@ -118,4 +121,38 @@ describe('steps', () => {
 it('names keys as each computer does', () => {
   expect(shown('Ctrl+Shift+P', true)).toBe('⌘⇧P');
   expect(shown('Alt+ArrowLeft', false)).toBe('Alt+←');
+});
+
+describe('an answer in parts', () => {
+  const text = '# Title\n\nFirst **words**.\n\n1. one\n\n2. two\n   more\n\nAfter.\n\n```js\nlet a;\n\nlet b;\n```\n\n| a |\n|---|\n| 1 |\n';
+  it('is cut where nothing belongs together', () => expect(blocks(text)).toEqual(['# Title', 'First **words**.', '1. one\n\n2. two\n   more', 'After.', '```js\nlet a;\n\nlet b;\n```', '| a |\n|---|\n| 1 |\n']));
+  it('keeps every finished part the same while more arrives', () => {
+    let before: string[] = [];
+    for (let n = 1; n <= text.length; n++) {
+      const now = blocks(text.slice(0, n));
+      // Only the last two may still change: a list learns from the next line whether it goes on.
+      expect(now.slice(0, Math.max(0, before.length - 2))).toEqual(before.slice(0, Math.max(0, before.length - 2)));
+      before = now;
+    }
+  });
+  it('stays whole when a link is explained elsewhere', () => expect(blocks('See [this][1].\n\n[1]: https://example.com')).toHaveLength(1));
+  const part = (more: Partial<Part>): Part => ({ id: 'c', number: 2, at: 0, text: '', problem: '', streams: true, by: '', ...more });
+  it('takes only what is new, corrects what was wrong, and ignores an older answer', () => {
+    const one = joined(undefined, part({ text: 'Hello wor' }));
+    expect(joined(one, part({ at: 9, text: 'ld' }))?.text).toBe('Hello world');
+    expect(joined(one, part({ at: 6, text: 'you' }))?.text).toBe('Hello you');
+    expect(joined(one, part({ number: 1, text: 'old' }))).toBe(one);
+    expect(joined(one, part({ number: 3, text: 'new' }))?.text).toBe('new');
+  });
+  const m = (id: number, role: string, at = id): Message => ({ id, role, text: `${role} ${id}`, at, extra: {} });
+  it('shows a message before the server has it, and never twice', () => {
+    const stored = [m(1, 'user'), m(2, 'assistant')];
+    const way = { text: 'next', files: [], hides: [], seen: stored.map(nameOf) };
+    expect(visible(stored, way).messages.map((x) => x.text)).toEqual(['user 1', 'assistant 2', 'next']);
+    expect(visible([...stored, m(3, 'user')], way)).toEqual({ messages: [...stored, m(3, 'user')], waiting: false });
+    // A changed message gets the number of the one that it replaces.
+    const changed = { text: 'other', files: [], hides: stored.map(nameOf), seen: stored.map(nameOf) };
+    expect(visible(stored, changed).messages.map((x) => x.text)).toEqual(['other']);
+    expect(visible([m(1, 'user', 9)], changed).waiting).toBe(false);
+  });
 });

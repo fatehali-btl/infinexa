@@ -2,6 +2,20 @@
 
 Why they are like this: [ADR-010](../decisions/ADR-010-extensions.md). Rules: [19-extension-development](../engineering/19-extension-development.md).
 
+## Words
+
+| Word | Means |
+|---|---|
+| Capability | One action with its fields, risks and permission. Everything below is made of them or brings them |
+| Tool | A capability as an AI or another program sees it |
+| Extension | An installed package of capabilities, without code |
+| Connector | An extension that talks to an outside service with a key |
+| MCP server | An outside program whose tools become an extension after a person allowed them |
+| Workflow | Steps in an order, each one a capability |
+| App | A workflow or records with an interface, versions and approval |
+| Template, skill | An app without folders and values of a person, to start from. People save their own under My Apps |
+| Agent | The background process that carries out approved steps. It does not decide anything |
+
 ## Make one
 
 ```powershell

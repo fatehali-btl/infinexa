@@ -1,12 +1,12 @@
 /** Apps that keep records, used like a person does. The definitions come from tests/data_apps.py, written as a model would write them. */
 import { execFileSync } from 'node:child_process';
-import { join, resolve } from 'node:path';
+import { resolve } from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
+import { picture, shots } from './pictures';
 import { expect, python, test } from './server';
 
 const project = resolve(import.meta.dirname, '../..');
-const shot = process.env.SHOTS;
 const [leave, halfDays, stock] = JSON.parse(execFileSync(python, ['-c', 'import sys, json; sys.path.insert(0, "tests"); import data_apps as d; print(json.dumps([d.leave(), d.with_half_days(d.leave()), d.inventory()]))'],
   { cwd: project, encoding: 'utf8', windowsHide: true })) as [object, object, object];
 
@@ -29,14 +29,14 @@ const open = (app: Page, name: string) => app.getByRole('tab', { name, exact: tr
 const monday = () => { const d = new Date(Date.UTC(new Date().getFullYear(), 2, 1)); d.setUTCDate(1 + ((8 - d.getUTCDay()) % 7)); return d.toISOString().slice(0, 10); };
 
 async function look(app: Page, name: string, tab: string) {
-  if (!shot) return;
-  for (const theme of ['light', 'dark']) {
+  if (!shots) return;
+  for (const theme of ['light', 'dark'] as const) {
     await send(app, 'PUT', 'preferences/appearance.theme', { value: theme });
     await app.reload();
     await app.getByRole('main').getByRole('heading').first().waitFor();
     if (tab) await open(app, tab);
     await app.waitForTimeout(600);
-    await app.screenshot({ path: join(shot, `${name}-${theme}.png`) });
+    await picture(app, `desktop/${theme}`, name);
   }
   await send(app, 'PUT', 'preferences/appearance.theme', { value: 'light' });
   await app.reload();
@@ -81,14 +81,14 @@ test('leave is entered, approved and reported, and half days are added', async (
   await form.getByLabel('First day').fill(april);
   await form.getByLabel('Last day').fill(april);
   await form.getByRole('checkbox', { name: 'Half day' }).check();
-  if (shot) await app.screenshot({ path: join(shot, 'records-form.png') });
+  await picture(app, 'interactions', 'records-form-light');
   await form.getByRole('button', { name: 'Save' }).click();
   await expect(form).toHaveCount(0);
   await table.getByRole('button', { name: 'Approve' }).click();
   await open(app, 'Reports');
   await app.getByRole('combobox', { name: 'Report' }).selectOption({ label: 'Days of leave by department' });
   await expect(app.getByRole('table', { name: 'Report' })).toContainText('1.5');
-  if (shot) await app.screenshot({ path: join(shot, 'records-report.png') });
+  await picture(app, 'interactions', 'records-report-light');
 
   for (const name of ['Overview', 'Leave requests', 'Access']) {
     await open(app, name);
@@ -99,7 +99,7 @@ test('leave is entered, approved and reported, and half days are added', async (
   await app.setViewportSize({ width: 375, height: 780 });
   await open(app, 'Leave requests');
   expect(await app.evaluate(() => { const main = document.querySelector('main'); return main ? main.scrollWidth - main.clientWidth : 0; })).toBeLessThanOrEqual(1);
-  if (shot) await app.screenshot({ path: join(shot, 'records-phone.png') });
+  await picture(app, 'mobile/light', 'records-table');
 });
 
 test('a refusal is shown in the form, and stock stays right', async ({ app }) => {

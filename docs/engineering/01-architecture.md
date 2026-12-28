@@ -15,7 +15,9 @@ Keep the parts exchangeable: the interface, the assistant, the engines and the o
 
 ## Mandatory
 
-- Dependencies point one way: `server` and `ui` → `app` → `domain`, and `agent` → `engine`, `scheduling`, `persistence`, `domain`, `kernel`. `test_architecture.py` enforces it.
+- Keep execution in the worker. The server and UI use the application layer. The scheduler depends on the engine protocol.
+- Register every new top-level package in the architecture tests. Check both absolute and relative imports, including aliases.
+- Extend the existing workspace and data model in place. Keep saved apps, approvals, history and preferences compatible across upgrades.
 - Everything that changes something outside the database goes through `Executor.run_step`, whoever asked.
 - One interface for browser and desktop: `web/`. The desktop window shows the same pages.
 - The interface talks to `server/api.py` only. It never learns an address or key of the agent, n8n or a provider.
@@ -30,7 +32,7 @@ Keep the parts exchangeable: the interface, the assistant, the engines and the o
 
 - A second path that executes steps
 - A screen for one use case. Extend the generic view instead
-- Importing `agent` or `engine` from `server`, `app` or `ui`
+- Importing execution code in the server, app or UI. Only the named read-only queries in `agent/review.py` may cross this boundary, as listed in the architecture tests.
 
 ## Shared components and services
 

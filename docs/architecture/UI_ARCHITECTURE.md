@@ -8,6 +8,8 @@ One React application in `web/`, for browser and desktop window ([ADR-007](../de
 | Commands and shortcuts, one list | `commands.ts`, `pages/Palette.tsx` |
 | Server data and changes | `studio.tsx` (`useData`, one stream of events), `api.ts`, `types.ts` |
 | Generated interface of an app | `view/AppView.tsx` with `fields.tsx`, `Chart.tsx`, `Flow.tsx` |
+| Conversation, activity, approval and runs in the chat, for the page and the panel | `view/Talk.tsx` |
+| Answers that are being written, messages on their way, kept text | `writing.ts`, `view/blocks.ts`, `kept.ts` |
 | Questions of the assistant (A2UI) | `view/Surface.tsx` |
 | Steps in the technical view, undo | `view/Steps.tsx`, `view/history.ts` |
 | Review and preview | `view/Review.tsx` |

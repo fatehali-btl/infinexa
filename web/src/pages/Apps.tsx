@@ -1,6 +1,6 @@
 import { Button, Card, Field, Input, Menu, MenuDivider, MenuItem, MenuList, MenuPopover, MenuTrigger, Select, Tab, TabList, useArrowNavigationGroup } from '@fluentui/react-components';
 import {
-  AddRegular, ArchiveRegular, ArrowDownloadRegular, ArrowUploadRegular, ChevronDownRegular, CopyRegular, DeleteRegular, FlowRegular, FolderRegular, GridRegular, MoreHorizontalRegular, OpenRegular, PinFilled, PinRegular, RenameRegular, ShareRegular, SparkleRegular,
+  AddRegular, ArchiveRegular, ArrowDownloadRegular, BookmarkRegular, ArrowUploadRegular, BriefcaseRegular, ChevronDownRegular, CopyRegular, DeleteRegular, FlowRegular, FolderRegular, GridRegular, MoreHorizontalRegular, OpenRegular, PinFilled, PinRegular, RenameRegular, ShareRegular, SparkleRegular,
 } from '@fluentui/react-icons';
 import { useRef, useState } from 'react';
 import { get, patch, post, remove } from '../api';
@@ -8,15 +8,17 @@ import { useCommand } from '../commands';
 import { ago, AppState, Ask, Empty, Icon, Loading, Soft } from '../parts';
 import { Columns, Find, Page } from '../layout';
 import { useData, useStudio } from '../studio';
-import type { AppCard } from '../types';
+import type { AppCard, ProjectCard } from '../types';
 import { useCards } from './Home';
 
 interface Loose { id: string; name: string; when: string; steps: number }
-type Asked = { what: 'rename' | 'group' | 'share' | 'delete'; app: AppCard } | null;
+type Asked = { what: 'rename' | 'group' | 'project' | 'share' | 'delete'; app: AppCard } | null;
 export default function Apps() {
   const s = useCards();
   const { me, go, act, may, pref, query } = useStudio();
   const { data, again } = useData<AppCard[]>('apps');
+  const { data: projects } = useData<ProjectCard[]>('projects');
+  const [inside, setInside] = useState('');
   const [find, setFind] = useState('');
   const [archived, setArchived] = useState(false);
   const [group, setGroup] = useState(query.get('group') ?? '');
@@ -28,7 +30,7 @@ export default function Apps() {
   const file = useRef<HTMLInputElement>(null);
   const arrows = useArrowNavigationGroup({ axis: 'both' });
   const edit = may('edit');
-  const open = (what: NonNullable<Asked>['what'], app: AppCard) => { setText(what === 'rename' ? app.name : what === 'group' ? app.category : ''); setAsked({ what, app }); };
+  const open = (what: NonNullable<Asked>['what'], app: AppCard) => { setText(what === 'rename' ? app.name : what === 'group' ? app.category : what === 'project' ? app.project : ''); setAsked({ what, app }); };
   const duplicate = (a: AppCard) => void act(() => post(`apps/${a.id}/duplicate`), 'Duplicated. The copy needs its own approval.').then(again);
   const one = data?.find((a) => a.id === marked);
   useCommand('app.rename', one && edit ? () => open('rename', one) : null);
@@ -37,7 +39,7 @@ export default function Apps() {
   const groups = [...new Set(data.map((a) => a.category).filter(Boolean))].sort((a, b) => a.localeCompare(b));
   const chosen = groups.includes(group) ? group : '';
   const named = pref<string>('apps.sort') === 'name';
-  const shown = data.filter((a) => a.archived === archived && (!chosen || a.category === chosen) && `${a.name} ${a.description} ${a.category}`.toLowerCase().includes(find.toLowerCase()))
+  const shown = data.filter((a) => a.archived === archived && (!chosen || a.category === chosen) && (!inside || a.project === inside) && `${a.name} ${a.description} ${a.category}`.toLowerCase().includes(find.toLowerCase()))
     .sort((a, b) => Number(b.pinned) - Number(a.pinned) || (named ? a.name.localeCompare(b.name) : b.updated - a.updated));
   const mark = (a: AppCard, body: object) => void act(() => patch(`apps/${a.id}`, body)).then(again);
   const elsewhere = me.workspaces.filter((w) => w.id !== me.workspace);
@@ -46,6 +48,7 @@ export default function Apps() {
     setAsked(null);
     if (now?.what === 'rename') mark(now.app, { name: text });
     if (now?.what === 'group') mark(now.app, { category: text.trim() });
+    if (now?.what === 'project') mark(now.app, { project: text });
     if (now?.what === 'share') void act(() => post(`apps/${now.app.id}/share`, { workspace: text }), 'A copy is in the other workspace. It has no settings and needs its own approval.');
     if (now?.what === 'delete') void act(() => remove(`apps/${now.app.id}`)).then(again);
   };
@@ -61,10 +64,11 @@ export default function Apps() {
       tools={<>
         <Find main value={find} onFind={setFind} label="Search apps" />
         {groups.length > 0 && <Select value={chosen} aria-label="Group" onChange={(_, d) => setGroup(d.value)}><option value="">All groups</option>{groups.map((g) => <option key={g}>{g}</option>)}</Select>}
+        {!!projects?.length && <Select value={inside} aria-label="Project" onChange={(_, d) => setInside(d.value)}><option value="">All projects</option>{projects.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select>}
         <TabList size="small" selectedValue={archived} onTabSelect={(_, d) => setArchived(d.value === true)}><Tab value={false}>Current</Tab><Tab value={true}>Archived</Tab></TabList>
       </>}>
       <input ref={file} type="file" accept=".json,application/json" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void act(async () => { const made = await post<AppCard>('import', await f.text()); go(`/apps/${made.id}`); }, 'Imported. Fill in its settings, then approve it.'); }} />
-      {shown.length === 0 && <Empty text={archived ? 'Nothing is archived.' : find || chosen ? 'No app fits.' : 'You have no apps yet. Say what should happen by itself, and the assistant builds one.'}>{!archived && !find && !chosen && edit && <Button appearance="primary" onClick={() => go('/chat')}>Start a chat</Button>}</Empty>}
+      {shown.length === 0 && <Empty text={archived ? 'Nothing is archived.' : find || chosen || inside ? 'No app fits.' : 'You have no apps yet. Say what should happen by itself, and the assistant builds one.'}>{!archived && !find && !chosen && !inside && edit && <Button appearance="primary" onClick={() => go('/chat')}>Start a chat</Button>}</Empty>}
       <Columns of="cards" {...arrows}>
         {shown.map((a) => (
           <Card key={a.id} className={s.card} onFocus={() => setMarked(a.id)} onContextMenu={(e) => { if (edit) { e.preventDefault(); setTimeout(() => setMenu(a.id)); } }}>
@@ -76,14 +80,16 @@ export default function Apps() {
                   <MenuItem icon={<RenameRegular />} onClick={() => open('rename', a)}>Rename</MenuItem>
                   <MenuItem icon={<PinRegular />} onClick={() => mark(a, { pinned: !a.pinned })}>{a.pinned ? 'Unpin' : 'Pin'}</MenuItem>
                   <MenuItem icon={<FolderRegular />} onClick={() => open('group', a)}>Put in a group</MenuItem>
-                  <MenuItem icon={<CopyRegular />} onClick={() => duplicate(a)}>Duplicate</MenuItem><MenuDivider />
+                  {!!projects?.length && <MenuItem icon={<BriefcaseRegular />} onClick={() => open('project', a)}>Put in a project</MenuItem>}
+                  <MenuItem icon={<CopyRegular />} onClick={() => duplicate(a)}>Duplicate</MenuItem>
+                  <MenuItem icon={<BookmarkRegular />} onClick={() => void act(() => post(`apps/${a.id}/template`, { name: a.name }), 'Saved under Templates. Folders and addresses are asked again.')}>Save as a template</MenuItem><MenuDivider />
                   {elsewhere.length > 0 && <MenuItem icon={<ShareRegular />} onClick={() => open('share', a)}>Share with another workspace</MenuItem>}
                   <MenuItem icon={<ArrowDownloadRegular />} onClick={() => { location.href = `/api/apps/${a.id}/file`; }}>Export</MenuItem>
                   <MenuItem icon={<ArchiveRegular />} onClick={() => mark(a, { archived: !a.archived })}>{a.archived ? 'Restore' : 'Archive'}</MenuItem>
                   {a.archived && <MenuItem icon={<DeleteRegular />} onClick={() => open('delete', a)}>Delete</MenuItem>}
                 </MenuList></MenuPopover></Menu>}
             </div>
-            <span className={s.text}>{a.description}</span><div><AppState state={a.state} /></div><Soft>{a.category ? `${a.category}. ` : ''}{a.last ? `${a.last.state}, ${ago(a.last.started)}` : a.text}</Soft>
+            <span className={s.text}>{a.description}</span><div><AppState state={a.state} /></div><Soft>{a.project ? `${projects?.find((p) => p.id === a.project)?.name ?? 'Project'}. ` : ''}{a.category ? `${a.category}. ` : ''}{a.last ? `${a.last.state}, ${ago(a.last.started)}` : a.text}</Soft>
           </Card>
         ))}
       </Columns>
@@ -91,6 +97,8 @@ export default function Apps() {
       <Ask open={asked?.what === 'rename'} title="Rename app" yes="Rename" blocked={!text.trim()} onNo={() => setAsked(null)} onYes={answer}><Input value={text} onChange={(_, d) => setText(d.value)} aria-label="Name" style={{ width: '100%' }} /></Ask>
       <Ask open={asked?.what === 'group'} title="Put in a group" yes="Save" onNo={() => setAsked(null)} onYes={answer}>
         <Field label="Group" hint="Empty takes the app out of its group."><Input value={text} maxLength={40} list="known-groups" onChange={(_, d) => setText(d.value)} /></Field><datalist id="known-groups">{groups.map((g) => <option key={g} value={g} />)}</datalist></Ask>
+      <Ask open={asked?.what === 'project'} title="Put in a project" yes="Save" onNo={() => setAsked(null)} onYes={answer}>
+        <Field label="Project" hint="The people of the project can see the app. Without a project everybody in the workspace can."><Select value={text} onChange={(_, d) => setText(d.value)}><option value="">No project</option>{projects?.filter((p) => p.may.includes('edit') || p.id === text).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select></Field></Ask>
       <Ask open={asked?.what === 'share'} title="Share with another workspace" yes="Share a copy" blocked={!text} onNo={() => setAsked(null)} onYes={answer}>
         <Field label="Workspace" hint="It gets a copy of the steps and the interface. Your settings, runs and approval stay here."><Select value={text} onChange={(_, d) => setText(d.value)}><option value="">Choose</option>{elsewhere.map((w) => <option key={w.id} value={w.id}>{w.name}</option>)}</Select></Field></Ask>
       <Ask open={!!loose} title="Make an app from an automation" yes="Close" onNo={() => setLoose(null)} onYes={() => setLoose(null)}>

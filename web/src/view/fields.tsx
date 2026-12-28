@@ -17,13 +17,23 @@ const useStyles = makeStyles({
   whole: { gridColumn: '1 / -1', minWidth: 0 },
   row: { display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' },
   // A week stays on one line. The days become narrower where there is less room.
+  dayOn: { backgroundColor: tokens.colorBrandBackground2, color: tokens.colorBrandForeground2, border: `1px solid ${tokens.colorBrandStroke1}`, ':hover': { backgroundColor: tokens.colorBrandBackground2Hover, color: tokens.colorBrandForeground2Hover } },
   days: { display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 64px))', gap: '6px', '& > button': { minWidth: 0, paddingLeft: '2px', paddingRight: '2px' } },
   grow: { flex: '1 1 160px', minWidth: 0 },
   list: { maxHeight: '340px', overflowY: 'auto', display: 'flex', flexDirection: 'column' },
   entry: { justifyContent: 'flex-start', fontWeight: tokens.fontWeightRegular },
-  scroll: { overflowX: 'auto' },
-  cell: { minWidth: '150px', verticalAlign: 'top', paddingTop: '6px', paddingBottom: '6px' },
-  folder: { minWidth: '260px' },
+  scroll: { overflowX: 'auto', containerType: 'inline-size' },
+  // In a narrow panel two columns and the button to remove a row still fit.
+  cell: { minWidth: '150px', verticalAlign: 'top', paddingTop: '6px', paddingBottom: '6px', '@container (max-width: 520px)': { minWidth: '84px', paddingLeft: '4px', paddingRight: '4px' }, '& .fui-Input': { width: '100%', minWidth: 0 }, '& .fui-Input__input': { minWidth: 0, width: '100%' } },
+  folder: { minWidth: '260px', '@container (max-width: 520px)': { minWidth: '120px' } },
+  // Where the columns do not fit beside each other, a row is a small form: its fields below each other, each with its name.
+  block: { '@container (max-width: 430px)': { display: 'block' } },
+  gone: { '@container (max-width: 430px)': { display: 'none' } },
+  form: { '@container (max-width: 430px)': { display: 'grid', gridTemplateColumns: '1fr auto', alignItems: 'center', paddingBottom: '8px' } },
+  line: { '@container (max-width: 430px)': { display: 'block', gridColumnStart: 1, gridColumnEnd: 3, height: 'auto' } },
+  first: { '@container (max-width: 430px)': { display: 'flex', alignItems: 'center', gridRowStart: 1, gridColumnStart: 1 } },
+  last: { '@container (max-width: 430px)': { display: 'flex', alignItems: 'center', gridRowStart: 1, gridColumnStart: 2 } },
+  name: { display: 'none', '@container (max-width: 430px)': { display: 'block', paddingBottom: '2px' } },
 });
 
 interface Place { path: string; parent: string | null; entries: { path: string; name: string; folder: boolean; repository: boolean }[] }
@@ -194,22 +204,23 @@ export function TableEditor({ spec, value, onChange, disabled }: { spec: InputSp
   return (
     <>
       <div className={s.scroll}>
-        <Table size="small" aria-label={spec.label} style={{ tableLayout: 'auto' }}>
-          <TableHeader><TableRow>
+        <Table size="small" role="table" className={s.block} aria-label={spec.label} style={{ tableLayout: 'auto' }}>
+          <TableHeader className={s.gone}><TableRow>
             <TableHeaderCell style={{ width: 52 }}>Use</TableHeaderCell>
             {spec.columns.map((c) => <TableHeaderCell key={c.name}>{c.label}{c.required ? ' *' : ''}</TableHeaderCell>)}
             <TableHeaderCell style={{ width: 44 }} aria-label="Remove" />
           </TableRow></TableHeader>
-          <TableBody>
+          <TableBody role="rowgroup" className={s.block}>
             {value.map((row, n) => (
-              <TableRow key={n}>
-                <TableCell><Checkbox checked={row.on !== false} disabled={disabled} onChange={(_, d) => set(n, { on: d.checked === true })} aria-label={`Use row ${n + 1}`} /></TableCell>
+              <TableRow key={n} role="row" className={s.form}>
+                <TableCell role="cell" className={s.first}><Checkbox checked={row.on !== false} disabled={disabled} onChange={(_, d) => set(n, { on: d.checked === true })} aria-label={`Use row ${n + 1}`} /><span aria-hidden className={s.name}>Use</span></TableCell>
                 {spec.columns.map((c) => (
-                  <TableCell key={c.name} className={mergeClasses(s.cell, (c.kind === 'folder' || c.kind === 'url' || c.kind === 'app') && s.folder)}>
+                  <TableCell key={c.name} role="cell" className={mergeClasses(s.cell, s.line, (c.kind === 'folder' || c.kind === 'url' || c.kind === 'app') && s.folder)}>
+                    <span aria-hidden className={s.name}>{c.label}{c.required ? ' *' : ''}</span>
                     <Editor spec={{ ...c, label: `${c.label}, row ${n + 1}` }} value={row[c.name] ?? c.default} folder={folder ? String(row[folder.name] ?? '') : ''} disabled={disabled} onChange={(v) => set(n, { [c.name]: v })} />
                   </TableCell>
                 ))}
-                <TableCell><Button size="small" appearance="subtle" icon={<DeleteRegular />} disabled={disabled} aria-label={`Remove row ${n + 1}`} onClick={() => onChange(value.filter((_, i) => i !== n))} /></TableCell>
+                <TableCell role="cell" className={s.last}><Button size="small" appearance="subtle" icon={<DeleteRegular />} disabled={disabled} aria-label={`Remove row ${n + 1}`} onClick={() => onChange(value.filter((_, i) => i !== n))} /></TableCell>
               </TableRow>
             ))}
           </TableBody>
@@ -255,7 +266,7 @@ export function ScheduleEditor({ value, onChange, disabled }: { value: Schedule;
               {DAYS.map((name, d) => {
                 const every = found?.days.length === 0;
                 const on = every || (found?.days.includes(d) ?? false);
-                return <ToggleButton key={name} size="small" disabled={disabled} checked={on} onClick={() => {
+                return <ToggleButton key={name} size="small" className={on ? s.dayOn : undefined} disabled={disabled} checked={on} onClick={() => {
                   const now = every ? [0, 1, 2, 3, 4, 5, 6] : (found?.days ?? []);
                   const next = on ? now.filter((x) => x !== d) : [...now, d];
                   if (next.length) set({ days: next });

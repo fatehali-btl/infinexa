@@ -134,8 +134,20 @@ if ($Rollback) {
     Move-Program $Target $aside
     try { Move-Program $previous $Target } catch { Move-Program $aside $Target; throw }
     Move-Program $aside $previous
+    # The newer program knows how to give the earlier one data that it can open. Builds from before this file existed knew version 5.
+    $file = Join-Path $Target 'DATA.txt'
+    $data = if (Test-Path -LiteralPath $file) { (Get-Content -LiteralPath $file -TotalCount 1).Trim() } else { '5' }
+    if (Test-Path -LiteralPath (Join-Path $previous 'DATA.txt')) {
+        $made = Start-Process (Join-Path $previous $name) "--data-for $data" -PassThru -Wait
+        if ($made.ExitCode) {
+            Move-Program $Target $aside
+            Move-Program $previous $Target
+            Move-Program $aside $previous
+            throw "The data could not be brought back, so nothing was changed. The reason is in way-back.txt in the folder of your data."
+        }
+    }
     Add-Entry
-    Write-Output 'The earlier version is back. Data that a newer version has changed can be opened only by the newer one.'
+    Write-Output 'The earlier version is back. If the newer one had converted your data, they are now as they were before the update, your automations are paused, and the newer data are kept in the folder backups.'
     exit 0
 }
 if (-not (Test-Path (Join-Path $source $name))) { throw 'Run this script from the folder of the program.' }

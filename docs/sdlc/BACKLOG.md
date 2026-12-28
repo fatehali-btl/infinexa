@@ -112,13 +112,38 @@ All are fixed and have a test unless noted.
 | BUG-051 | Starting the setup file twice replaced the build to go back to with a copy of the new one. This happened on the computer of the owner. The build before was also deleted before the new one was in place, and an update that failed left a copy behind. `check_install.py` |
 | BUG-052 | A process that only looked whether a lock was held could make a background process end that wanted it in the same moment. It tries for a second now |
 | BUG-053 | The browser tests left two made-up keys in the store of Windows with every run. They had names of their own, so nobody read them. The tests remove theirs now. Only the tests were wrong |
+| BUG-054 | After an update that converts the database, “go back” brought back a build that could not open the data. A copy is made before converting and is put back now. Found before any such build was given to anybody. `test_copies.py`, `check_install.py --before` |
+| BUG-055 | A template of an extension with a schedule could not be used: its empty schedule counted as an answer. `test_an_app_becomes_a_template…` |
+| BUG-056 | An exported app could hold folders and addresses that stood in a step or a default, although export promises to leave settings out. Same test |
 | BUG-043 | Stop had no effect while a provider had not answered at all yet. Found after one failure of `test_stop_ends_an_answer…` in a full run |
 | BUG-044 | The setup file ended with OK only, so its user expected the program to open and started the setup again. It asks now, checked by `check_window.py` |
 | BUG-042 | Of two quick changes of one setting, the first could win, and two settings changed at the same moment could undo each other. Found by `workspace.spec.ts` once in a full run |
 | BUG-027 | Browser tests shared a server with other files, so that settings of one test changed another. Only the tests were wrong |
+| BUG-057 | A page whose data could not be read said “Loading” for ever. `Loading` shows the reason and tries again. `moments.spec.ts` |
+| BUG-058 | On a phone and tablet, a chat with an app had only a strip for the conversation. `streaming.spec.ts` |
+| BUG-059 | An answer that broke off was lost, and after Stop the chat was sometimes blocked until the provider had ended. `test_streaming.py`, `streaming.spec.ts` |
+| BUG-060 | Text could be typed only after the server had answered, and nothing showed that a message was sent. `streaming.spec.ts` |
+| BUG-061 | A website that did not answer was reported with an error of Python. `moments.spec.ts` |
+| BUG-062 | “Skip to content” had no background and lay over the name. Chosen days of the week looked like days that are not chosen. Found by looking at the pictures |
+| BUG-063 | Stop was lost when it was pressed while a message was handed over, or in the moment before a new chat had its address. Found once under load. `streaming.spec.ts`, “Stop is never lost…” |
+| BUG-064 | In the panel beside a chat, a list of rows hid its last columns and the button that removes a row. Below 430 pixels a row is a small form now. `states.spec.ts` |
+| BUG-065 | A new chat was called “New chat” in the list until its answer was complete, and the notice “Checking the assistant” was cut to “Ch” |
+| BUG-066 | `check_install.py` without `--before` made an earlier build whose list of files was wrong, and the setup rightly refused it. Only the check was wrong |
 
 ## Open defects
 
 | ID | Defect | State |
 |---|---|---|
 | BUG-029 | Once, directly after a build and while other tests ran, the freshly installed program showed a box "Error" and did not start, without a log | Cause not proven. A copy without `python312.dll` or `base_library.zip` shows such a box and writes nothing (reproduced), so an incomplete folder is the likeliest cause. 20 fresh copies under load all started. Since 0.4.0 the build swaps its folder by renaming, and the installer refuses a copy whose files are missing or of the wrong size. A file locked by a virus scanner is not ruled out |
+
+## Workspace evolution
+
+The phases and their state are in the [roadmap](ROADMAP.md). What can be done next without waiting:
+
+| ID | Task | Accepted when |
+|---|---|---|
+| TASK-302 | An app as a step of another one | A circle is refused, approval covers both versions, stop and unknown results go through |
+| TASK-303 | A step for each row that an earlier step found, bounded | A limit is needed, each row has its own result, trying again repeats only failed rows |
+| TASK-305 | A proposed correction for a failed run | It is a draft with a comparison and needs approval like any change |
+| TASK-306 | Backup and restore by a person | Restored in an empty data folder, keys are asked for again |
+| TASK-307 | Summaries of long chats | Measured first: what is lost by leaving out old turns |

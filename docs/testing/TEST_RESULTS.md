@@ -67,3 +67,37 @@ The built program, 2026-12-28. In every row an automation that is due each minut
 | Job object of a tool | `test_lifecycle.py`, from source, without a schedule | Goes on | Goes on |
 
 Not checked: closing a console window or Windows Terminal by hand (IV-10), the Claude app or Visual Studio Code of the user as a whole, signing out of Windows for real, background process and guard killed in the same moment.
+
+## Live conversation and pictures, 2026-12-28
+
+On the working tree after the section below. Nothing was seen on the desktop, and no paid AI was used.
+
+| Check | Result |
+|---|---|
+| `check.py all` | Passed: 473 Python, 79 browser, the unit tests of the interface, types, style, rules. 6 minutes. n8n (`--live`) was not run again, nothing of it was changed |
+| The built program `28c156e73935` instead of the source | `streaming`, `restart`, `states`, `measure`: 21 passed. Sha256 of `Infinexa.exe` `a08ea05599397f6267759d513cf390ea3c15f37058409eb9c168a9a9a89b98b0`, `Infinexa-Setup.exe` `bd8d9641a3009ecfc726958ecee6105b2657e86ee3e304773bcd4eadd605a3dd` |
+| `check_install.py --before` with the build that is installed here, `check_window.py`, `check_lifecycle.py`, same build | Passed: installed, updated while running, back with its data, again, removed; window; all seven cases of the lifecycle. The last two were started inside `quiet.py` by mistake, which reported their intended windows on the hidden desktop. Start until both processes are ready 1.5 to 2.0 s |
+| Speed | [PERFORMANCE_BASELINE](PERFORMANCE_BASELINE.md) |
+| Real model: Claude Code, signed in with a subscription, 3 messages, temporary data | A question got an answer and no app. A wish for a backup got a draft with two questions. A question about it left the draft alone. First words after 2.2 to 3.0 s, then 60 to 200 changes until the end after 7 to 11 s |
+| Claude API, OpenAI, Ollama | Against a simulated server with their protocol only |
+| Pictures: complete run, twice | 431 pictures and recordings each, 170 seconds each. The list of files was the same, nothing twice, 4 pictures changed the second time |
+| Pictures looked at by the assistant | Chat, streaming, phone, tablet, desktop in light and dark, states. Found and fixed: BUG-057, 058, 061, 062, 064, 065 |
+
+One complete run of the pictures failed before: a lost Stop (BUG-063), and a test that pressed Enter while an answer was still being written. The first was a fault of the program, the second one of the test.
+
+## Workspace evolution, 2026-12-28
+
+The tables above are of `18c727d`. This is what was run on the working tree after it. The version number is still 0.5.0.
+
+| Check | Result |
+|---|---|
+| `check.py all --live` | Passed: 458 Python, 57 browser, the unit tests of the interface, 16 with a real n8n. This run took 20 minutes instead of about 6: the browser tests needed 786 seconds, an hour before 172. One file of them, repeated right afterwards, was as fast as before, and no process of the tests was left. The computer had 3.5 of 31 GB memory free. That is the likely reason, not a proven one |
+| An earlier full run, while the package was checked at the same time | 2 failed, 456 passed. Both were timing in the tests: a pause of 0.4 seconds in which a process had to start, and a file that Windows was just putting in place. Fixed; both files then passed three times in a row |
+| The 4 failures in Git that an earlier session saw | Came from its restricted environment. The same tests pass here |
+| Package, 128.5 MB, build `71ba826da3b6` | All self-checks passed. `Infinexa.exe` sha256 `9ae5c799567a7af335d204dd2f9616c95392690df097b91327128d3bf43f4abd`, `Infinexa-Setup.exe` `de2c68f163b2ffee0930e71711a637c292d7c94c78557ac625d5fa194aaac65d` |
+| Update from a copy of the build that is installed here (`5de145be0521`) while it was running, and back | Passed. After going back the earlier build opened its data, automations were paused, and a project made after the update was in the copy that is kept (BUG-054) |
+| Start until both processes are ready | 1625 to 2531 ms, before 1531 to 2078. The first two starts after installing are the slowest. Other tests were running during the last measurement, so this does not show whether it became slower. Memory was not measured |
+| `check_window.py`, `check_lifecycle.py` with this build | Passed, all seven cases |
+| Finding actions for 10 requests of several parts, 28 needed actions | 28 found, before 27. 7.0 to 8.2 actions are sent for each |
+
+**Not tried:** a live AI with the changed prompt (memory and project), real business accounts, a second computer, and everything in [INTERACTIVE](INTERACTIVE.md).

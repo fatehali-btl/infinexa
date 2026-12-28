@@ -8,6 +8,7 @@ import { Columns, Find, Page } from '../layout';
 import { useData, useStudio } from '../studio';
 
 const Maker = lazy(() => import('./Maker'));
+const Actions = lazy(() => import('../view/Actions'));
 interface Known { id: string; name: string; description: string; publisher: string; version: string; permissions: string[]; capabilities: { title: string; summary: string; risk: string }[] }
 interface Setting { name: string; label: string; kind: string; help: string; required: boolean; value: string; set: boolean }
 interface Installed extends Known { enabled: boolean; problem: string; ready: boolean; previous: string | null; used: boolean; included: boolean; settings: Setting[] }
@@ -59,7 +60,7 @@ export default function Extensions() {
   const { act, may, tell, query, pref } = useStudio();
   const { data, again } = useData<{ installed: Installed[]; available: Known[]; damaged: { id: string; why: string }[] }>('extensions');
   const show = (query.get('show') ?? '').split(',').filter(Boolean);
-  const [tab, setTab] = useState(show.length ? 'available' : 'installed');
+  const [tab, setTab] = useState(show.length ? 'available' : query.get('tab') === 'actions' ? 'actions' : 'installed');
   const [find, setFind] = useState('');
   const [ask, setAsk] = useState<Agreement | null>(null);
   const [gone, setGone] = useState<Installed | null>(null);
@@ -82,8 +83,8 @@ export default function Extensions() {
   return (
     <Page title="Extensions" text="New abilities for the assistant and your apps. An extension only describes what it does. It contains no program code."
       actions={manage && <><Button icon={<PlugConnectedRegular />} onClick={() => setConnecting(true)}>Connect MCP server</Button><Button icon={<ArrowUploadRegular />} onClick={() => file.current?.click()}>Install from file</Button></>}
-      tools={<><Find main value={find} onFind={setFind} label="Search extensions" />
-        <TabList selectedValue={tab} onTabSelect={(_, d) => setTab(String(d.value))}><Tab value="installed">Installed ({data.installed.length})</Tab><Tab value="available">Available ({data.available.length})</Tab>{manage && pref<boolean>('developer.on') && <Tab value="make">Make one</Tab>}</TabList></>}>
+      tools={<><Find main value={find} onFind={setFind} label={tab === 'actions' ? 'Say what you need' : 'Search extensions'} />
+        <TabList selectedValue={tab} onTabSelect={(_, d) => setTab(String(d.value))}><Tab value="installed">Installed ({data.installed.length})</Tab><Tab value="available">Available ({data.available.length})</Tab><Tab value="actions">All actions</Tab>{manage && pref<boolean>('developer.on') && <Tab value="make">Make one</Tab>}</TabList></>}>
       <Connect open={connecting} onClose={() => setConnecting(false)} onConnect={(values) => { setConnecting(false); void install((agreed) => post('extensions/mcp', { ...values, agreed })); }} />
       <input ref={file} type="file" hidden accept=".apx" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void install((agreed) => post(`extensions/package${agreed ? `?agreed=${encodeURIComponent(JSON.stringify(agreed))}` : ''}`, f)); }} />
       {data.damaged.map((d) => <MessageBar key={d.id} intent="error"><MessageBarBody>{d.id} is damaged and switched off: {d.why}</MessageBarBody></MessageBar>)}
@@ -102,6 +103,7 @@ export default function Extensions() {
       {tab === 'available' && (available.length === 0 ? <Empty text="Nothing else is available here." /> : <Columns>{available.map((x) => (
         <Card key={x.id} aria-label={x.name}><div style={{ display: 'flex', gap: 12, alignItems: 'center' }}><Icon name="files" /><div style={{ flex: 1 }}><Text weight="semibold">{x.name}</Text><br /><Soft>{x.publisher}, version {x.version}</Soft></div>{manage && <Button appearance="primary" onClick={() => void install(included(x.id), true)}>Install</Button>}</div><Text size={200}>{x.description}</Text><What x={x} /></Card>
       ))}</Columns>)}
+      {tab === 'actions' && <Suspense fallback={<Loading />}><Actions find={find} /></Suspense>}
       {tab === 'make' && <Suspense fallback={<Loading />}><Maker /></Suspense>}
       <Ask open={!!ask} title={`Allow ${ask?.name} ${ask?.version}?`} yes="Allow and install" onNo={() => setAsk(null)} onYes={() => { const a = ask; setAsk(null); if (a) void act(() => a.go(a.permissions), 'Installed.').then((ok) => { again(); if (ok) setTab('installed'); }); }}>
         <Text>{ask?.ours ? `It comes with ${PRODUCT}.` : `It says it is from ${ask?.publisher}. Nobody has verified this name, so install only what you got from somebody you trust.`} It asks for:</Text><ul>{ask?.permissions.map((p) => <li key={p}>{p}</li>)}</ul><Soft>An app that uses it still needs your approval.</Soft>

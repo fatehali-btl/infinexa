@@ -3,3 +3,5 @@ import facts from '../../src/infinexa/brand.json';
 
 export const BRAND: { name: string; tagline: string; publisher: string | null; website: string | null; support: string | null } = facts;
 export const PRODUCT = BRAND.name;
+/** What answers in the interface, whichever provider writes the text. */
+export const ASSISTANT = `${PRODUCT} AI`;

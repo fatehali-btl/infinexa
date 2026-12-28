@@ -8,6 +8,7 @@
 | Another web page calls our server | Loopback only. `Host`, `Origin` and an own header are checked, the session is an `HttpOnly`, `SameSite=Strict` cookie, the content policy allows only our own scripts, no page may frame ours |
 | Somebody else on this computer opens the page | The program opens it with a ticket that works once and for a short time. Otherwise a password is needed, and guesses are slowed down |
 | A person does more than allowed | Six roles, checked on the server for each request, and each question about data names the workspace |
+| Something of one project turns up in another | The condition stands where rows are read (`persistence/people.visible`), not in each route. The assistant gets only the project of its chat |
 | An extension does more than it says | It has no code. Permissions are computed from its actions. Checksum, fixed hosts and fixed Git commands. New permissions and changed behaviour ask again |
 | A generated interface carries code | It is a definition with fixed blocks. Text is shown as text |
 | Another program or web page calls the agent | Loopback only, random key for each start (sealed with DPAPI in `agent.json`), `Origin` and `Host` checked, one key for the window and another for n8n, only fixed routes with small bodies |

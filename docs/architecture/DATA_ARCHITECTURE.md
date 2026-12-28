@@ -17,10 +17,12 @@ Nothing is shared with AutoPilotStudio.
 | `watching` | Until when schedules and files were handled |
 | `engine_links` | The workflow in n8n |
 | `conversations`, `messages` | Chats with their draft |
+| `projects`, `project_members`, `project_items`, `project_events` | [Projects](../decisions/ADR-014-projects.md), their people, resources and history. `apps` and `conversations` have a project or none |
+| `memories` | What the assistant was told to remember, for a person, workspace, project, app or chat, with a switch and an end |
 | `settings`, `audit` | Settings, also the [preferences](../sdlc/SETTINGS_CATALOGUE.md) of people and workspaces, and what was approved, rejected, withdrawn, paused, stopped |
 
 - WAL mode with full synchronisation. The server reads while the agent writes. Each process keeps one idle connection open, which makes small reads several times faster.
-- Migrations run once, all or nothing. A database of a newer version is refused with an explanation.
+- Migrations run once, all or nothing, after a copy of the data was made in `backups`. A database of a newer version is refused with an explanation.
 - A run ends as Completed, Needs attention, Cancelled or **Unknown**. Unknown is never repeated by itself.
 - Secrets are in the Windows Credential Manager under `Infinexa/<profile>/`. In a folder whose data were taken over, a key that is not there is read under `AutoPilotStudioNext/<profile>/`.
 - History grows without limit so far ([TASK-103](../sdlc/BACKLOG.md)).

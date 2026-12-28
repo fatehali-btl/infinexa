@@ -8,6 +8,7 @@ import { useCommand } from '../commands';
 import { AppState, ago, Ask, Loading, Soft, StateMark } from '../parts';
 import { Columns, Page, Section } from '../layout';
 import { useData, useStudio } from '../studio';
+import { Remembered } from '../view/Remembered';
 import type { AppDetail, Definition, DraftSteps, Run, RunCard, Values } from '../types';
 import { AppView } from '../view/AppView';
 import { useHistory } from '../view/history';
@@ -68,7 +69,7 @@ function Technical({ app, at, onChange, run, again }: { app: AppDetail; at: Plac
   })();
   return (
     <>
-      <div style={{ overflowX: 'auto', flexShrink: 0 }}><TabList selectedValue={tab} onTabSelect={(_, d) => { setTab(String(d.value)); if (d.value === 'code') setCode(JSON.stringify(definition, null, 2)); }}><Tab value="steps">Steps</Tab><Tab value="settings">Behaviour</Tab><Tab value="exact">What runs</Tab><Tab value="code">Definition</Tab><Tab value="versions">Versions</Tab></TabList></div>
+      <div style={{ overflowX: 'auto', flexShrink: 0 }}><TabList selectedValue={tab} onTabSelect={(_, d) => { setTab(String(d.value)); if (d.value === 'code') setCode(JSON.stringify(definition, null, 2)); }}><Tab value="steps">Steps</Tab><Tab value="settings">Behaviour</Tab><Tab value="exact">What runs</Tab><Tab value="code">Definition</Tab><Tab value="versions">Versions</Tab><Tab value="memory">Memory</Tab></TabList></div>
       {tab === 'steps' && <Suspense fallback={<Spinner />}><Steps definition={definition} values={values} onChange={onChange} run={run} when={steps?.when ?? ''} problems={steps?.problems ?? []} /></Suspense>}
       {tab === 'settings' && <Columns><Section title="About this app" icon={InfoRegular}>
         <Field label="Name"><Input value={definition.name} disabled={!edit} onChange={(_, d) => set({ name: d.value })} /></Field>
@@ -93,6 +94,7 @@ function Technical({ app, at, onChange, run, again }: { app: AppDetail; at: Plac
         {edit && <div><Button onClick={use}>Check and use</Button></div>}
       </Card>}
       {tab === 'versions' && <Versions app={app} again={again} />}
+      {tab === 'memory' && <Remembered scope="app" place={app.id} title="What the assistant remembers about this app" text="Everybody who sees the app sees it. It is used when somebody changes the app or asks about it." edit={edit} />}
     </>
   );
 }

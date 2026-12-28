@@ -2,7 +2,7 @@
 
 A provider does one thing: it yields text. Everything after that is ordinary, tested code.
 
-1. `domain.capabilities.relevant()` picks the few actions that fit the words. Only these are sent, with the draft, and the home folder as `~`.
+1. `domain.capabilities.relevant()` picks the few actions that fit the words. Only these are sent, with the draft, what `app/context.py` found for this place ([ADR-014](../decisions/ADR-014-projects.md)), and the home folder as `~`.
 2. The answer may end with a block of JSON, hidden while it streams.
 3. LangGraph runs write → check → (one correction → check). Only one correction, so costs have a limit.
 4. The draft is cleaned: owner and version from the model are ignored, programs, push and unnamed folders removed.
@@ -22,6 +22,17 @@ LangChain Core and LangGraph carry the planning steps. Conversations and drafts 
 LangGraph checkpointer, because a draft must also survive without AI ([ADR-005](../decisions/ADR-005-ai-as-text.md)).
 Tracing to LangSmith is switched off. The Claude API can pass a refused request on to another model; this is
 deliberately not used, because the product promises never to change the model by itself.
+
+**From the provider to the screen.** Nothing on this way waits for the complete answer.
+
+1. A provider yields pieces as they come: server-sent events of the Claude API and of OpenAI, lines of Ollama, and partial messages of the official command line of Claude Code. `streams` says whether it can. The guide cannot, and the chat says so.
+2. `ai/planner.py` hides the blocks with an app or proposals and tells each step that it begins (`step`): asking, writing, designing, checking, correcting.
+3. `app/answers.py` holds one `Live` for each chat: number, text, steps, end. It is the only place that knows whether something is being written. A copy goes to `unfinished/` every two seconds, and a start of the program turns what is left there into an answer that says it was interrupted.
+4. `/api/events` sends each browser only what is new since its last part, with the number of the answer and the place in the text. It wakes when something comes and joins what comes within 25 ms. A browser that comes back starts with all that is there.
+5. `web/src/writing.ts` keeps the text outside of React. Only the answer that is written draws itself again, and of it only the last block (`view/blocks.ts`).
+
+**Stop** and the end of an answer meet in `Stop`: exactly one of them wins, so an answer that was stopped never saves a draft. Stop closes the connection or ends the process of the provider.
+A provider that stays silent for too long, or whose connection ends without its end mark, is an error, and what came is kept. Numbers: [PERFORMANCE_BASELINE](../testing/PERFORMANCE_BASELINE.md).
 
 **Not covered is said.** Parts of a request that no capability fits are named, an extension that could do it is offered, and nothing similar takes its place.
 A wish to be asked first (“after my approval”) always adds that question before the step that reaches others.

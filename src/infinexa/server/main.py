@@ -125,6 +125,7 @@ def run(root: Path, how: str = 'window', port: int = 0, ready: threading.Event |
         assert server  # noqa: S101
         ending.set()
         # Pages listen for changes without an end. Tell them first, or the server waits for them.
+        app.state.answers.close()
         app.state.ending = True
         server.should_exit = True
 

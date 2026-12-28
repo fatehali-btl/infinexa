@@ -3,7 +3,7 @@ body { overflow: hidden; }
 .quiet *, .quiet *::before, .quiet *::after { animation-duration: 0.001ms !important; transition-duration: 0.001ms !important; scroll-behavior: auto !important; }
 .compact { --spacingVerticalM: 6px; --spacingVerticalS: 4px; --spacingHorizontalM: 8px; --lineHeightBase300: 18px; }
 .compact td, .compact th { height: 30px; }
-.skip { position: absolute; left: -999px; top: 4px; z-index: 10; padding: 8px 12px; }
+.skip { position: absolute; left: -999px; top: 6px; z-index: 10; padding: 8px 14px; border-radius: 4px; background: var(--colorBrandBackground); color: var(--colorNeutralForegroundOnBrand); font-weight: 600; }
 .skip:focus { left: 8px; }
 code, pre, .code textarea { font-family: Consolas, 'Courier New', monospace; font-size: var(--code-size, 13px); }
 /* Colours of code, each with enough contrast on the background of a code block. */
@@ -19,6 +19,9 @@ code, pre, .code textarea { font-family: Consolas, 'Courier New', monospace; fon
 .dark .hljs-comment, .dark .hljs-quote, .dark .hljs-meta { color: #b0b0b0; }
 .dark .hljs-title, .dark .hljs-section, .dark .hljs-name { color: #86bdf0; }
 .dark .hljs-deletion { color: #f1a5a9; }
+/* Where an answer goes on. */
+@keyframes goes-on { 50% { opacity: 0.15; } }
+.writing > p:last-child::after, .writing > :is(ul, ol):last-child > li:last-child::after { content: ''; display: inline-block; width: 7px; height: 14px; margin-left: 3px; vertical-align: -2px; border-radius: 2px; background: var(--colorBrandForeground1); animation: goes-on 1s ease-in-out infinite; }
 /* Scrollbars that take little room and do not shout, in every area and both themes. */
 * { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, currentColor 35%, transparent) transparent; }
 *::-webkit-scrollbar { width: 10px; height: 10px; }

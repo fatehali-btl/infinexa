@@ -8,10 +8,12 @@ import json
 import re
 import tempfile
 import threading
+import time
 from collections.abc import Callable, Iterator
 from contextlib import suppress
 from dataclasses import dataclass
 from enum import StrEnum
+from functools import cache
 from pathlib import Path
 from typing import Any, Protocol
 from urllib.parse import urlsplit
@@ -24,6 +26,8 @@ from infinexa.persistence.settings import Settings
 LONGEST_ANSWER = 16_000
 # Seconds without any sign of life. Local models can take long to load.
 QUIET = 180
+# Seconds for which a sign-in with a subscription counts without asking again. A failure ends this at once.
+SIGNED_IN_FOR = 120
 
 
 class Billing(StrEnum):
@@ -58,14 +62,35 @@ class Stop:
 
     def __init__(self) -> None:
         self._event, self._act = threading.Event(), None
+        self._finished, self._lock = False, threading.Lock()
         # Tokens that the provider reports for this answer. It stays empty when it reports none.
         self.used: dict[str, int] = {}
+        # The provider sent everything at once, although it was asked for parts.
+        self.whole = False
 
-    def set(self) -> None:
-        self._event.set()
+    def set(self) -> bool:
+        """False when the answer was finished already, or stopped before."""
+        with self._lock:
+            if self._finished or self._event.is_set():
+                return False
+            self._event.set()
         if act := self._act:
-            with suppress(Exception):
-                act()
+            # On a thread of its own: closing a connection or a program can take a moment, and the person does not wait for that.
+            threading.Thread(target=self._break, args=(act,), name='stop', daemon=True).start()
+        return True
+
+    @staticmethod
+    def _break(act: Callable[[], object]) -> None:
+        with suppress(Exception):
+            act()
+
+    def finish(self) -> bool:
+        """The answer is complete and is kept now. False when it was stopped before. After this it cannot be stopped any more."""
+        with self._lock:
+            if self._event.is_set():
+                return False
+            self._finished = True
+            return True
 
     def count(self, read: object, written: object) -> None:
         for name, more in (('read', read), ('written', written)):
@@ -79,7 +104,7 @@ class Stop:
         """What breaks the connection. Called at once when the user was faster."""
         self._act = act
         if act and self.is_set():
-            self.set()
+            self._break(act)
 
 
 class Provider(Protocol):
@@ -87,6 +112,8 @@ class Provider(Protocol):
     title: str
     # Name of the key in the vault, or ''.
     key_name: str
+    # Whether an answer arrives in parts while it is written.
+    streams: bool
 
     @property
     def billing(self) -> Billing: ...
@@ -100,7 +127,7 @@ class ClaudeApi:
 
     name, title, key_name = 'anthropic', 'Claude API', 'anthropic-api-key'
     default = 'claude-opus-5-6'
-    billing = Billing.PAID
+    billing, streams = Billing.PAID, True
 
     def __init__(self, key: Callable[[], str], address: str | None = None):
         self._key, self._address = key, address
@@ -189,6 +216,14 @@ class _Translate:
         return False
 
 
+@cache
+def certificates() -> Any:
+    """Reading the certificates of the computer takes a quarter of a second, so it is done once and not for every message."""
+    import httpx
+
+    return httpx.create_ssl_context()
+
+
 def _loopback(address: str) -> bool:
     return urlsplit(address).hostname in ('127.0.0.1', 'localhost', '::1')
 
@@ -197,6 +232,7 @@ class _Http:
     """What the two providers without a library share."""
 
     title = ''
+    streams = True
 
     def _errors(self, stop: Stop | None = None) -> _Translate:
         def text(error: Exception) -> str:
@@ -227,7 +263,7 @@ class _Http:
 
         # A redirect could take the key to another server, so none is followed.
         limits = httpx.Timeout(QUIET, connect=10)
-        with httpx.Client(timeout=limits, follow_redirects=False) as http:
+        with httpx.Client(timeout=limits, follow_redirects=False, verify=certificates()) as http:
             stop.then(http.close)
             with http.stream('POST', address, json=body, headers=headers) as answer:
                 # Once more, for a stop that came while the connection was made.
@@ -235,6 +271,12 @@ class _Http:
                 if not answer.is_success:
                     answer.read()
                     raise httpx.HTTPStatusError('', request=answer.request, response=answer)
+                if 'application/json' in answer.headers.get('content-type', ''):
+                    # A service that does not know how to send parts. Its one answer is taken as it is, and the person is told.
+                    stop.whole = True
+                    answer.read()
+                    yield json.dumps(answer.json())
+                    return
                 for line in answer.iter_lines():
                     if stop.is_set():
                         return
@@ -270,7 +312,7 @@ class OpenAi(_Http):
         with self._errors():
             import httpx
 
-            answer = httpx.get(self._address() + '/models', headers=self._headers(), timeout=20)
+            answer = httpx.get(self._address() + '/models', headers=self._headers(), timeout=20, verify=certificates())
             answer.raise_for_status()
             found += [m['id'] for m in answer.json()['data']]
         return sorted(found)
@@ -279,11 +321,12 @@ class OpenAi(_Http):
         if not model:
             raise ProviderError('Choose a model in Settings first.')
         messages = [{'role': 'system', 'content': system}, *({'role': t.role, 'content': t.text} for t in turns)]
+        ended = False
         with self._errors(stop):
             for line in self._lines(self._address() + '/chat/completions', {'model': model, 'messages': messages, 'stream': True}, stop, self._headers()):
-                if not line.startswith('data:'):
+                if not line.startswith(('data:', '{')):
                     continue
-                data = line[5:].strip()
+                data = line.removeprefix('data:').strip()
                 if data == '[DONE]':
                     return
                 part = json.loads(data)
@@ -292,8 +335,11 @@ class OpenAi(_Http):
                 if used := part.get('usage'):
                     stop.count(used.get('prompt_tokens'), used.get('completion_tokens'))
                 for choice in part.get('choices', []):
-                    if text := (choice.get('delta') or {}).get('content'):
+                    if text := (choice.get('delta') or choice.get('message') or {}).get('content'):
                         yield text
+                    ended = ended or bool(choice.get('finish_reason'))
+            if not ended and not stop.is_set():
+                raise ProviderError(f'The connection to {self.title} ended before the answer was complete.')
 
 
 class Ollama(_Http):
@@ -323,7 +369,7 @@ class Ollama(_Http):
         with self._errors():
             import httpx
 
-            answer = httpx.get(self._place() + '/api/tags', timeout=5, trust_env=False)
+            answer = httpx.get(self._place() + '/api/tags', timeout=5, trust_env=False, verify=certificates())
             answer.raise_for_status()
             # Models whose name ends in cloud run on servers of Ollama and may cost money.
             found += [m['name'] for m in answer.json()['models'] if not m['name'].endswith('cloud')]
@@ -345,16 +391,20 @@ class Ollama(_Http):
                 if part.get('done'):
                     stop.count(part.get('prompt_eval_count'), part.get('eval_count'))
                     return
+            if not stop.is_set():
+                raise ProviderError(f'The connection to {self.title} ended before the answer was complete.')
 
 
 class ClaudeCode:
     """The official Claude Code program with the sign-in it already has. This application never sees that sign-in."""
 
     name, title, key_name = 'claude_code', 'Claude Code', ''
-    billing = Billing.SUBSCRIPTION
+    billing, streams = Billing.SUBSCRIPTION, True
 
     def __init__(self, program: Callable[[], str] = lambda: installed('claude')):
         self._program = program
+        # When it last said that it is signed in with a subscription. Asking takes half a second, which every answer would wait for.
+        self._signed_in = 0.0
 
     def _run(self, args: list[str], folder: str, **more: Any) -> Program:
         program = self._program()
@@ -369,6 +419,11 @@ class ClaudeCode:
             return Program([program, *args], cwd=folder, env=env, stdout=-1, stderr=errors, **more)
 
     def ready(self) -> Ready:
+        state = self._ask_ready()
+        self._signed_in = time.monotonic() if state.ok else 0.0
+        return state
+
+    def _ask_ready(self) -> Ready:
         try:
             with tempfile.TemporaryDirectory(prefix='studio-ai-', ignore_cleanup_errors=True) as folder:
                 process = self._run(['auth', 'status'], folder)
@@ -394,9 +449,12 @@ class ClaudeCode:
         return ['opus', 'sonnet', 'haiku']
 
     def stream(self, system: str, turns: list[Turn], model: str, stop: Stop) -> Iterator[str]:
-        state = self.ready()
-        if not state.ok:
-            raise ProviderError(state.text)
+        if not self._signed_in or time.monotonic() - self._signed_in > SIGNED_IN_FOR:
+            state = self.ready()
+            if not state.ok:
+                raise ProviderError(state.text)
+        if stop.is_set():
+            return
         with tempfile.TemporaryDirectory(prefix='studio-ai-', ignore_cleanup_errors=True) as folder:
             rules, question = Path(folder, 'system.txt'), Path(folder, 'conversation.txt')
             rules.write_text(system, encoding='utf-8')
@@ -411,19 +469,22 @@ class ClaudeCode:
             with question.open('rb') as source:
                 process = self._run(args, folder, stdin=source)
             stop.then(process.kill)
-            quiet = threading.Timer(QUIET * 2, process.kill)
-            quiet.start()
+            heard = _Silence(QUIET * 2, process.kill)
             try:
-                yield from self._read(process, stop, Path(folder, 'errors.txt'))
+                yield from self._read(process, stop, Path(folder, 'errors.txt'), heard)
+            except ProviderError:
+                self._signed_in = 0.0
+                raise
             finally:
-                quiet.cancel()
+                heard.end()
                 stop.then(None)
                 process.kill()
 
     @staticmethod
-    def _read(process: Program, stop: Stop, errors: Path) -> Iterator[str]:
+    def _read(process: Program, stop: Stop, errors: Path, heard: '_Silence') -> Iterator[str]:
         ended = False
         for raw in process.output:
+            heard.now()
             if stop.is_set():
                 return
             try:
@@ -441,6 +502,26 @@ class ClaudeCode:
         if not ended and not stop.is_set():
             said = clean(errors.read_text(encoding='utf-8', errors='replace')).strip()[-300:]
             raise ProviderError(f'Claude Code stopped without an answer. {said}'.strip())
+
+
+class _Silence:
+    """Acts when nothing was heard for some seconds. A long answer may take as long as it needs while its parts arrive."""
+
+    def __init__(self, seconds: float, act: Callable[[], object]):
+        self._seconds, self._act, self._last, self._over = seconds, act, time.monotonic(), threading.Event()
+        threading.Thread(target=self._wait, name='silence', daemon=True).start()
+
+    def now(self) -> None:
+        self._last = time.monotonic()
+
+    def end(self) -> None:
+        self._over.set()
+
+    def _wait(self) -> None:
+        while (left := self._last + self._seconds - time.monotonic()) > 0:
+            if self._over.wait(left):
+                return
+        self._act()
 
 
 def _said_failure(text: str) -> str:

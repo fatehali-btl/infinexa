@@ -21,6 +21,7 @@ On a Mac the Command key takes the place of Ctrl. No command approves, deletes o
 | Go to | Go to Automations | Alt+4 | works |
 | Go to | Go to Activity | Alt+5 | works |
 | Go to | Go to Approvals | Alt+6 | works |
+| Go to | Go to Projects | Alt+7 | works |
 | Go to | Go to Templates | none to begin with | works |
 | Go to | Go to Extensions | none to begin with | works |
 | Go to | Go to Connections | none to begin with | works |
@@ -30,7 +31,12 @@ On a Mac the Command key takes the place of Ctrl. No command approves, deletes o
 | View | Make the navigation narrow or wide | Alt+B | works |
 | View | Show or hide the list of chats | Ctrl+B | works |
 | View | Show or hide the draft beside the chat | Ctrl+Shift+B | works |
+| Chat | Open or close the assistant beside the page | Alt+A | works |
 | Chat | New chat | Alt+N | works |
+| Chat | Write a message | Alt+M | works |
+| Chat | Stop the answer | Ctrl+. | works |
+| Chat | Answer the last message again | Alt+R | works |
+| Chat | Copy the last answer | Alt+C | works |
 | App | Save the open app | Ctrl+S | works |
 | App | Run the open app | Ctrl+Enter | works |
 | App | Switch between Normal and Technical view | Alt+T | works |

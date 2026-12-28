@@ -75,7 +75,7 @@ export interface Review {
 }
 export interface AppCard {
   id: string; name: string; description: string; icon: string; version: number; pinned: boolean; archived: boolean; updated: number; state: string;
-  text: string; last: RunCard | null; category: string; trigger: string; workflow_id: string;
+  text: string; last: RunCard | null; category: string; trigger: string; workflow_id: string; project: string;
 }
 export interface AppDetail extends AppCard { definition: Definition; values: Values; workflow: Flow | null; review: Review | null; gaps: Gap[] }
 export interface DraftSteps { workflow: Flow | null; gaps: Gap[]; problems: string[]; lines: { id: string; title: string; settings: string }[]; when?: string }
@@ -99,13 +99,19 @@ export interface Message {
   id: number; role: string; text: string; at: number;
   extra: {
     by?: string; app?: Definition; changes?: string[]; questions?: Surface | null; extensions?: string[]; unclear?: string[]; stopped?: boolean;
-    files?: { name: string; text: string }[]; used?: Record<string, number>;
+    broken?: 'stopped' | 'broken' | 'ended'; why?: string; activity?: { text: string; seconds: number }[]; whole?: boolean; next?: string[];
+    files?: { name: string; text: string; size?: number }[]; used?: Record<string, number>; known?: { source: string; name: string }[]; existing?: { id: string; name: string; text: string }[];
   };
 }
 export interface Chat {
-  id: string; title: string; messages: Message[]; draft: { definition: Definition; values: Values; saved: string; pending: boolean } | null; busy: boolean; text: string; problem: string;
+  id: string; title: string; messages: Message[]; draft: { definition: Definition; values: Values; saved: string; pending: boolean; missing: number } | null; busy: boolean; text: string; problem: string; number: number;
+  project: string; unanswered: boolean;
 }
-export interface ChatCard { id: string; title: string; updated: number; pinned: boolean; archived: boolean }
+export interface ChatCard { id: string; title: string; updated: number; pinned: boolean; archived: boolean; project: string }
+export interface Memory { id: number; name: string; value: string; created: number; enabled: boolean; until: number | null }
+export interface ProjectCard { id: string; name: string; description: string; icon: string; private: boolean; archived: boolean; updated: number; apps: number; may: string[]; leads: boolean }
+export interface ProjectItem { id: number; kind: string; name: string; value: string; more: Record<string, string> }
+export interface Project extends ProjectCard { instructions: string; personal: boolean; items: ProjectItem[]; members: { id: string; name: string; role: string }[]; created: number }
 export interface Capability {
   id: string; title: string; icon: string; category: string; summary: string; access: string; risk: string; needs_files: boolean; gives_files: boolean; runs_on: string; extension: string;
   params: { name: string; label: string; kind: Kind; options: string[]; required: boolean }[]; outputs: { name: string; label: string; kind: Kind }[];

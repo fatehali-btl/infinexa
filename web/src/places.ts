@@ -1,5 +1,6 @@
 /** The places of the application, for the navigation and for the settings of the navigation. */
 import {
+  BriefcaseFilled, BriefcaseRegular,
   AppsFilled, AppsRegular, ChatFilled, ChatRegular, CheckmarkCircleFilled, CheckmarkCircleRegular, DocumentCopyFilled, DocumentCopyRegular, FlashFilled, FlashRegular, HistoryFilled,
   HistoryRegular, HomeFilled, HomeRegular, LaptopFilled, LaptopRegular, PlugConnectedFilled, PlugConnectedRegular, PuzzlePieceFilled, PuzzlePieceRegular,
 } from '@fluentui/react-icons';
@@ -10,6 +11,7 @@ export const PLACES: Place[] = [
   { id: 'home', name: 'Home', to: '/', icon: HomeRegular, on: HomeFilled, main: true },
   { id: 'chat', name: 'Chat', to: '/chat', icon: ChatRegular, on: ChatFilled, main: true },
   { id: 'apps', name: 'My Apps', to: '/apps', icon: AppsRegular, on: AppsFilled, main: true },
+  { id: 'projects', name: 'Projects', to: '/projects', icon: BriefcaseRegular, on: BriefcaseFilled, main: true },
   { id: 'automations', name: 'Automations', to: '/automations', icon: FlashRegular, on: FlashFilled, main: true },
   { id: 'activity', name: 'Activity', to: '/activity', icon: HistoryRegular, on: HistoryFilled, main: true },
   { id: 'approvals', name: 'Approvals', to: '/approvals', icon: CheckmarkCircleRegular, on: CheckmarkCircleFilled, main: true },

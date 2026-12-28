@@ -1,6 +1,6 @@
 /** Pieces that all pages use, so that the same thing looks and behaves the same everywhere. */
 import {
-  Badge, Button, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, makeStyles, Spinner, Text, tokens,
+  Badge, Button, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, makeStyles, MessageBar, MessageBarActions, MessageBarBody, Spinner, Text, tokens,
 } from '@fluentui/react-components';
 import {
   AlertRegular, AppsListRegular, ArrowMoveRegular, BotRegular, BranchForkRegular, BranchRegular, CheckmarkCircleFilled, ChatRegular, ClockRegular, CodeRegular,
@@ -8,6 +8,7 @@ import {
   GlobeRegular, GridRegular, HardDriveRegular, SearchRegular, SendRegular, ShieldRegular, SubtractCircleRegular, WarningFilled,
 } from '@fluentui/react-icons';
 import { type ComponentType, type ReactNode } from 'react';
+import { useTroubles } from './troubles';
 import type { Group } from './types';
 
 export { ago } from './times';
@@ -36,7 +37,11 @@ export function Icon({ name }: { name: string }) {
 export function Empty({ text, children }: { text: string; children?: ReactNode }) {
   return <div className={useStyles().empty}><img src="/mark.png" alt="" width={72} height={36} /><Text>{text}</Text>{children}</div>;
 }
-export function Loading() { return <Spinner label="Loading" style={{ padding: 40 }} />; }
+export function Loading() {
+  const troubles = useTroubles();
+  if (!troubles.length) return <Spinner label="Loading" style={{ padding: 40 }} />;
+  return <div style={{ padding: 24 }}><MessageBar intent="error" layout="multiline"><MessageBarBody>{[...new Set(troubles.map((x) => x.text))].join(' ')}</MessageBarBody><MessageBarActions><Button size="small" onClick={() => troubles.forEach((x) => x.again())}>Try again</Button></MessageBarActions></MessageBar></div>;
+}
 /** The box in which a person writes to the assistant. */
 export function Prompt({ children }: { children: ReactNode }) { return <div className={useStyles().prompt}>{children}</div>; }
 /** Soft for less important text. */

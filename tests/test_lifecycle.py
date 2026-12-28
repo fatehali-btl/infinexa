@@ -10,6 +10,7 @@ import time
 import pytest
 
 from helpers import approved, finished, wait_for
+from infinexa.agent.executor import Executor
 from infinexa.app.agent_client import AgentClient
 from infinexa.app.services import Services
 from infinexa.domain.workflow import Step, Workflow
@@ -34,6 +35,18 @@ def end_tree(process: subprocess.Popen) -> None:
     process.wait(10)
 
 
+def noted(root) -> int:
+    """The number of the background process. Windows refuses to open the note in the moment in which it is put in place."""
+    until = time.monotonic() + 3
+    while True:
+        try:
+            return json.loads((root / NOTE).read_text(encoding='utf-8'))['pid']
+        except PermissionError:
+            if time.monotonic() > until:
+                raise
+            time.sleep(0.05)
+
+
 @pytest.fixture
 def opened(root, monkeypatch):
     """Starts the application from a terminal of its own, and ends the application afterwards."""
@@ -53,27 +66,28 @@ def opened(root, monkeypatch):
 
 def test_the_application_outlives_the_terminal_that_opened_it(opened, root):
     terminal = opened()
-    before = json.loads((root / NOTE).read_text(encoding='utf-8'))['pid']
+    before = noted(root)
     end_tree(terminal)
     time.sleep(1)
     assert held(root, WEB), 'the interface'
     assert held(root, LOCK), 'the background process'
-    assert json.loads((root / NOTE).read_text(encoding='utf-8'))['pid'] == before, 'It is the same one, not a new one.'
+    assert noted(root) == before, 'It is the same one, not a new one.'
 
 
 def test_a_run_goes_on_when_the_interface_ends_with_its_terminal(opened, root, tmp_path):
     # --no-window belongs to a terminal on purpose. The background process does not.
     terminal = opened('--no-window')
     services = Services(root, MemoryVault())
+    executor = Executor(services.database, services.vault)
     script = "import time, pathlib\npathlib.Path('begun.txt').write_text('x')\ntime.sleep(4)\npathlib.Path('done.txt').write_text('x')"
     params = {'folder': str(tmp_path), 'language': 'Python', 'program': sys.executable, 'script': script}
-    saved = approved(services._executor, Workflow(name='Slow', steps=(Step(id='slow', capability='script.run', params=params),)))
+    saved = approved(executor, Workflow(name='Slow', steps=(Step(id='slow', capability='script.run', params=params),)))
     run = services.start(saved.id)
     wait_for((tmp_path / 'begun.txt').exists, what='the script')
     end_tree(terminal)
     wait_for(lambda: not held(root, WEB), what='the end of the interface')
     assert held(root, LOCK)
-    assert finished(services._executor, run, 20).state is RunState.COMPLETED
+    assert finished(executor, run, 20).state is RunState.COMPLETED
     assert (tmp_path / 'done.txt').exists()
 
 
@@ -107,7 +121,7 @@ def test_the_application_leaves_the_job_of_a_tool(root, monkeypatch):
 
 def number(root) -> int:
     try:
-        return json.loads((root / NOTE).read_text(encoding='utf-8'))['pid'] if held(root, LOCK) else 0
+        return noted(root) if held(root, LOCK) else 0
     except (OSError, ValueError):
         return 0
 
@@ -140,13 +154,14 @@ def test_a_lost_background_process_comes_back_without_an_interface(worker, root,
     script = f"import time\nopen(r'{begun}', 'a').write('x')\ntime.sleep(6)\nopen(r'{done}', 'a').write('x')"
     params = {'folder': str(tmp_path), 'language': 'Python', 'program': sys.executable, 'script': script}
     services = Services(root, MemoryVault())
-    saved = approved(services._executor, Workflow(name='Slow', steps=(Step(id='slow', capability='script.run', params=params),)))
+    executor = Executor(services.database, services.vault)
+    saved = approved(executor, Workflow(name='Slow', steps=(Step(id='slow', capability='script.run', params=params),)))
     run = services.start(saved.id)
     wait_for(begun.exists, what='the script')
     before = number(root)
     lose(before)
     after = wait_for(lambda: (n := number(root)) != before and n, 30, 'the next one')
-    ended = finished(services._executor, run, 10)
+    ended = finished(executor, run, 10)
     assert ended.state is RunState.UNKNOWN, 'Nobody knows how far it came.'
     time.sleep(7)
     assert not done.exists(), 'What the lost process had started ended with it.'

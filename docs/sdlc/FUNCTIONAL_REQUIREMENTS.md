@@ -34,5 +34,13 @@ State: V verified, S verified with simulated services only, P partly, – not bu
 | REQ-128 | Questions during a run | REQ-002 | V |
 | REQ-129 | Find repositories in a folder, choose branches from a list | REQ-009 | V |
 | REQ-130 | Several computers with pairing, central server, PostgreSQL | REQ-013 | – ([TASK-203](BACKLOG.md), [TASK-204](BACKLOG.md)) |
-| REQ-131 | Personal memory of the assistant | REQ-001 | – ([TASK-205](BACKLOG.md)) |
+| REQ-131 | Memory of the assistant for a person, workspace, project, app or chat | REQ-001 | V with the built-in guide |
 | REQ-132 | Triggers by webhook, incoming email account, sign-in, end of another app | REQ-003 | – ([TASK-104](BACKLOG.md), [TASK-107](BACKLOG.md)). Emails work as files that arrive |
+| REQ-133 | Projects with resources, people, history, archive, copy, and a border on the server | REQ-015 | V on one computer |
+| REQ-134 | The assistant beside every page, and a look at what it is told | REQ-001 | V with the built-in guide |
+| REQ-135 | Find an app, template or action that is there already | REQ-001 | V |
+| REQ-136 | A person says what became of a step with an unknown result | REQ-006 | V |
+| REQ-137 | Go back to the build before, with data that it can open | REQ-012 | V |
+| REQ-138 | Save an app as a template, without what is personal | REQ-001 | V |
+| REQ-139 | Answers appear while the provider writes them, with the real steps, stop at once, and are kept when they break off | REQ-001 | V. Claude Code for real, the others against a simulated server |
+| REQ-140 | Approve, start and follow an app inside its chat, and go on talking meanwhile | REQ-005 | V with the built-in guide |

@@ -19,6 +19,7 @@ from infinexa.kernel.status import SUCCESS, Status
 from infinexa.persistence.apps import Apps, SavedApp
 from infinexa.persistence.people import People
 from infinexa.persistence.runs import Run, RunState
+from infinexa.persistence.templates import Templates
 
 FILE = 'infinexa-app-file/1'
 # Written up to version 0.4. The content is the same.
@@ -29,11 +30,12 @@ class Studio:
     def __init__(self, services: Services):
         self.services = services
         self.store = Apps(services.database)
+        self.templates = Templates(services.database)
         self.data = DataApps(services.database, People(services.database), services.runs, services.workflows)
 
     # Making and changing.
 
-    def save(self, workspace: str, app: App, values: dict[str, Any], author: str, note: str = '', ident: str = '') -> SavedApp:
+    def save(self, workspace: str, app: App, values: dict[str, Any], author: str, note: str = '', ident: str = '', project: str = '') -> SavedApp:
         """Keep a new version. When the settings are complete, the automation behind it changes as well and may need approval."""
         apps.check(app)
         values = apps.clean_values(app, values)
@@ -54,7 +56,7 @@ class Studio:
         else:
             made = self.services.save(apps.build(app, values), workflow, origin='app')
             workflow, version = made.id, made.version
-        return self.store.save(workspace, app, values, author, note, ident=ident, workflow=workflow, workflow_version=version, also=also)
+        return self.store.save(workspace, app, values, author, note, ident=ident, workflow=workflow, workflow_version=version, project=project, also=also)
 
     def rename(self, workspace: str, ident: str, name: str, author: str) -> SavedApp:
         saved = self.store.get(workspace, ident)
@@ -62,9 +64,11 @@ class Studio:
             raise ValueError('Enter a name.')
         return self.save(workspace, saved.app.model_copy(update={'name': name.strip()[:80]}), saved.values, author, 'Renamed', ident)
 
-    def duplicate(self, workspace: str, ident: str, author: str) -> SavedApp:
+    def duplicate(self, workspace: str, ident: str, author: str, project: str | None = None) -> SavedApp:
+        """The copy is in the same project unless another one is named. It needs its own approval."""
         saved = self.store.get(workspace, ident)
-        made = self.save(workspace, saved.app.model_copy(update={'name': f'{saved.app.name[:70]} (copy)'}), saved.values, author, f'Copy of {saved.app.name}')
+        app = saved.app if project else saved.app.model_copy(update={'name': f'{saved.app.name[:70]} (copy)'})
+        made = self.save(workspace, app, saved.values, author, f'Copy of {saved.app.name}', project=saved.project if project is None else project)
         self.store.mark(workspace, made.id, category=saved.category)
         return self.store.get(workspace, made.id)
 
@@ -153,12 +157,23 @@ class Studio:
             found.append({'id': one.id, 'title': one.title, 'good': good, 'lines': lines})
         return {'good': all(f['good'] for f in found), 'steps': found}
 
+    # Own starting points.
+
+    def keep_template(self, workspace: str, ident: str, name: str, author: str) -> str:
+        """The app as it is now, for making more of the same. It stays in the project of the app, and nothing of its settings is in it."""
+        saved = self.store.get(workspace, ident)
+        made = apps.without_settings(saved.app)
+        if name.strip():
+            made = made.model_copy(update={'name': name.strip()[:80]})
+        apps.check(made)
+        return self.templates.keep(workspace, made, author, saved.project)
+
     # Files to give to others.
 
     def export(self, workspace: str, ident: str) -> str:
         """The application without its settings, because those name folders and people."""
         saved = self.store.get(workspace, ident)
-        return json.dumps({'format': FILE, 'app': saved.app.model_dump(mode='json')}, indent=2, ensure_ascii=False)
+        return json.dumps({'format': FILE, 'app': apps.without_settings(saved.app).model_dump(mode='json')}, indent=2, ensure_ascii=False)
 
     def read_file(self, workspace: str, text: str, author: str) -> SavedApp:
         """A file from somebody else is a proposal. It starts without settings and without approval."""
@@ -217,7 +232,7 @@ class Studio:
         last = self.services.runs.recent(1, saved.workflow) if saved.workflow else []
         return {
             'id': saved.id, 'name': saved.app.name, 'description': saved.app.description, 'icon': saved.app.icon, 'version': saved.version,
-            'pinned': saved.pinned, 'archived': saved.archived, 'category': saved.category,
+            'pinned': saved.pinned, 'archived': saved.archived, 'category': saved.category, 'project': saved.project,
             'trigger': saved.app.trigger.kind, 'workflow_id': saved.workflow, 'updated': saved.updated, 'state': state, 'text': text,
             'last': run_card(last[0]) if last else None,
         }  # fmt: skip
@@ -324,6 +339,11 @@ class Studio:
                 for s in steps
             ],
         }  # fmt: skip
+
+    def settle(self, workspace: str, run: str, step: str, worked: bool, who: str) -> None:
+        self.run(workspace, run)
+        self.services.runs.settle(run, step, worked, who)
+        self.services.database.audit('Unknown result settled', f'{run} {step}: {"took effect" if worked else "did not take effect"}, by {who}')
 
     def runs(self, workspace: str, ident: str, limit: int = 50) -> list[dict[str, Any]]:
         saved = self.store.get(workspace, ident)

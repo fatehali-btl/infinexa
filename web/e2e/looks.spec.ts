@@ -1,13 +1,13 @@
-import { join } from 'node:path';
 import AxeBuilder from '@axe-core/playwright';
+import { picture, shots } from './pictures';
 import { expect, test } from './server';
 
-const shot = process.env.SHOTS;
 test.describe.configure({ mode: 'parallel' });
-const PAGES = ['/', '/chat', '/apps', '/automations', '/activity', '/approvals', '/templates', '/extensions', '/connections', '/devices', '/settings', '/settings?group=Appearance', '/settings?find=time', '/settings?group=Shortcuts', '/settings?group=People', '/settings?group=Assistant', '/settings?group=Privacy', '/settings?group=Notifications', '/settings?group=Records', '/settings?group=System', '/settings?group=About', '/help', '/components'];
+const PAGES = ['/', '/chat', '/apps', '/projects', '/automations', '/activity', '/approvals', '/templates', '/extensions', '/connections', '/devices', '/settings', '/settings?group=Appearance', '/settings?find=time', '/settings?group=Shortcuts', '/settings?group=People', '/settings?group=Assistant', '/settings?group=Privacy', '/settings?group=Notifications', '/settings?group=Records', '/settings?group=System', '/settings?group=About', '/help', '/components'];
 for (const theme of ['light', 'dark', 'contrast'] as const) {
   // In halves, because each page is looked at closely.
   for (const half of [0, 1]) test(`every page is accessible, ${theme} ${half + 1}`, async ({ app }) => {
+    test.skip(!!shots && theme !== 'contrast', 'sizes.spec.ts takes these pictures.');
     const call = (value: string) => app.evaluate(async (v) => (await fetch('/api/preferences/appearance.theme', { method: 'PUT', headers: { 'X-Infinexa': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ value: v }) })).status, value);
     expect(await call(theme)).toBe(200);
     const found: string[] = [];
@@ -18,7 +18,7 @@ for (const theme of ['light', 'dark', 'contrast'] as const) {
       await app.getByRole('main').getByRole('heading').first().waitFor();
       if (path.endsWith(made)) { await app.getByRole('button', { name: 'Technical view' }).click(); await app.locator('.react-flow__node').first().waitFor(); await app.getByLabel('Step', { exact: true }).selectOption({ index: 1 }); }
       await app.waitForLoadState('networkidle').catch(() => undefined);
-      if (shot && theme !== 'contrast') await app.screenshot({ path: join(shot, `page${path.replace(/\W+/g, '-')}-${theme}.png`), fullPage: false });
+      if (theme === 'contrast') await picture(app, 'interactions', `contrast${path.endsWith(made) ? '-app-steps' : path.replace(/\W+/g, '-').replace(/-$/, '-home')}`.toLowerCase());
       const result = await new AxeBuilder({ page: app })
         // Fluent UI puts these markers around groups. They pass the focus on and never keep it.
         .exclude('[data-tabster-dummy]').withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
@@ -29,6 +29,7 @@ for (const theme of ['light', 'dark', 'contrast'] as const) {
 }
 for (const [name, width, height, theme] of [['phone', 375, 780, 'light'], ['phone-dark', 375, 780, 'dark'], ['tablet', 820, 1100, 'light'], ['zoomed', 680, 430, 'dark']] as const) {
   test(`nothing is cut off, ${name}`, async ({ app }) => {
+    test.skip(!!shots, 'sizes.spec.ts takes these pictures.');
     // Named here, because the tests of one file share a server and with it the theme that another one chose.
     await app.evaluate(async (v) => fetch('/api/preferences/appearance.theme', { method: 'PUT', headers: { 'X-Infinexa': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ value: v }) }).then((r) => r.status), theme);
     await app.setViewportSize({ width, height });
@@ -41,7 +42,6 @@ for (const [name, width, height, theme] of [['phone', 375, 780, 'light'], ['phon
         return Math.max(main ? main.scrollWidth - main.clientWidth : 0, ...frame);
       });
       await app.waitForLoadState('networkidle').catch(() => undefined);
-      if (shot && name !== 'zoomed') await app.screenshot({ path: join(shot, `${name}${path.replace(/\W+/g, '-')}.png`) });
       expect(over, path).toBeLessThanOrEqual(1);
       // Labels of the navigation and states with their reasons are read in full.
       const cut = await app.evaluate(() => [...document.querySelectorAll('nav[aria-label="Main"] button, main .fui-Card span')].filter((x) => { const b = x.getBoundingClientRect(); if (!x.textContent || !b.width || b.right <= innerWidth + 1) return false; for (let up = x.parentElement; up; up = up.parentElement) if (up.scrollWidth > up.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(up).overflowX)) return false; return true; }).map((x) => x.textContent));

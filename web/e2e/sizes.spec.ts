@@ -1,12 +1,14 @@
-/** Every screen with real content, on the window sizes that people have, in light and dark. SHOTS=<folder> keeps the pictures, which a person looks at. */
+/** Every screen with real content, on the window sizes that people have, in light and dark. scripts/gallery.py keeps the pictures, and they are looked at. */
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import type { Page } from '@playwright/test';
 import { approve, ask, type } from './build';
+import { picture, type Place, shots, wanted } from './pictures';
 import { expect, python, type Studio, test } from './server';
 
-const shot = process.env.SHOTS;
+/** Where the picture of a size belongs. 1920 is checked, but looks like its neighbours. */
+const PLACE: Record<string, [string, string]> = { 1366: ['desktop', ''], 2560: ['desktop', '-wide'], tablet: ['tablet', ''], phone: ['mobile', ''] };
 test.describe.configure({ mode: 'parallel' });
 // More than 30 pages in each test. A recording of all of them takes longer than the test itself, and the text of a failure names the page.
 test.use({ trace: 'off' });
@@ -41,7 +43,13 @@ async function fill(app: Page, studio: Studio) {
     await app.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
     await expect(app.getByRole('dialog')).toHaveCount(0);
   }
-  return { chat: new URL(chat).pathname, backup: new URL(backup).pathname, records };
+  const project = (await send(app, 'POST', 'projects', { name: 'Web shop', description: 'Everything about the web shop: its repositories, checks and reports.' })).id;
+  await send(app, 'PATCH', `projects/${project}`, { instructions: 'Answer briefly.\nThe shop is closed on Sundays.' });
+  for (const [kind, name, value] of [['folder', 'Documents', from], ['note', 'Invoices', 'Invoices are due 14 days after they are sent.'], ['variable', 'region', 'North']]) await send(app, 'POST', `projects/${project}/items`, { kind, name, value });
+  await send(app, 'POST', 'memory', { name: 'release day', value: 'Thursday', scope: 'project', place: project, days: 30 });
+  await send(app, 'PATCH', records.slice(1), { project });
+  await send(app, 'PATCH', `chats/${new URL(chat).pathname.split('/').pop()}`, { project });
+  return { project: `/projects/${project}`, chat: new URL(chat).pathname, backup: new URL(backup).pathname, records };
 }
 
 const SIZES = [['1366', 1366, 768], ['1920', 1920, 1080], ['2560', 2560, 1440], ['tablet', 820, 1180], ['phone', 390, 844]] as const;
@@ -66,29 +74,31 @@ const judge = (app: Page) => app.evaluate(() => {
   return { faults, area: { left: area.left, right: area.right }, side: side && { left: side.left, right: side.right, height: side.height }, page: page && { left: page.left, right: page.right }, layout: document.querySelector('main [data-layout]')?.getAttribute('data-layout'),
     plain: items.filter((x) => !x.querySelector('svg')).map((x) => x.textContent), find: !!document.querySelector('nav[aria-label="Settings"] input[type=search]'), categories: items.length };
 });
-for (const [size, width, height] of SIZES) for (const theme of ['light', 'dark']) {
+for (const [size, width, height] of SIZES) for (const theme of ['light', 'dark'] as const) {
   test(`every screen at ${size}, ${theme}`, async ({ app, studio }) => {
     test.setTimeout(240_000);
+    const place = PLACE[size];
+    test.skip(!!shots && !place, 'No picture of this size is kept.');
     const made = await fill(app, studio);
     const run = await app.evaluate(async () => ((await (await fetch('/api/runs')).json()) as { id: string }[])[0]?.id);
     await send(app, 'PUT', 'preferences/appearance.theme', { value: theme });
     await app.setViewportSize({ width, height });
     const pages: [string, string][] = [
-      ['home', '/'], ['chat-new', '/chat'], ['chat', made.chat], ['apps', '/apps'], ['app', made.backup], ['app-steps', made.backup], ['app-records', made.records], ['automations', '/automations'], ['activity', '/activity'], ['run', `/activity/${run}`], ['approvals', '/approvals'],
+      ['home', '/'], ['chat-new', '/chat'], ['chat', made.chat], ['apps', '/apps'], ['app', made.backup], ['app-steps', made.backup], ['app-records', made.records], ['projects', '/projects'], ...['overview', 'chats', 'resources', 'knowledge', 'memory', 'people', 'history', 'settings'].map((t): [string, string] => [`project-${t}`, `${made.project}?tab=${t}`]), ['extensions-actions', '/extensions?tab=actions'], ['automations', '/automations'], ['activity', '/activity'], ['run', `/activity/${run}`], ['approvals', '/approvals'],
       ['templates', '/templates'], ['extensions', '/extensions?show=x'], ['connections', '/connections'], ['devices', '/devices'], ['help', '/help'], ...GROUPS.map((g): [string, string] => [`settings-${g.toLowerCase()}`, `/settings?group=${g}`]), ['settings-find', '/settings?find=time'], ['settings', '/settings'],
     ];
-    for (const [name, path] of pages) {
+    for (const [name, path] of pages.filter(([name]) => wanted(name))) {
       await app.goto(new URL(path, app.url()).href);
       await app.getByRole('main').getByRole('heading').first().waitFor();
       if (name === 'app-steps') { await app.getByRole('button', { name: 'Technical view' }).click(); await app.locator('.react-flow__node').first().waitFor(); }
       await app.waitForLoadState('networkidle').catch(() => undefined);
-      if (shot) await app.screenshot({ path: join(shot, `${name}-${size}-${theme}.png`) });
+      if (place) await picture(app, `${place[0]}/${theme}` as Place, name + place[1]);
       expect.soft(await app.evaluate(() => document.title + document.body.innerText), name).not.toMatch(/auto.?pilot|studio next/i);
       const seen = await judge(app);
       expect.soft(seen.faults, name).toEqual([]);
       if (name.startsWith('chat')) continue;
       const settings = name.startsWith('settings');
-      expect.soft(seen.layout, name).toBe(settings ? 'split' : LAYOUT[name] ?? 'workspace');
+      expect.soft(seen.layout, name).toBe(settings || name.startsWith('project-') ? 'split' : LAYOUT[name] ?? 'workspace');
       if (settings) expect.soft(seen.plain, name).toEqual([]);
       if (width <= 760) continue;
       // The content ends where the window ends. In the settings the sidebar stands directly beside the navigation, as high as the page.

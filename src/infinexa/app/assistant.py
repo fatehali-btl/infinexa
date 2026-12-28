@@ -57,10 +57,10 @@ class Assistant:
         ident = ident or self.saved_as(conversation)
         self._conversations.set_draft(conversation, {'workflow': workflow.model_dump(mode='json'), 'ident': ident})
 
-    def say(self, conversation: str, text: str, files: list[dict[str, str]] | None = None) -> int:
+    def say(self, conversation: str, text: str, files: list[dict[str, str]] | None = None, screen: dict[str, str] | None = None) -> int:
         if not text.strip():
             raise ValueError('Write what you would like to do.')
-        return self._conversations.add(conversation, 'user', text.strip(), {'files': files} if files else {})
+        return self._conversations.add(conversation, 'user', text.strip(), ({'files': files} if files else {}) | ({'screen': screen} if screen else {}))
 
     def edit(self, conversation: str, message: int, text: str) -> None:
         """Replace a request. Everything after it is forgotten, because it answered something else."""
@@ -68,7 +68,7 @@ class Assistant:
             raise ValueError('Write what you would like to do.')
         old = next(m for m in self._conversations.messages(conversation) if m.id == message)
         self._conversations.cut(conversation, message)
-        self.say(conversation, text, old.extra.get('files'))
+        self.say(conversation, text, old.extra.get('files'), old.extra.get('screen'))
 
     def again(self, conversation: str) -> None:
         """Forget the last answer, so that it can be asked for once more."""

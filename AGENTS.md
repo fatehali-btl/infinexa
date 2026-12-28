@@ -30,11 +30,14 @@ Go on with the next executable task without restarting finished phases.
 
 ## Work
 
-`.\dev.ps1 install | start | services | build-web | test [unit|integration|ui|package] [-Live] | rules | build`. After a build also run
+`.\dev.ps1 install | start | services | build-web | test [unit|integration|ui|package] [-Live] | rules | build | screenshots`. After a build also run
 `python scripts/check_install.py`, which found faults that no other test could.
 
 `test` checks style, types, borders between the parts, rules and documents, and runs all tests. What a tool can check is checked there and
 not left to attention. Rules are written once, in `docs/engineering`. After changing one: `python scripts/rules.py write`.
+
+Who changes what a person sees also takes and looks at the pictures: `.\dev.ps1 screenshots`, always in `.work/screenshots`, never in a second folder. The work is not
+done before, and the report shows them. See [the rule](docs/engineering/46-visual-review.md).
 
 ## End of a session
 

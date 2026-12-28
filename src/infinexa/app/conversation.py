@@ -6,6 +6,9 @@ the same way. Either result is a draft. Only the user saves, approves and runs i
 
 import contextlib
 import re
+import threading
+import time
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -13,25 +16,36 @@ from infinexa import brand
 from infinexa.ai import composer
 from infinexa.ai.composer import Composed
 from infinexa.ai.guide import paths
-from infinexa.ai.providers import Billing, ConsentNeeded, Stop, Turn
+from infinexa.ai.providers import Billing, ConsentNeeded, Turn, certificates
+from infinexa.app import discovery
+from infinexa.app.answers import Answers, Live
 from infinexa.app.assistant import with_files
+from infinexa.app.context import Contexts, Known, branches
 from infinexa.app.services import when
-from infinexa.app.studio import Studio, Tell
-from infinexa.domain import apps, data, preferences
+from infinexa.app.studio import Studio
+from infinexa.domain import apps, data
 from infinexa.domain.apps import App, BadApp, ChartBlock, ResultsBlock
 from infinexa.domain.capabilities import CATALOGUE
+from infinexa.persistence.memories import Scope
 
 QUOTES = '"“” '
 _REMEMBER = re.compile(
     r'(?:please\s+)?(?:remember|note|yaad rakh\w*|याद रख\w*)(?:\s+that|\s+ki)?[\s:,]+(?:my\s+|the\s+|meri\s+|mera\s+|mere\s+)?'
     r'(.{2,60}?)\s+(?:is|are|means|=|hai)\s+(.+)', re.IGNORECASE | re.DOTALL)  # fmt: skip
+_QUESTION = re.compile(
+    r'\b(why|what happened|went wrong|explain|status|how did|did it|problem|fail\w*|error|kyu\w*|kyon|kya hua)\b|क्यों|क्या हुआ', re.IGNORECASE)  # fmt: skip
 CATALOG = 'https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json'
+# The basic parts and one of ours: the editor that belongs to an input of the proposed app.
+OWN = f'urn:{brand.IDENTIFIER}:catalog:questions:1'
 
 
 class Conversation:
     def __init__(self, studio: Studio):
         self.studio, self.services = studio, studio.services
+        self.contexts = Contexts(studio)
+        self.answers = Answers(self.services.conversations, self.services.root / 'unfinished')
         self._planner: Any = None
+        self._making = threading.Lock()
 
     # The draft that a conversation is about.
 
@@ -52,57 +66,87 @@ class Conversation:
         app, old, saved = draft
         self.keep(ident, app, apps.clean_values(app, old | values), saved)
 
-    def recall(self, user: str, request: str) -> str:
-        """The request with the folders that the user gave a name, as in “back up my work folder”."""
-        for entry in self.services.memories.all(user):
-            name = re.compile(rf'(?<!\w){re.escape(entry["name"])}(?!\w)(?!\s*["“]?(?:[A-Za-z]:|~)[\\/])', re.IGNORECASE)
-            place = f' "{entry["value"].strip(QUOTES)}"'
-            if paths(place) and (found := name.search(request)):
-                request = request[: found.end()] + place + request[found.end() :]
-        return request
-
-    def _remember(self, user: str, request: str) -> str:
+    def _remember(self, user: str, request: str, known: Known, may: bool) -> str:
         """What to answer to “remember that …”, or ''."""
         asked = _REMEMBER.fullmatch(request.strip().rstrip('.'))
         if not asked:
             return ''
-        if not self.uses_memory(user):
+        if not self.contexts.uses_memory(user):
             return 'The memory is switched off. Switch it on in Settings, then tell me again.'
-        self.services.memories.keep(user, asked[1], asked[2].strip(QUOTES))
-        return f'I will remember that **{asked[1]}** means {asked[2]}. You can see, change and delete this in Settings, under Privacy.'
-
-    def uses_memory(self, user: str) -> bool:
-        stored = self.services.settings.get('preferences')
-        return bool(preferences.resolve(stored, user, '')['chat.memory']['value'])
+        value, project = asked[2].strip(QUOTES), known.project
+        if project is None:
+            self.services.memories.keep(user, asked[1], value)
+            return f'I will remember that **{asked[1]}** means {asked[2]}. You can see, change and delete this in Settings, under Privacy.'
+        # What is said in a project is about the project, so it must not turn up in another one.
+        if not may:
+            return f'You may not change what is remembered for **{project.name}**. Say it in a chat without a project to remember it for yourself.'
+        self.services.memories.keep(user, asked[1], value, scope=Scope.PROJECT, place=project.id)
+        return f'I will remember for the project **{project.name}** that **{asked[1]}** means {asked[2]}. You can see, change and delete this in the project.'
 
     def about(self, workspace: str, app: str, user: str) -> str:
         """A conversation to change an application that exists."""
         saved = self.studio.store.get(workspace, app)
-        ident = self.services.conversations.create(f'Change {saved.app.name}'[:80], user)
+        ident = self.services.conversations.create(f'Change {saved.app.name}'[:80], user, saved.project)
         self.keep(ident, saved.app, saved.values, app)
-        self.services.conversations.add(ident, 'assistant', f'What would you like to change in **{saved.app.name}**?', {'by': brand.NAME})
+        self.services.conversations.add(ident, 'assistant', f'What would you like to change in **{saved.app.name}**?', {'by': brand.ASSISTANT})
         return ident
 
     # Answers.
 
-    def answer(self, ident: str, tell: Tell, stop: Stop) -> None:
-        store = self.services.conversations
+    def _ready_planner(self) -> Any:
+        with self._making:
+            if self._planner is None:
+                from infinexa.ai.planner import Planner
+
+                self._planner = Planner()
+            return self._planner
+
+    def warm(self) -> None:
+        """Load what an answer needs while the person still writes. Called when a chat opens, and only useful with an AI."""
+        if self._planner is None and self.services.assistant.provider.name != 'guide':
+            threading.Thread(target=lambda: (certificates(), self._ready_planner()), name='warm', daemon=True).start()
+
+    def begin(self, ident: str, user: str) -> Live:
+        provider = self.services.assistant.provider
+        return self.answers.begin(ident, user, provider.title, provider.streams)
+
+    def _say(self, live: Live, text: str, extra: dict[str, Any], keep: tuple[App, dict[str, Any], str] | None = None) -> None:
+        """Keep a finished answer and the draft that came with it. After a stop nothing of either is kept."""
+        if not live.stop.finish():
+            return
+        if keep:
+            self.keep(live.chat, *keep)
+        self.services.conversations.add(live.chat, 'assistant', text, extra | {'activity': live.activity()})
+
+    def answer(self, live: Live, workspace: str = '', may_edit: bool = True) -> None:
+        """workspace as the person sees it, and may_edit for the project of the chat."""
+        ident, store = live.chat, self.services.conversations
+        self.answers.step(live, 'Understanding your request')
         messages = [m for m in store.messages(ident) if m.role in ('user', 'assistant')]
         if not messages or messages[-1].role != 'user':
             raise ValueError('Write a message first.')
         request, draft, user = messages[-1].text, self.draft(ident), store.owner(ident)
         provider = self.services.assistant.provider
         extra: dict[str, Any] = {'by': provider.title}
-        if learned := self._remember(user, request):
-            store.add(ident, 'assistant', learned, {'by': brand.NAME})
+        screen = messages[-1].extra.get('screen')
+        known = self.contexts.known(workspace, user, ident, request, screen)
+        if learned := self._remember(user, request, known, may_edit):
+            self._say(live, learned, {'by': brand.ASSISTANT})
             return
-        if self.uses_memory(user):
-            request = self.recall(user, request)
+        if screen and provider.name == 'guide' and (said := self._about_screen(workspace, screen, request)):
+            self._say(live, said, {'by': brand.ASSISTANT})
+            return
+        request = self.contexts.with_places(known, request)
+        if shared := known.shared():
+            extra['known'] = shared
         # A folder that was attached is meant when the words name none.
         if not paths(request):
             names = [f['name'] for f in messages[-1].extra.get('files', [])]
             request += ''.join(f' "{n[:-1]}"' for n in names if n.endswith('\\') and Path(n).is_absolute())
+        if not paths(request):
+            request += ''.join(f' "{p}"' for p in self.contexts.together(known, request))
         made: Composed | None = None
+        keep: tuple[App, dict[str, Any], str] | None = None
         text = ''
         # A change that is clear without AI costs nothing and gives the same result each time.
         if draft and draft[0].steps and not draft[0].data:
@@ -112,21 +156,23 @@ class Conversation:
             if made and provider.name != 'guide' and (made.unclear or not apps.differences((draft[0], draft[1]), (made.app, made.values))):
                 made = None
             if made:
-                extra['by'] = brand.NAME  # Written by the built-in rules, not by the assistant that is chosen.
+                extra['by'] = brand.ASSISTANT  # Written by the built-in rules, not by the assistant that is chosen.
         if made is None and provider.name == 'guide':
+            self.answers.step(live, 'Looking for actions that fit')
             made = composer.compose(request)
             text = '' if made else self._lost(request)
         elif made is None:
-            text, made = self._ask(provider, messages, draft, tell, stop, user)
-            if stop.used:
-                extra['used'] = stop.used
-            if stop.is_set():
-                extra['stopped'] = True
+            text, made, following = self._ask(provider, messages, draft, live, known)
+            extra |= {k: v for k, v in (('used', live.stop.used), ('whole', live.stop.whole), ('next', following)) if v}
         if made:
+            self.answers.step(live, 'Preparing the draft')
             new = draft is None or not self._same(draft[0], made.app)
             changes = apps.differences((draft[0], draft[1]), (made.app, made.values)) if draft and not new else []
             saved = draft[2] if draft and not new else ''
-            self.keep(ident, made.app, made.values, saved)
+            made.values = branches(known, made.values, messages[-1].text)
+            if new and not saved and (there := discovery.similar(self.studio, workspace, made.app, known.project.id if known.project else '')):
+                extra['existing'] = there
+            keep = (made.app, made.values, saved)
             text = text or (self._changed(changes) if draft and not new else self._made(made))
             extra |= {'app': made.app.model_dump(mode='json'), 'changes': changes, 'questions': questions(made.app, made.values)}
             if made.unclear:
@@ -136,8 +182,30 @@ class Conversation:
         elif provider.name == 'guide':
             offered = composer.suggested(composer.parts_of(request), self.services.registry.offered())
             extra['extensions'] = list(dict.fromkeys(c.extension for c in offered))
-        tell(text)
-        store.add(ident, 'assistant', text, extra)
+        self._say(live, text, extra, keep)
+
+    def _about_screen(self, workspace: str, screen: dict[str, str], request: str) -> str:
+        """What the program itself can say about the page: how a run went and what an app waits for. No AI is needed to read what was recorded."""
+        if not _QUESTION.search(request) or not (screen.get('run') or screen.get('app')):
+            return ''
+        app = self.studio.store.get(workspace, screen['app']) if screen.get('app') else None
+        run = screen.get('run', '')
+        if not run and app:
+            last = self.services.runs.recent(1, app.workflow) if app.workflow else []
+            run = last[0].id if last else ''
+        lines = []
+        if app:
+            lines.append(f'**{app.app.name}**: {self.studio.status(app)[1]}')
+        if run:
+            found = self.studio.run(workspace, run)
+            when = time.strftime('%d %b %H:%M', time.localtime(found['started']))
+            lines.append(f'The run of {when} ended with: {found["state"]}.' if found['finished'] else f'The run of {when} is still going on.')
+            if found['explanation']:
+                lines.append(found['explanation'])
+            lines += [f'- **{s["title"]}**: {s["state"]}. {_last_line(s["detail"])}' for s in found['steps'] if s['group'] in ('bad', 'warning')]
+            if found['retry']:
+                lines.append('“Try again” on the page of the run repeats only what did not work.')
+        return '\n\n'.join(lines)
 
     @staticmethod
     def _same(old: App, new: App) -> bool:
@@ -147,43 +215,31 @@ class Conversation:
             return any(e.name in names or e.was in names for e in new.data.entities)
         return bool({s.capability for s in old.steps} & {s.capability for s in new.steps})
 
-    def _ask(self, provider: Any, messages: list, draft: tuple[App, dict, str] | None, tell: Tell, stop: Stop, user: str
-    ) -> tuple[str, Composed | None]:  # fmt: skip
+    def _ask(self, provider: Any, messages: list, draft: tuple[App, dict, str] | None, live: Live, known: Known
+    ) -> tuple[str, Composed | None, list[str]]:  # fmt: skip
         settings = self.services.settings
         if provider.billing is Billing.PAID and provider.name not in settings.get('paid_agreed'):
             raise ConsentNeeded(f'{provider.title} charges your account for each message.')
-        if self._planner is None:
-            from infinexa.ai.planner import Planner
-
-            self._planner = Planner()
+        planner = self._ready_planner()
         flow = None
         if draft and draft[0].steps:
             try:
                 flow = apps.build(draft[0], draft[1])
             except (BadApp, ValueError):
                 flow = None  # Too little is filled in. The conversation itself still tells the story.
-        so_far = ''
-
-        def heard(text: str) -> None:
-            nonlocal so_far
-            so_far = text
-            tell(text)
-
-        turns = [Turn(m.role, with_files(m)) for m in messages]
-        known = self.services.memories.all(user) if self.uses_memory(user) else []
-        memory = '\n'.join(f'{m["name"]}: {m["value"]}' for m in known)
-        answer = self._planner.answer(provider, settings.get('model'), turns, flow, heard, stop, memory, draft[0] if draft else None)
-        if stop.is_set():
-            return f'{so_far}\n\n*Stopped.*'.strip(), None
+        # An answer that was stopped before its first word has no text, and providers refuse an empty turn.
+        turns = [Turn(m.role, with_files(m) or '(This answer was stopped before its first word.)') for m in messages]
+        tell, step = partial(self.answers.tell, live), partial(self.answers.step, live)
+        answer = planner.answer(provider, settings.get('model'), turns, flow, tell, live.stop, known.text(), draft[0] if draft else None, step)
         if answer.app:
-            return answer.text, Composed(answer.app, draft[1] if draft else {}, [])
+            return answer.text, Composed(answer.app, draft[1] if draft else {}, []), answer.next
         if answer.workflow is None:
-            return answer.text, None
+            return answer.text, None, answer.next
         try:
             app, values = apps.design(apps.plan_from(answer.workflow))
         except (BadApp, ValueError) as error:
-            return f'{answer.text}\n\nI could not make an app from this: {error}', None
-        return answer.text, Composed(_keep_view(draft[0], app) if draft else app, values, [])
+            return f'{answer.text}\n\nI could not make an app from this: {error}', None, []
+        return answer.text, Composed(_keep_view(draft[0], app) if draft else app, values, []), answer.next
 
     def _lost(self, request: str) -> str:
         offered = composer.suggested(composer.parts_of(request), self.services.registry.offered())
@@ -232,6 +288,10 @@ class Conversation:
         return 'I prepared this change. Look at it on the right, then apply it to keep it.'
 
 
+def _last_line(text: str) -> str:
+    return text.strip().splitlines()[-1][:300] if text.strip() else ''
+
+
 def _filled(made: Composed) -> dict[str, Any]:
     """Values with a stand-in row, only to say when an application runs."""
     return made.values | {i.name: [{c.name: 'x' if c.kind != 'number' else 1 for c in i.columns}] for i in made.app.inputs if i.kind == 'table'}
@@ -263,7 +323,7 @@ def questions(app: App, values: dict[str, Any]) -> dict[str, Any] | None:
     asked = []
     for gap in apps.gaps(app, values):
         item = app.input(gap.input)
-        if item and item.kind in ('text', 'long_text', 'url', 'number', 'choice', 'branch', 'pattern'):
+        if item and item.kind != 'schedule' and item not in asked:
             asked.append(item)
     if not asked:
         return None
@@ -278,6 +338,10 @@ def questions(app: App, values: dict[str, Any]) -> dict[str, Any] | None:
             components.append(
                 {'id': name, 'component': 'ChoicePicker', 'label': item.label, 'variant': 'mutuallyExclusive', 'options': options, 'value': value}
             )
+        elif item.kind not in ('text', 'long_text', 'url', 'number', 'pattern'):
+            # Folders, branches, tables and the like have an editor of their own in the interface, which knows this computer.
+            model[item.name] = values.get(item.name, item.default)
+            components.append({'id': name, 'component': 'InputField', 'input': item.name, 'label': item.label, 'value': value})
         else:
             model[item.name] = str(item.default or '')
             components.append({'id': name, 'component': 'TextField', 'label': item.label, 'value': value})
@@ -287,4 +351,12 @@ def questions(app: App, values: dict[str, Any]) -> dict[str, Any] | None:
         {'id': 'send', 'component': 'Button', 'variant': 'primary', 'child': 'send_text', 'action': {'event': event}},
     ]
     root = {'id': 'root', 'component': 'Column', 'children': [c['id'] for c in components if c['id'] != 'send_text']}
-    return {'version': '1.0', 'createSurface': {'surfaceId': 'questions', 'catalogId': CATALOG, 'components': [root, *components], 'dataModel': model}}
+    return {
+        'version': '1.0',
+        'createSurface': {
+            'surfaceId': 'questions',
+            'catalogId': OWN if any(c['component'] == 'InputField' for c in components) else CATALOG,
+            'components': [root, *components],
+            'dataModel': model,
+        },
+    }

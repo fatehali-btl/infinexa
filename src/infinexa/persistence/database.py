@@ -14,6 +14,7 @@ from infinexa import brand
 WAIT = 15
 # In the data folder.
 FILE = f'{brand.IDENTIFIER}.sqlite'
+COPIES = 'backups'
 
 MIGRATIONS: tuple[tuple[str, ...], ...] = (
     (
@@ -89,7 +90,39 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
         """create table app_members(app text not null references apps, user text not null references users, role text not null,
             primary key(app, user, role))""",
     ),
+    # Projects inside a workspace, and memory that belongs to a person, workspace, project, app or chat. Apps and chats of before stay without a project.
+    (
+        """create table projects(id text primary key, workspace text not null references workspaces, name text not null, description text not null default '',
+            icon text not null default 'folder', instructions text not null default '', private integer not null default 0,
+            personal integer not null default 1, author text not null, created real not null, updated real not null, archived real, removed real)""",
+        'create index projects_of on projects(workspace) where removed is null',
+        """create table project_members(project text not null references projects, user text not null references users, role text not null,
+            primary key(project, user))""",
+        """create table project_items(id integer primary key, project text not null references projects, kind text not null, name text not null,
+            value text not null, more text not null default '{}', created real not null)""",
+        'create unique index project_item_of on project_items(project, kind, name collate nocase)',
+        """create table project_events(id integer primary key, project text not null references projects, at real not null, user text not null,
+            event text not null, detail text not null default '')""",
+        'create index project_events_of on project_events(project, id)',
+        'alter table apps add column project text references projects',
+        'create index apps_of_project on apps(project) where project is not null',
+        'alter table conversations add column project text references projects',
+        "alter table memories add column scope text not null default 'personal'",
+        "alter table memories add column place text not null default ''",
+        'alter table memories add column enabled integer not null default 1',
+        'alter table memories add column until real',
+        'update memories set place=user',
+        'drop index memory_of',
+        'create unique index memory_of on memories(scope, place, name collate nocase)',
+        """create table templates(id text primary key, workspace text not null references workspaces, project text references projects, name text not null,
+            body text not null, author text not null, created real not null)""",
+    ),
 )
+
+
+def copy_of(root: Path, version: int) -> Path:
+    """Where the data are kept as they were before they were converted from this version."""
+    return root / COPIES / f'version-{version}.sqlite'
 
 
 class Database:
@@ -118,10 +151,23 @@ class Database:
             version = c.execute('pragma user_version').fetchone()[0]
             if version > len(MIGRATIONS):
                 raise ValueError(f'These data belong to a newer version. Update {brand.NAME} to open them.')
+            if 0 < version < len(MIGRATIONS):
+                self._keep(version)
             for statements in MIGRATIONS[version:]:
                 for statement in statements:
                     c.execute(statement)
             c.execute(f'pragma user_version={len(MIGRATIONS):d}')
+
+    def _keep(self, version: int) -> None:
+        """A build of before cannot open what is converted now. The copy is its way back, see copies.py. Without it nothing is converted."""
+        kept = copy_of(self.path.parent, version)
+        kept.parent.mkdir(exist_ok=True)
+        part = kept.with_suffix('.part')
+        part.unlink(missing_ok=True)
+        with closing(sqlite3.connect(self.path, timeout=WAIT)) as now, closing(sqlite3.connect(part)) as copy:
+            now.backup(copy)
+            copy.execute('pragma journal_mode=delete')
+        part.replace(kept)
 
     @contextmanager
     def write(self) -> Iterator[sqlite3.Connection]:

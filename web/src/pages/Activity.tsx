@@ -1,4 +1,4 @@
-import { Button, Card, makeStyles, MessageBar, MessageBarBody, Tab, Table, TableBody, TableCell, TableHeader, TableHeaderCell, TableRow, TabList, tokens } from '@fluentui/react-components';
+import { Button, Card, makeStyles, MessageBar, MessageBarActions, MessageBarBody, Tab, Table, TableBody, TableCell, TableHeader, TableHeaderCell, TableRow, TabList, tokens } from '@fluentui/react-components';
 import { StopRegular } from '@fluentui/react-icons';
 import { useEffect, useState } from 'react';
 import { post } from '../api';
@@ -57,6 +57,8 @@ function One({ id }: { id: string }) {
         </>}>
           <StateMark group={run.group} text={run.state} />
           {run.explanation && <MessageBar intent="error" layout="multiline"><MessageBarBody><span style={{ whiteSpace: 'pre-wrap' }}>{run.explanation}</span></MessageBarBody></MessageBar>}
+          {may('run') && run.finished !== null && run.steps.filter((x) => x.state === 'Unknown').map((x) => <MessageBar key={x.id} intent="warning" layout="multiline"><MessageBarBody>Did “{x.title}” take effect? Look at the folder, repository or service first. A step that took effect is not repeated.</MessageBarBody>
+            <MessageBarActions>{[true, false].map((on) => <Button key={String(on)} size="small" onClick={() => void act(() => post(`runs/${id}/steps/${x.id}/settle`, { on }), 'Noted in the history.').then(again)}>{on ? 'Yes, it did' : 'No, it did not'}</Button>)}</MessageBarActions></MessageBar>)}
           <AppView definition={REPORT} values={{}} onValues={() => undefined} app="" run={run} runs={[]} gaps={[]} onOpenRun={() => undefined} tab="Report" onTab={() => undefined} />
         </Page>
       )}

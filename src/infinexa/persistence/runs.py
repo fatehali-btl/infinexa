@@ -158,6 +158,23 @@ class Runs:
             c.execute('update runs set state=?,finished=?,problem=? where id=?', (state, now, clean(problem)[:2000], run))
             return state
 
+    def settle(self, run: str, step: str, worked: bool, who: str) -> None:
+        """A person looked and says what became of a step whose result nobody knew. Only then may the rest be done again."""
+        with self._database.write() as c:
+            state = Status.COMPLETED if worked else Status.FAILED
+            said = f'\n{who} checked it: it {"took effect" if worked else "did not take effect"}.'
+            done = c.execute(
+                """update run_steps set state=?,detail=detail||? where run=? and step=? and state=?
+                and exists(select 1 from runs where id=? and finished is not null)""",
+                (state, said, run, step, Status.UNKNOWN, run),
+            )
+            if not done.rowcount:
+                raise ValueError('The result of this step is known already.')
+            states = {Status(r[0]) for r in c.execute('select state from run_steps where run=?', (run,))}
+            if Status.UNKNOWN not in states:
+                left = RunState.COMPLETED if states <= SUCCESS | {Status.KNOWN} else RunState.ATTENTION
+                c.execute('update runs set state=? where id=?', (left, run))
+
     def get(self, run: str) -> Run:
         rows = self._database.read(_RUN + ' where r.id=?', run)
         if not rows:
