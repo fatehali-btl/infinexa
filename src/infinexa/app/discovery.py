@@ -26,6 +26,8 @@ def describe(c: Capability) -> dict[str, Any]:
     outputs.setdefault('text', {'type': 'string', 'title': 'What happened'})
     if c.gives_files:
         outputs.setdefault('files', {'type': 'array', 'title': 'Files', 'items': {'type': 'string'}})
+    if c.gives_rows:
+        outputs.setdefault('rows', {'type': 'array', 'title': 'Rows', 'items': {'type': 'object'}})
     return {
         'id': c.id, 'version': c.version, 'title': c.title, 'purpose': c.summary, 'category': c.category,
         'source': c.extension or 'built-in',

@@ -51,6 +51,7 @@ function Mapping({ step, param, at, givers, all, edit, onSet, onAsk, onValues }:
   const value = step.params[param.name];
   const [input, row] = [inputOf(value), rowOf(value)];
   const table = at.definition.inputs.find((i) => i.name === step.each);
+  const cells = step.over ? rowNames(at, all, step.over) : [];
   const simple = at.definition.inputs.filter((i) => i.kind !== 'table' && i.kind !== 'schedule' && (i.kind === param.kind || ['text', 'long_text', 'url'].includes(param.kind)));
   const spec: Column = { name: param.name, label: param.label, kind: param.kind, help: '', default: '', required: param.required, options: param.options, low: 0, high: 1_000_000, advanced: false };
   const field = at.definition.inputs.find((i) => i.name === input);
@@ -70,8 +71,9 @@ function Mapping({ step, param, at, givers, all, edit, onSet, onAsk, onValues }:
         </Select>
         {!row && (field ? <FormFields inputs={[{ ...field, label: field.label }]} values={at.values} onChange={onValues} disabled={!edit} missing={new Set()} /> : <Editor spec={spec} value={value ?? ''} folder="" disabled={!edit} onChange={onSet} />)}
         {param.kind === 'code' && typeof known === 'string' && known && <Code text={known} language={String(resolved(step, 'language', at) ?? 'powershell').toLowerCase()} />}
-        {edit && !input && !row && text && ['text', 'long_text', 'url'].includes(param.kind) && givers.length > 0 && (
+        {edit && !input && !row && text && (cells.length > 0 ? ['text', 'long_text'] : ['text', 'long_text', 'url']).includes(param.kind) && (givers.length > 0 || cells.length > 0) && (
           <Menu><MenuTrigger disableButtonEnhancement><Button size="small" appearance="subtle" icon={<AddRegular />}>Insert a result</Button></MenuTrigger><MenuPopover><MenuList>
+            {cells.map((c) => <MenuItem key={`row.${c}`} onClick={() => onSet(`${typeof value === 'string' ? value : ''}[[row.${c}]]`)}>This row: {c}</MenuItem>)}
             {givers.flatMap((g) => { const c = all.find((x) => x.id === g.capability); const name = g.title || c?.title || g.id; return [
               <MenuItem key={g.id} onClick={() => onSet(`${typeof value === 'string' ? value : ''}[[${g.id}]]`)}>{name}: what happened</MenuItem>,
               ...(g.each ? [] : (c?.outputs ?? []).map((o) => <MenuItem key={`${g.id}.${o.name}`} onClick={() => onSet(`${typeof value === 'string' ? value : ''}[[${g.id}.${o.name}]]`)}>{name}: {o.label || o.name}</MenuItem>)),
@@ -80,6 +82,20 @@ function Mapping({ step, param, at, givers, all, edit, onSet, onAsk, onValues }:
       </div>
     </Field>
   );
+}
+const capabilityOf = (at: Place, all: Capability[], id: string) => all.find((c) => c.id === at.definition.steps.find((x) => x.id === id)?.capability);
+/** Whether what a step finds are files. One that runs for each file hands on the files it worked for. The server checks it again. */
+function findsFiles(at: Place, all: Capability[], id: string): boolean {
+  if (id === FROM_FILES) return at.definition.trigger.kind === 'file';
+  const giver = at.definition.steps.find((x) => x.id === id);
+  return !!giver && (!!capabilityOf(at, all, id)?.gives_files || (!!giver.over && giver.over !== id && findsFiles(at, all, giver.over)));
+}
+/** The values that each found row has. */
+function rowNames(at: Place, all: Capability[], id: string): string[] {
+  const giver = at.definition.steps.find((x) => x.id === id);
+  const c = capabilityOf(at, all, id);
+  const columns = giver && c?.gives_rows ? String(resolved(giver, 'columns', at) ?? '').split(',').map((x) => x.trim()).filter(Boolean) : [];
+  return [...new Set([...(findsFiles(at, all, id) ? ['name', 'path', 'folder'] : []), ...columns, ...(giver?.over && giver.over !== id ? [...rowNames(at, all, giver.over), ...(c?.outputs.map((o) => o.name) ?? [])] : [])])];
 }
 function resolved(step: AppStep, name: string, at: Place): Json | undefined {
   const input = inputOf(step.params[name]);
@@ -121,7 +137,7 @@ export default function Steps({ definition, values, onChange, run, when, problem
   /** What may come before a step: everything that does not itself wait for it. */
   const possible = (id: string) => definition.steps.filter((x) => x.id !== id && !before(definition.steps, x.id).some((y) => y.id === id));
   const join = (from: string, to: string) => { const x = definition.steps.find((y) => y.id === to); if (x && !x.after.includes(from) && possible(to).some((p) => p.id === from)) set(to, { after: [...x.after, from] }); };
-  const part = (from: string, to: string) => { const x = definition.steps.find((y) => y.id === to); if (x) set(to, { after: x.after.filter((p) => p !== from) }); };
+  const part = (from: string, to: string) => { const x = definition.steps.find((y) => y.id === to); if (x) set(to, { after: x.after.filter((p) => p !== from), ...(x.over === from ? { over: '', most: 0 } : {}) }); };
   const add = (id: string) => {
     setAdding(false);
     const ends = definition.steps.filter((x) => !definition.steps.some((y) => y.after.includes(x.id))).map((x) => x.id);
@@ -130,12 +146,17 @@ export default function Steps({ definition, values, onChange, run, when, problem
   const drawn = definition.steps.map((x) => {
     const c = all.find((y) => y.id === x.capability);
     const table = definition.inputs.find((i) => i.name === x.each);
-    return { id: x.id, title: x.title || c?.title || x.capability, capability: x.capability, after: x.after, when: x.when, icon: c?.icon, sub: table ? `${c?.title ?? x.capability}, for each row of ${table.label}` : c?.summary ?? x.capability };
+    return { id: x.id, title: x.title || c?.title || x.capability, capability: x.capability, after: x.after, when: x.when, icon: c?.icon, sub: x.over ? `${c?.title ?? x.capability}, for each one found, ${x.most} at most` : table ? `${c?.title ?? x.capability}, for each row of ${table.label}` : c?.summary ?? x.capability };
   });
   const givers = step ? before(definition.steps, step.id) : [];
   const files = givers.filter((g) => all.find((c) => c.id === g.capability)?.gives_files && !g.each);
   // Whether there were files can be asked only of steps that hand on files.
   const asked = !!step && step.after.length > 0 && step.after.every((p) => all.find((c) => c.id === definition.steps.find((x) => x.id === p)?.capability)?.gives_files);
+  // A step can run for each file or row that one before it finds, unless it has a table of its own.
+  const sources = !step || step.each || capability?.runs_on === 'n8n' || capability?.id === 'app.run' ? [] : [
+    ...(definition.trigger.kind === 'file' ? [[FROM_FILES, 'each file that starts the app'] as const] : []),
+    ...definition.steps.filter((g) => step.after.includes(g.id) && !g.each && rowNames(at, all, g.id).length > 0).map((g) => [g.id, `each ${findsFiles(at, all, g.id) ? 'file' : 'row'} of ${g.title || capabilityOf(at, all, g.id)?.title || g.id}`] as const),
+  ];
   return (
     <div className={s.frame}>
       <div className={s.column}>
@@ -153,7 +174,12 @@ export default function Steps({ definition, values, onChange, run, when, problem
           <Field label="Name"><Input value={step.title} maxLength={60} disabled={!edit} placeholder={capability?.title} onChange={(_, d) => set(step.id, { title: d.value })} /></Field>
           <Field label="Comes after"><div>{possible(step.id).map((x) => <Checkbox key={x.id} label={x.title || all.find((c) => c.id === x.capability)?.title || x.id} disabled={!edit} checked={step.after.includes(x.id)} onChange={(_, d) => { if (d.checked) join(x.id, step.id); else part(x.id, step.id); }} />)}{possible(step.id).length === 0 && <Soft>It is the first step.</Soft>}</div></Field>
           {step.after.length > 0 && <Field label="Runs"><Select value={step.when} disabled={!edit} onChange={(_, d) => set(step.id, { when: d.value })}><option value="success">when the step before worked</option><option value="failure">when the step before failed</option><option value="always">always</option>{(asked || step.when === 'found') && <option value="found">when the step before found files</option>}{(asked || step.when === 'empty') && <option value="empty">when the step before found nothing</option>}</Select></Field>}
-          {capability?.needs_files && <Field label="Files from"><Select value={step.files_from} disabled={!edit} onChange={(_, d) => set(step.id, { files_from: d.value })}><option value="">Choose</option>{definition.trigger.kind === 'file' && definition.trigger.event !== 'Deleted file' && <option value={FROM_FILES}>The files that start the app</option>}{files.map((g) => <option key={g.id} value={g.id}>{g.title || g.id}</option>)}</Select></Field>}
+          {(sources.length > 0 || !!step.over) && <div className={s.row}>
+            <Field label="Runs for" style={{ flex: 1, minWidth: 160 }}><Select value={step.over} disabled={!edit} onChange={(_, d) => set(step.id, { over: d.value, most: d.value ? step.most || 50 : 0, ...(d.value ? { files_from: '' } : capability?.needs_files ? { files_from: step.over } : {}) })}>
+              <option value="">{capability?.needs_files ? 'all files at once' : 'everything once'}</option>{sources.map(([v, l]) => <option key={v} value={v}>{l}</option>)}{step.over && !sources.some(([v]) => v === step.over) && <option value={step.over}>a step that it no longer follows</option>}</Select></Field>
+            {step.over && <Field label="At most"><SpinButton min={1} max={500} value={step.most} disabled={!edit} onChange={(_, d) => { const n = d.value ?? Number(d.displayValue); if (n >= 1 && n <= 500) set(step.id, { most: n }); }} style={{ width: 90 }} /></Field>}</div>}
+          {step.over && <Soft>More than {step.most} are refused before the first one. Each has its own result, and trying again repeats only what did not work.</Soft>}
+          {capability?.needs_files && !step.over && <Field label="Files from"><Select value={step.files_from} disabled={!edit} onChange={(_, d) => set(step.id, { files_from: d.value })}><option value="">Choose</option>{definition.trigger.kind === 'file' && definition.trigger.event !== 'Deleted file' && <option value={FROM_FILES}>The files that start the app</option>}{files.map((g) => <option key={g.id} value={g.id}>{g.title || g.id}</option>)}</Select></Field>}
           {capability?.params.map((p) => <Mapping key={`${step.id}.${p.name}`} step={step} param={p} at={at} givers={givers} all={all} edit={edit} onSet={(v) => set(step.id, { params: { ...step.params, [p.name]: v } })} onAsk={() => void change({ do: 'ask', step: step.id, param: p.name })} onValues={(v) => onChange({ definition, values: v })} />)}
           {!!capability?.outputs.length && <Soft>Later steps can use: {capability.outputs.map((o) => `${o.label || o.name} [[${step.id}.${o.name}]]`).join(', ')}</Soft>}
           <div className={s.row}>

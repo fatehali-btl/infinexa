@@ -24,6 +24,8 @@ export type Block = BlockBase &
 export interface AppStep {
   id: string; capability: string; version: number; title: string; params: Record<string, Json>; each: string; after: string[]; when: string;
   files_from: string; timeout: number; retries: number;
+  /** The step before, or the trigger, whose found rows or files this one runs for, and for how many at most. */
+  over: string; most: number;
 }
 export interface AppStart { kind: string; schedule: string; folder: string; branch?: string; follows?: string; pattern: string; event?: string; result?: string }
 export interface Definition {
@@ -67,7 +69,10 @@ export interface RunStep {
   started: number | null; finished: number | null;
   /** The run of another app that this step began. */
   other?: { run: string; name: string; state: string } | null;
+  /** One result for each row or file that it ran for. */
+  rows?: RunRow[];
 }
+export interface RunRow { n: number; title: string; state: string; group: Group; detail: string; data: Record<string, Json>; started: number | null; finished: number | null }
 export interface Run extends RunCard { app: string; explanation: string; retry: boolean; steps: RunStep[] }
 
 export interface FlowStep { id: string; capability: string; title: string; params: Record<string, Json>; after: string[]; when: string; files_from: string }
@@ -115,7 +120,7 @@ export interface ProjectCard { id: string; name: string; description: string; ic
 export interface ProjectItem { id: number; kind: string; name: string; value: string; more: Record<string, string> }
 export interface Project extends ProjectCard { instructions: string; personal: boolean; items: ProjectItem[]; members: { id: string; name: string; role: string }[]; created: number }
 export interface Capability {
-  id: string; title: string; icon: string; category: string; summary: string; access: string; risk: string; needs_files: boolean; gives_files: boolean; runs_on: string; extension: string;
+  id: string; title: string; icon: string; category: string; summary: string; access: string; risk: string; needs_files: boolean; gives_files: boolean; gives_rows: boolean; runs_on: string; extension: string;
   params: { name: string; label: string; kind: Kind; options: string[]; required: boolean }[]; outputs: { name: string; label: string; kind: Kind }[];
 }
 export interface Idea { key: string; app: string; name: string; title: string; why: string; ask: string }

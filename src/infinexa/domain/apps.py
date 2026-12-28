@@ -14,9 +14,10 @@ from pydantic import Field as Entry
 
 from infinexa.domain import data as records
 from infinexa.domain.capabilities import CATALOGUE, UNAVAILABLE, WAITING, Capability, Param
-from infinexa.domain.validation import MENTION
+from infinexa.domain.validation import MENTION, ROW
 from infinexa.domain.workflow import (
     FROM_TRIGGER,
+    MOST_FOUND,
     FileTrigger,
     GitTrigger,
     HookTrigger,
@@ -35,6 +36,8 @@ FORMAT = 'infinexa-app/1'
 # Written up to version 0.4. The content is the same, so it is read as the format of today and stored again under it.
 _EARLIER = 'autopilot-app/1'
 MOST_ROWS = 40
+# How many found rows a step may run for when nobody said.
+USUAL_MOST = 50
 _NAME = re.compile(r'[a-z][A-Za-z0-9_]{0,39}')
 
 type FieldKind = Literal[
@@ -94,6 +97,9 @@ class AppStep(_Strict):
     after: tuple[str, ...] = ()
     when: When = 'success'
     files_from: str = ''
+    # The step before whose found rows or files this one runs for, one by one, and for how many at most. Its texts can hold [[row.name]].
+    over: str = ''
+    most: int = Entry(default=0, ge=0, le=MOST_FOUND)
     timeout: int = Entry(default=600, ge=5, le=14400)
     retries: int = Entry(default=0, ge=0, le=5)
 
@@ -274,6 +280,15 @@ def _check_step(app: App, step: AppStep) -> list[str]:
             wrong.append(f'{name} of step {step.id} uses the column {value.row}, which does not exist')
     ids = {s.id for s in app.steps}
     wrong += [f'step {step.id} follows {p}, which does not exist' for p in step.after if p not in ids]
+    if step.over:
+        if step.each:
+            wrong.append(f'step {step.id} runs for each row of a table and for each found row, use one of them')
+        if step.over not in (*step.after, FROM_TRIGGER):
+            wrong.append(f'step {step.id} runs for each row of {step.over}, which it does not follow')
+        if not step.most:
+            wrong.append(f'step {step.id} runs for each found row and needs most, the number of rows allowed')
+        if (rows_of := next((s for s in app.steps if s.id == step.over), None)) and rows_of.each:
+            wrong.append(f'step {step.id} cannot run for each row of {step.over}, which runs several times itself')
     giver = next((s for s in app.steps if s.id == step.files_from), None)
     if giver and giver.each and not step.each:
         wrong.append(f'step {step.id} cannot take files from {giver.id}, which runs several times')
@@ -312,6 +327,7 @@ def build(app: App, values: dict[str, Any]) -> Workflow:
                 Step(
                     id=ident, capability=step.capability, version=step.version, title=_title(app, step, row), params=params,
                     after=after, when=step.when, files_from=source, timeout=step.timeout, retries=step.retries,
+                    over=step.over, most=step.most if step.over else 0,
                 )
             )  # fmt: skip
     if not steps:
@@ -467,6 +483,8 @@ class PlanStep(_Strict):
     several: bool = False
     after: tuple[str, ...] | None = None
     when: When = 'success'
+    over: str = ''
+    most: int = Entry(default=0, ge=0, le=MOST_FOUND)
     title: str = Entry(default='', max_length=60)
 
 
@@ -542,7 +560,7 @@ def design(plan: Plan) -> tuple[App, dict[str, Any]]:
             if p.name in params:
                 continue
             value = given.get(p.name, p.default)
-            if isinstance(value, str) and MENTION.search(value):
+            if isinstance(value, str) and (MENTION.search(value) or ROW.search(value)):
                 params[p.name] = value  # How results travel is part of the workflow and not a question.
                 continue
             # Steps of one extension that ask for the same folder mean the same one.
@@ -558,7 +576,7 @@ def design(plan: Plan) -> tuple[App, dict[str, Any]]:
             params[p.name] = FromInput(input=name)
         after = planned.after if planned.after is not None else (previous,) if previous else ()
         source = ''
-        if capability.needs_files:
+        if capability.needs_files and not planned.over:
             givers = [s.id for s in steps if s.id in after and CATALOGUE[s.capability].gives_files]
             source = givers[-1] if givers else files
             if not source:
@@ -567,7 +585,7 @@ def design(plan: Plan) -> tuple[App, dict[str, Any]]:
         steps.append(
             AppStep(
                 id=ident, capability=capability.id, version=capability.version, title=planned.title, params=params, each=table, after=after,
-                when=planned.when, files_from=source, timeout=limit,
+                when=planned.when, files_from=source, timeout=limit, over=planned.over, most=planned.most or (USUAL_MOST if planned.over else 0),
             )
         )  # fmt: skip
         previous = ident
@@ -801,7 +819,9 @@ def without_step(app: App, values: dict[str, Any], ident: str) -> tuple[App, dic
         raise BadApp('This step does not exist.')
     if len(app.steps) == 1 and app.data is None:
         raise BadApp('An app needs at least one step.')
-    if user := next((s for s in app.steps if s.files_from == ident or any(isinstance(v, str) and ident in _mentioned(v) for v in s.params.values())), None):
+    if user := next(
+        (s for s in app.steps if ident in (s.files_from, s.over) or any(isinstance(v, str) and ident in _mentioned(v) for v in s.params.values())), None
+    ):
         raise BadApp(f'“{user.title or CATALOGUE[user.capability].title}” uses the result of this step. Change that first.')
     left = []
     for step in app.steps:
@@ -871,7 +891,14 @@ def plan_from(workflow: Workflow) -> Plan:
     groups: list[list[Step]] = []
     for step in workflow.steps:
         last = groups[-1] if groups else None
-        if last and last[0].capability == step.capability and last[0].after == step.after and last[0].when == step.when and CATALOGUE[step.capability].many:
+        if (
+            last
+            and last[0].capability == step.capability
+            and last[0].after == step.after
+            and last[0].when == step.when
+            and not (last[0].over or step.over)
+            and CATALOGUE[step.capability].many
+        ):
             last.append(step)
         else:
             groups.append([step])
@@ -885,6 +912,7 @@ def plan_from(workflow: Workflow) -> Plan:
             PlanStep(
                 id=first.id[:30], capability=first.capability, params=items[0], items=items if len(items) > 1 else (), when=first.when,
                 after=tuple(dict.fromkeys(head[p][:30] for p in first.after)), title=first.title[:60] if len(items) == 1 else '',
+                over=head.get(first.over, first.over)[:30], most=first.most,
             )
         )  # fmt: skip
     return Plan(name=workflow.name[:80], description=workflow.description[:2000], trigger=workflow.trigger, steps=tuple(steps))

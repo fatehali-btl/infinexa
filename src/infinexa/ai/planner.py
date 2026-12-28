@@ -101,6 +101,7 @@ def instructions(request: str, draft: Workflow | None, now: datetime | None = No
         {
             'capability': c.id, 'does': c.summary, 'params': _setting(c),
             **({'needs_files': True} if c.needs_files else {}), **({'gives_files': True} if c.gives_files else {}),
+            **({'gives_rows': True} if c.gives_rows else {}),
         }
         for c in fitting
     ]  # fmt: skip
@@ -131,6 +132,9 @@ Rules for the block:
 - A step may have "after": [ids of earlier steps], "when": "success", "failure" or "always", or "found" or "empty" after a step that
   gives files, to go on only when there were some or none, and "files_from": an earlier
   step it follows, or "trigger". A text may contain the result of an earlier step as [[step_id]].
+- To do something for each file or row that is found, give the step "over": the id of the step it follows that gives files or rows, or
+  "trigger", and "most": the highest number allowed, up to 500. Its texts can then hold [[row.name]], [[row.path]] and [[row.folder]] of a file, or
+  [[row.Column]] with a column that the step before hands on. Leave out "files_from" there.
 - "on_failure" is "stop" or "continue". Use "continue" for independent steps, and one step for each repository.
 - Never guess a folder, branch, account or project. Leave out a value that the user did not give. The application then asks
   for it with a form, so do not repeat such questions one by one.

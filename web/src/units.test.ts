@@ -114,7 +114,7 @@ describe('undo', () => {
 });
 
 describe('steps', () => {
-  const step = (id: string, ...after: string[]) => ({ id, after, capability: '', version: 1, title: '', params: {}, each: '', when: 'success', files_from: '', timeout: 60, retries: 0 });
+  const step = (id: string, ...after: string[]) => ({ id, after, capability: '', version: 1, title: '', params: {}, each: '', when: 'success', files_from: '', over: '', most: 0, timeout: 60, retries: 0 });
   it('know what has ended before them', () => {
     const all = [step('a'), step('b', 'a'), step('c', 'b'), step('d', 'a')];
     expect(before(all, 'c').map((x) => x.id)).toEqual(['a', 'b']);

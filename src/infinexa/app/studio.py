@@ -18,7 +18,7 @@ from infinexa.domain.workflow import ManualTrigger
 from infinexa.kernel.status import SUCCESS, Status
 from infinexa.persistence.apps import Apps, SavedApp
 from infinexa.persistence.people import People
-from infinexa.persistence.runs import Run, RunState
+from infinexa.persistence.runs import Run, RunRow, RunState
 from infinexa.persistence.templates import Templates
 
 FILE = 'infinexa-app-file/1'
@@ -156,8 +156,13 @@ class Studio:
         found = []
         for one in chosen[:20]:
             lines: list[str] = []
-            alone = flow.model_copy(update={'steps': (one.model_copy(update={'after': (), 'when': 'success', 'files_from': ''}),), 'trigger': ManualTrigger()})
-            if one.files_from or MENTION.search(' '.join(str(v) for v in one.params.values())):
+            alone = flow.model_copy(
+                update={
+                    'steps': (one.model_copy(update={'after': (), 'when': 'success', 'files_from': '', 'over': '', 'most': 0}),),
+                    'trigger': ManualTrigger(),
+                }
+            )
+            if one.files_from or one.over or MENTION.search(' '.join(str(v) for v in one.params.values())):
                 lines.append('This step works with the result of an earlier one, which is known only in a run. Its other settings are fine.')
                 good = not [p for p in validation.problems(flow) if p.step == one.id]
             else:
@@ -332,7 +337,11 @@ class Studio:
         for i, o in others.items():
             if o and titles[i][0] == CATALOGUE[OTHER_APP].title:
                 titles[i] = f'{titles[i][0]}: {o.name}', OTHER_APP
-        can_retry = run.finished is not None and run.state is RunState.ATTENTION and run.owner == 'local' and any(s.state in SUCCESS for s in steps)
+        rows = self.services.runs.rows(run.id)
+        some = any(r.state in SUCCESS for found in rows.values() for r in found)
+        # A run that was stopped can go on when it would otherwise do rows again that worked.
+        ended = run.finished is not None and (run.state is RunState.ATTENTION or (run.state is RunState.CANCELLED and some))
+        can_retry = ended and run.owner == 'local' and (some or any(s.state in SUCCESS for s in steps))
         current = self.services.workflows.get(run.workflow).version if can_retry else 0
         return run_card(run) | {
             'app': app.id, 'explanation': self.services.explain(run, steps) if run.finished and run.state is not RunState.COMPLETED else '',
@@ -340,17 +349,21 @@ class Studio:
             'steps': [
                 {
                     'id': s.step, 'title': titles.get(s.step, (s.step, ''))[0], 'capability': titles.get(s.step, ('', ''))[1], 'state': str(s.state),
-                    'group': group(s.state), 'detail': s.detail, 'files': s.files, 'data': s.data, 'started': s.started, 'finished': s.finished,
+                    'group': group(s.state), 'detail': s.detail, 'files': s.files,
+                    'data': {k: v for k, v in s.data.items() if k != 'rows'}, 'started': s.started, 'finished': s.finished,
                     'other': {'run': o.id, 'name': o.name, 'state': str(o.state)} if (o := others.get(s.step)) else None,
+                    'rows': [_row(r, titles.get(s.step, ('', ''))[1]) for r in rows.get(s.step, [])],
                 }
                 for s in steps
             ],
         }  # fmt: skip
 
-    def settle(self, workspace: str, run: str, step: str, worked: bool, who: str) -> None:
+    def settle(self, workspace: str, run: str, step: str, worked: bool, who: str, row: int = 0) -> None:
         self.run(workspace, run)
-        self.services.runs.settle(run, step, worked, who)
-        self.services.database.audit('Unknown result settled', f'{run} {step}: {"took effect" if worked else "did not take effect"}, by {who}')
+        self.services.runs.settle(run, step, worked, who, row)
+        self.services.database.audit(
+            'Unknown result settled', f'{run} {step}{f" row {row}" if row else ""}: {"took effect" if worked else "did not take effect"}, by {who}'
+        )
 
     def runs(self, workspace: str, ident: str, limit: int = 50) -> list[dict[str, Any]]:
         saved = self.store.get(workspace, ident)
@@ -411,6 +424,15 @@ class Studio:
             if app:
                 found.append({'id': row['id'], 'at': row['at'], 'text': row['text'], 'run': row['run'], 'app': app.id, 'name': app.app.name})
         return found
+
+
+def _row(row: RunRow, capability: str) -> dict[str, Any]:
+    """A row in the report. A no of a person is called what it was."""
+    state = 'Declined' if capability == 'person.approve' and row.state is Status.KNOWN else str(row.state)
+    return {
+        'n': row.n, 'title': row.title, 'state': state, 'group': group(row.state), 'detail': row.detail, 'data': row.data,
+        'started': row.started, 'finished': row.finished,
+    }  # fmt: skip
 
 
 def group(state: Status | str) -> str:

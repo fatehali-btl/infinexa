@@ -17,10 +17,12 @@ from infinexa.domain import data, formula
 from infinexa.domain.apps import App
 from infinexa.domain.data import DataModel, Entity, Field, Figure, Move, Tally
 from infinexa.domain.roles import ALLOWED, May
+from infinexa.domain.validation import ROW
 from infinexa.persistence.apps import SavedApp
 from infinexa.persistence.database import Database
 from infinexa.persistence.people import Member, People
 from infinexa.persistence.records import Record, Records
+from infinexa.persistence.runs import TAKEN_OVER, RunRow, RunStep
 
 MOST_SHOWN = 500
 MOST_IMPORTED = 2000
@@ -637,38 +639,57 @@ class DataApps:
         for run in reversed(self.runs.recent(100, saved.workflow)):
             if run.finished is None:
                 continue
-            flow = None
+            flow = rows = None
             for step in self.runs.steps(run.id):
                 for feed in model.feeds:
                     if step.step != feed.step and not (step.step.startswith(feed.step + '_') and step.step[len(feed.step) + 1 :].isdigit()):
                         continue
-                    ident = hashlib.sha256(f'{run.id}/{step.step}/{feed.entity}'.encode()).hexdigest()[:32]
                     entity = model.entity(feed.entity)
-                    if ident in known or entity is None or str(step.state) == 'skipped':
+                    if entity is None or str(step.state) == 'skipped':
                         continue
                     flow = flow or self.flows.version(run.workflow, run.version)
                     params = flow.step(step.step).params
-                    values: dict[str, Any] = {}
-                    for name, source in feed.values.items():
-                        field = entity.field(name)
-                        kind, _, key = source.partition('.')
-                        raw = (
-                            step.data.get(key) if kind == 'output'
-                            else params.get(key) if kind == 'param'
-                            else str(step.state) if kind == 'status'
-                            else dt.datetime.fromtimestamp(step.finished or run.finished).astimezone().isoformat()
-                        )  # fmt: skip
-                        if field and not field.formula:
-                            try:
-                                values[name] = data.convert(field, raw)
-                            except ValueError:
-                                values[name] = None
-                    new.append((ident, entity.name, values, entity.flow.first if entity.flow else ''))
+                    rows = rows if rows is not None else self.runs.rows(run.id)
+                    for result in rows.get(step.step) or [step]:
+                        # The run that did it has added it.
+                        if result.detail.startswith(TAKEN_OVER) or (isinstance(result, RunRow) and result.started is None):
+                            continue
+                        place = f'{step.step}.{result.n}' if isinstance(result, RunRow) else step.step
+                        ident = hashlib.sha256(f'{run.id}/{place}/{feed.entity}'.encode()).hexdigest()[:32]
+                        if ident not in known:
+                            values = self._fed(feed.values, entity, result, params, result.finished or run.finished)
+                            new.append((ident, entity.name, values, entity.flow.first if entity.flow else ''))
         if new:
             with self.store.write() as c:
                 for ident, entity_name, values, status in new:
                     if not c.execute('select 1 from records where id=?', (ident,)).fetchone():
                         self.store.add(c, saved.id, entity_name, values, status, 'automation', ident)
+
+    @staticmethod
+    def _fed(wanted: dict[str, str], entity: Entity, result: RunStep | RunRow, params: dict[str, Any], at: float) -> dict[str, Any]:
+        """The fields of a record from one result."""
+        own = result.value['values'] if isinstance(result, RunRow) else {}
+        values: dict[str, Any] = {}
+        for name, source in wanted.items():
+            field = entity.field(name)
+            if not field or field.formula:
+                continue
+            kind, _, key = source.partition('.')
+            match kind:
+                case 'output':
+                    raw = result.data.get(key, own.get(key))
+                case 'param':
+                    raw = params.get(key)
+                    raw = ROW.sub(lambda m: own.get(m[1], ''), raw) if own and isinstance(raw, str) else raw
+                case 'status':
+                    raw = str(result.state)
+                case _:
+                    raw = dt.datetime.fromtimestamp(at).astimezone().isoformat()
+            try:
+                values[name] = data.convert(field, raw)
+            except ValueError:
+                values[name] = None
+        return values
 
     # Changing the definition.
 

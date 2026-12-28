@@ -4,13 +4,14 @@ import json
 import sqlite3
 import time
 import uuid
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any
 
 from infinexa.domain.workflow import Workflow
 from infinexa.kernel.redaction import clean
-from infinexa.kernel.status import SUCCESS, Status
+from infinexa.kernel.status import DONE, SUCCESS, Status, combined
 from infinexa.persistence.database import Database
 
 
@@ -21,6 +22,10 @@ class RunState(StrEnum):
     CANCELLED = 'Cancelled'
     # Something may or may not have happened. Only the user can tell.
     UNKNOWN = 'Unknown'
+
+
+# What a result says first that was taken over and not done again.
+TAKEN_OVER = 'Done in the earlier run.'
 
 
 class StillRunning(ValueError):
@@ -64,6 +69,27 @@ class RunStep:
     data: dict[str, Any] = field(default_factory=dict)
 
 
+@dataclass(frozen=True)
+class RunRow:
+    """What became of one row or file that a step ran for."""
+
+    n: int
+    title: str
+    # The names and values of the row, and the file if it is one.
+    value: dict[str, Any]
+    state: Status
+    detail: str
+    files: list[str]
+    started: float | None
+    finished: float | None
+    data: dict[str, Any]
+
+
+def row_step(step: str, n: int) -> str:
+    """The name under which one row of a step asks a person. The ident of a step never has a dot."""
+    return f'{step}.{n}'
+
+
 def step_key(run: str, step: str) -> str:
     """The start key of the run that a step of another run began. It ties the two together, also after a crash."""
     return f'step:{run}:{step}'
@@ -80,7 +106,16 @@ def _run(row: sqlite3.Row) -> Run:
 
 
 def _kept(data: dict[str, Any]) -> str:
-    return json.dumps({k: clean(v)[:20_000] if isinstance(v, str) else v for k, v in data.items()}, ensure_ascii=False)
+    return json.dumps(cleaned(data), ensure_ascii=False)
+
+
+def cleaned(value: Any) -> Any:
+    """As it is kept: without what looks like a key, and not endless."""
+    if isinstance(value, str):
+        return clean(value)[:20_000]
+    if isinstance(value, dict):
+        return {k: cleaned(v) for k, v in value.items()}
+    return [cleaned(v) for v in value] if isinstance(value, list) else value
 
 
 class Runs:
@@ -88,8 +123,9 @@ class Runs:
         self._database = database
 
     def begin(
-        self, ident: str, version: int, workflow: Workflow, reason: str, start_key: str, *, files: list[str] | None = None, external: str | None = None
-    ) -> str:
+        self, ident: str, version: int, workflow: Workflow, reason: str, start_key: str, *, files: list[str] | None = None, external: str | None = None,
+        repeats: str | None = None,
+    ) -> str:  # fmt: skip
         """Open a run. Raises AlreadyStarted for a start_key that was used before, also after a restart."""
         run = uuid.uuid4().hex
         with self._database.write() as c:
@@ -98,8 +134,20 @@ class Runs:
             if c.execute('select 1 from runs where workflow=? and finished is null', (ident,)).fetchone():
                 raise StillRunning('This automation is still running.')
             c.execute(
-                'insert into runs(id,workflow,version,owner,reason,start_key,external,state,started,files) values(?,?,?,?,?,?,?,?,?,?)',
-                (run, ident, version, workflow.owner, clean(reason)[:200], start_key, external, RunState.RUNNING, time.time(), json.dumps(files or [])),
+                'insert into runs(id,workflow,version,owner,reason,start_key,external,state,started,files,repeats) values(?,?,?,?,?,?,?,?,?,?,?)',
+                (
+                    run,
+                    ident,
+                    version,
+                    workflow.owner,
+                    clean(reason)[:200],
+                    start_key,
+                    external,
+                    RunState.RUNNING,
+                    time.time(),
+                    json.dumps(files or []),
+                    repeats,
+                ),
             )
             c.executemany(
                 'insert into run_steps(run,step,n,state) values(?,?,?,?)',
@@ -135,6 +183,73 @@ class Runs:
         with self._database.write() as c:
             c.execute('update run_steps set detail=? where run=? and step=? and finished is null', (clean(detail)[-60000:], run, step))
 
+    # Rows of a step.
+
+    def open_rows(self, run: str, step: str, rows: list[tuple[str, dict[str, Any], RunRow | None]]) -> None:
+        """Write all rows before the first one is done: title, value, and the result of an earlier run that is taken over.
+
+        In one go, so that a process that ends right afterwards does not forget what an earlier run did.
+        """
+        now, made = time.time(), []
+        for n, (title, value, done) in enumerate(rows, 1):
+            result = (
+                (done.state, f'{TAKEN_OVER}\n{done.detail.removeprefix(TAKEN_OVER).lstrip()}', json.dumps(done.files), _kept(done.data), now)
+                if done else (Status.PENDING, '', '[]', '{}', None)
+            )  # fmt: skip
+            made.append((run, step, n, clean(title)[:200], _kept(value), *result))
+        with self._database.write() as c:
+            c.executemany('insert into run_rows(run,step,n,title,value,state,detail,files,data,finished) values(?,?,?,?,?,?,?,?,?,?)', made)
+
+    def start_row(self, run: str, step: str, n: int) -> None:
+        with self._database.write() as c:
+            c.execute(
+                'update run_rows set state=?,started=? where run=? and step=? and n=? and state=?', (Status.RUNNING, time.time(), run, step, n, Status.PENDING)
+            )
+
+    def close_row(self, run: str, step: str, n: int, state: Status, detail: str, files: list[str], data: dict[str, Any]) -> None:
+        with self._database.write() as c:
+            c.execute(
+                'update run_rows set state=?,detail=?,files=?,data=?,finished=? where run=? and step=? and n=? and finished is null',
+                (state, clean(detail)[-20_000:], json.dumps(files), _kept(data), time.time(), run, step, n),
+            )
+
+    def rows(self, run: str, step: str = '') -> dict[str, list[RunRow]]:
+        """The rows of each step of a run, or of one step. A step that runs once has none."""
+        found: dict[str, list[RunRow]] = {}
+        for r in self._database.read(
+            "select step,n,title,value,state,detail,files,started,finished,data from run_rows where run=? and (?='' or step=?) order by step,n", run, step, step
+        ):
+            row = RunRow(r[1], r[2], json.loads(r[3]), Status(r[4]), r[5], json.loads(r[6]), r[7], r[8], json.loads(r[9]))
+            found.setdefault(r[0], []).append(row)
+        return found
+
+    def earlier(self, run: str) -> Iterator[str]:
+        """The run that this one repeats, the one that that one repeated, and so on."""
+        while (rows := self._database.read('select repeats from runs where id=?', run)) and rows[0][0]:
+            run = rows[0][0]
+            yield run
+
+    def _cut_off(self, c: sqlite3.Connection, run: str, now: float) -> None:
+        """Rows of a step that was at work when the program ended. Only the one it worked on is unknown."""
+        c.execute(
+            'update run_rows set state=?,finished=?,detail=detail||? where run=? and state=?',
+            (Status.UNKNOWN, now, 'The result is unknown. Check it before you repeat this row.', run, Status.RUNNING),
+        )
+        c.execute('update run_rows set state=?,finished=?,detail=? where run=? and state=?', (Status.CANCELLED, now, 'Not started.', run, Status.PENDING))
+        for (step,) in c.execute(
+            'select distinct s.step from run_steps s join run_rows w on w.run=s.run and w.step=s.step where s.run=? and s.state=?', (run, Status.RUNNING)
+        ).fetchall():
+            state = self._of_rows(c, run, step)
+            if state is not Status.UNKNOWN:
+                said = '\nIt was cut off between two rows. Every result is known.'
+                c.execute('update run_steps set state=?,finished=?,detail=detail||? where run=? and step=?', (state, now, said, run, step))
+
+    @staticmethod
+    def _of_rows(c: sqlite3.Connection, run: str, step: str) -> Status:
+        """What the rows of a step say after it was cut off. Rows that were never begun are work that is left."""
+        state = combined(Status(r[0]) for r in c.execute('select state from run_rows where run=? and step=?', (run, step)))
+        return Status.FAILED if state is Status.CANCELLED else state
+
     def finish(self, run: str, problem: str = '', state: RunState | None = None) -> RunState:
         """Close a run. What its steps became decides the state unless one is given."""
         with self._database.write() as c:
@@ -144,6 +259,7 @@ class Runs:
             if row['finished'] is not None:
                 return RunState(row['state'])
             now = time.time()
+            self._cut_off(c, run, now)
             states = {Status(r[0]) for r in c.execute('select state from run_steps where run=?', (run,))}
             c.execute(
                 'update run_steps set state=?,finished=?,detail=? where run=? and state=?',
@@ -167,13 +283,22 @@ class Runs:
             c.execute('update runs set state=?,finished=?,problem=? where id=?', (state, now, clean(problem)[:2000], run))
             return state
 
-    def settle(self, run: str, step: str, worked: bool, who: str) -> None:
+    def settle(self, run: str, step: str, worked: bool, who: str, row: int = 0) -> None:
         """A person looked and says what became of a step whose result nobody knew. Only then may the rest be done again."""
         other = self.inner(run, step)
         if other and (other.finished is None or other.state is RunState.UNKNOWN):
             raise ValueError(f'Open the run of “{other.name}” and say there what became of its steps. This step follows from it.')
         with self._database.write() as c:
             said = f'\n{who} checked it: it {"took effect" if worked else "did not take effect"}.'
+            unknown = {r[0] for r in c.execute('select n from run_rows where run=? and step=? and state=?', (run, step, Status.UNKNOWN))}
+            if unknown:
+                if row not in unknown:
+                    raise ValueError('The result of this row is known already.' if row else 'Say it for each row whose result is unknown.')
+                state = Status.COMPLETED if worked else Status.FAILED
+                c.execute('update run_rows set state=?,detail=detail||? where run=? and step=? and n=?', (state, said, run, step, row))
+                if len(unknown) > 1:
+                    return
+                worked, said = self._of_rows(c, run, step) in DONE, f'{said[:-1]} for row {row}.'
             if not self._answer(c, run, step, worked, said):
                 raise ValueError('The result of this step is known already.')
 

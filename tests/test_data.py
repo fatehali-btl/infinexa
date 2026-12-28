@@ -12,7 +12,7 @@ from datetime import date
 
 import pytest
 
-from data_apps import YEAR, day, expenses, inventory, leave, monday, monitoring, with_half_days
+from data_apps import YEAR, app, day, entity, expenses, field, inventory, leave, monday, monitoring, with_half_days
 from helpers import finished
 from infinexa.agent.executor import Executor
 from infinexa.ai import records_prompt
@@ -255,14 +255,40 @@ def test_results_of_checks_become_records_once(server):
         ok(business.owner.post(f'/api/apps/{business.id}/approve', json={'version': business.saved['version']}))
         executor = Executor(server.services.database)
         flow = server.services.workflows.get(ok(business.owner.get(f'/api/apps/{business.id}'))['workflow_id'])
-        finished(executor, LocalEngine(executor).start(flow, 'test', 'once', []))
+        engine = LocalEngine(executor)
+        first = finished(executor, engine.start(flow, 'test', 'once', []))
         for _ in range(2):
             found = business.rows('check', sort='code')
             assert [(r['values']['address'], r['values']['code']) for r in found] == [(base + '/up', 200), (base + '/down', 500)]
         assert found[0]['values']['slow'] is False
         assert [r['keys'] for r in ok(business.owner.get(f'/api/apps/{business.id}/reports/speed'))['rows']] == [[base + '/down'], [base + '/up']]
+        # Trying again does only the failed check, so only that one is added.
+        finished(executor, engine.start(flow, 'test', 'again', [], first.id))
+        assert [r['values']['code'] for r in business.rows('check', sort='code')] == [200, 500, 500]
     finally:
         web.shutdown()
+
+
+def test_each_found_row_becomes_a_record(server, tmp_path):
+    (tmp_path / 'open.csv').write_text('Customer,Amount\nAda,12\nBo,7.5\n', encoding='utf-8')
+    fields = [field('customer', 'Customer'), field('amount', 'Amount', 'number'), field('said', 'Said'), field('result', 'Result')]
+    values = {'customer': 'output.Customer', 'amount': 'output.Amount', 'said': 'param.text', 'result': 'status'}
+    steps = [
+        {'id': 'find', 'capability': 'files.find', 'params': {'folder': str(tmp_path), 'pattern': '*.csv'}},
+        {'id': 'read', 'capability': 'files.read_rows', 'params': {'columns': 'Customer, Amount'}, 'after': ['find'], 'files_from': 'find'},
+        {'id': 'tell', 'capability': 'notify.show', 'params': {'text': 'Remind [[row.Customer]]'}, 'after': ['read'], 'over': 'read', 'most': 5},
+    ]
+    kept = {'entities': [entity('reminder', 'Reminder', 'Reminders', 'customer', fields)], 'feeds': [{'step': 'tell', 'entity': 'reminder', 'values': values}]}
+    business = Business(server, app('Reminders', kept, steps=steps))
+    ok(business.owner.post(f'/api/apps/{business.id}/approve', json={'version': business.saved['version']}))
+    executor = Executor(server.services.database)
+    flow = server.services.workflows.get(ok(business.owner.get(f'/api/apps/{business.id}'))['workflow_id'])
+    finished(executor, LocalEngine(executor).start(flow, 'test', 'once', []))
+    for _ in range(2):
+        found = [r['values'] for r in business.rows('reminder', sort='customer')]
+        assert [(r['customer'], r['amount'], r['said'], r['result']) for r in found] == [
+            ('Ada', 12, 'Remind Ada', 'Completed'), ('Bo', 7.5, 'Remind Bo', 'Completed'),
+        ]  # fmt: skip
 
 
 @pytest.mark.parametrize('text', [

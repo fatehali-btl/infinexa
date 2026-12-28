@@ -1,5 +1,6 @@
 """What became of a step. Shared by operations, engines and screens. The values are stored and must not change."""
 
+from collections.abc import Iterable
 from enum import StrEnum
 
 
@@ -21,6 +22,17 @@ class Status(StrEnum):
 
 
 SUCCESS = frozenset({Status.COMPLETED, Status.UP_TO_DATE, Status.PREVIEW, Status.NOT_APPLICABLE})
+# Worked, or was found to need nothing. Not done again when the rest is tried again.
+DONE = SUCCESS | {Status.KNOWN}
 LIVE = frozenset({Status.PENDING, Status.RUNNING})
 # May be started again without a review. UNKNOWN is left out on purpose.
 RETRYABLE = frozenset({Status.CONFLICT, Status.FAILED, Status.SKIPPED, Status.CANCELLED})
+
+
+def combined(states: Iterable[Status]) -> Status:
+    """What became of a step that worked on several rows. The worst of them decides, so that nothing is overlooked."""
+    found = set(states)
+    for state in (Status.UNKNOWN, Status.FAILED, Status.CANCELLED, Status.SKIPPED):
+        if state in found or (state is Status.FAILED and Status.CONFLICT in found):
+            return state
+    return Status.COMPLETED if not found or found & SUCCESS else Status.KNOWN

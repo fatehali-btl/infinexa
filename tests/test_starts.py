@@ -20,7 +20,6 @@ from infinexa.domain import apps, validation
 from infinexa.domain.apps import App, AppStep, BadApp
 from infinexa.domain.workflow import FileTrigger, GitTrigger, HookTrigger, Owner, RunTrigger, ScheduleTrigger, Step, SystemTrigger, Workflow
 from infinexa.engine.local import LocalEngine
-from infinexa.kernel.encoding import digest, encode
 from infinexa.kernel.link import HEADER
 from infinexa.kernel.vault import MemoryVault
 from infinexa.persistence.people import People
@@ -158,9 +157,8 @@ def test_a_key_belongs_to_an_app_that_waits_for_one(studio, tmp_path):
 def test_an_old_approval_of_a_file_start_stays_valid(tmp_path):
     """The new setting must not ask again for what has not changed."""
     flow = look(FileTrigger(folder='D:\\In'), 'D:\\Out')
-    before = flow.model_dump(mode='json', exclude={'name', 'description'})
-    del before['trigger']['event'], before['steps'][0]['title']
-    assert flow.behaviour() == digest(encode(before)), 'the fingerprint from before there was this setting'
+    # Worked out with the code of before there were events and steps for each found row, so it must never change.
+    assert flow.behaviour() == '27a1a7c0821ffd51bdbcfc989ae40ec1f08a7b6f5bb98b6d11e39179302c593e'
     assert flow.behaviour() != look(FileTrigger(folder='D:\\In', event='Deleted file'), 'D:\\Out').behaviour()
 
 

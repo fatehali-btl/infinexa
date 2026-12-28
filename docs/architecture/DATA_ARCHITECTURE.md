@@ -14,6 +14,7 @@ Nothing is shared with AutoPilotStudio.
 | `remembered` | Fingerprints of what an app has handled, to find duplicates |
 | `runs` | One row for each start. `start_key` is unique for good: a schedule time or a set of files cannot start twice |
 | `run_steps` | The ledger: written before a step acts and after it ended, with the data that charts and later steps use |
+| `run_rows` | The same for each row or file of a step that runs for several. All are written before the first one is done |
 | `watching` | Until when schedules and files were handled |
 | `engine_links` | The workflow in n8n |
 | `conversations`, `messages` | Chats with their draft |

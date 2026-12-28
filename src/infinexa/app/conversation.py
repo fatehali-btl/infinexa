@@ -263,7 +263,7 @@ class Conversation:
             return '\n'.join(lines)
         for step in made.app.steps:
             c = CATALOGUE[step.capability]
-            each = f' for each of the {(c.many or "items").lower()}' if step.each else ''
+            each = f' for each of the {(c.many or "items").lower()}' if step.each else f' for each one found, {step.most} at most' if step.over else ''
             late = {'failure': ', only if something did not work', 'always': ', in any case'}.get(step.when, '')
             lines.append(f'- **{c.title}**{each}{late}. {c.summary}')
         with contextlib.suppress(BadApp, ValueError):

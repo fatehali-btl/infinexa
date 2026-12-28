@@ -602,7 +602,7 @@ def create(host: Host) -> FastAPI:
     def capabilities(who: Member = view) -> list:
         return [
             {'id': c.id, 'title': c.title, 'icon': c.icon, 'category': c.category, 'summary': c.summary, 'access': c.access, 'risk': c.risk,
-             'needs_files': c.needs_files, 'gives_files': c.gives_files, 'runs_on': c.runs_on, 'extension': c.extension,
+             'needs_files': c.needs_files, 'gives_files': c.gives_files, 'gives_rows': c.gives_rows, 'runs_on': c.runs_on, 'extension': c.extension,
              'params': [{'name': p.name, 'label': p.label, 'kind': p.kind, 'options': p.options, 'required': p.required} for p in c.params],
              'outputs': [{'name': o.name, 'label': o.label, 'kind': o.kind} for o in c.outputs]}
             for c in CATALOGUE.values()
@@ -674,9 +674,9 @@ def create(host: Host) -> FastAPI:
         return {}
 
     @app.post('/api/runs/{ident}/steps/{step}/settle')
-    def settle(ident: str, step: str, body: Switch, who: Member = run) -> dict:
-        """on: it took effect."""
-        studio.settle(who.workspace, ident, step, body.on, who.name)
+    def settle(ident: str, step: str, body: Switch, who: Member = run, row: int = 0) -> dict:
+        """on: it took effect. row says which one, for a step that ran for several."""
+        studio.settle(who.workspace, ident, step, body.on, who.name, row)
         return {}
 
     @app.post('/api/runs/{ident}/cancel')

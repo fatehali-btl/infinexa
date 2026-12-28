@@ -125,6 +125,11 @@ class Services:
     def settings_of(self, workflow: Workflow, ident: str) -> str:
         """One line about the settings of a step, with the name of the app that it runs."""
         step = workflow.step(ident)
+        if step.over:
+            giver = None if step.over == FROM_TRIGGER else workflow.step(step.over)
+            source = (giver.title or CATALOGUE[giver.capability].title) if giver and giver.capability in CATALOGUE else 'the start'
+            own = describe(workflow, ident)
+            return f'For each one found by “{source}”, {step.most} at most' + (f': {own}' if own else '')
         if step.capability != OTHER_APP:
             return describe(workflow, ident)
         other = self._other(step)
@@ -151,7 +156,7 @@ class Services:
             other = self._other(step)
             if other is None:
                 found.append(validation.Problem('The app to run no longer exists.', step.id, 'app'))
-            elif any(s.files_from == FROM_TRIGGER for s in other.workflow.steps):
+            elif any(FROM_TRIGGER in (s.files_from, s.over) for s in other.workflow.steps):
                 text = f'“{other.workflow.name}” works with the files that start it, so it cannot be a step.'
                 found.append(validation.Problem(text, step.id, 'app'))
             elif self.changed(other):
@@ -256,7 +261,7 @@ class Services:
             if runs:
                 old = "finished is not null and finished<? and state<>'Unknown'"
                 limit = time.time() - runs * 86400
-                for table in ('run_steps', 'decisions', 'notices'):
+                for table in ('run_steps', 'run_rows', 'decisions', 'notices'):
                     c.execute(f'delete from {table} where run in (select id from runs where {old})', (limit,))
                 gone += c.execute(f'delete from runs where {old}', (limit,)).rowcount
             if chats:
@@ -329,6 +334,10 @@ class Services:
         title = workflow.step(bad.step).title or CATALOGUE[workflow.step(bad.step).capability].title
         if bad.state == 'Conflict':
             return f'“{title}” stopped, because both branches changed the same lines. Your branch is unchanged. Merge it by hand, then run this again.'
+        rows = self.runs.rows(run.id, bad.step).get(bad.step, [])
+        if failed := [r for r in rows if r.state in ('Failed', 'Conflict')]:
+            why = failed[0].detail.strip().splitlines()[-1] if failed[0].detail.strip() else 'No reason was given.'
+            return f'“{title}” did not work for {len(failed)} of {len(rows)}. {failed[0].title}: {why}'
         reason = bad.detail.strip().splitlines()[-1] if bad.detail.strip() else 'No reason was given.'
         return f'“{title}” did not work. {reason}'
 

@@ -96,6 +96,8 @@ class Capability:
     outputs: tuple[Output, ...] = ()
     # The extension that brought it, and its declared action. Empty for what is built in.
     extension: str = ''
+    # Hands on rows with named values, for a step that runs for each of them.
+    gives_rows: bool = False
     action: dict[str, Any] | None = None
     # What an approval is tied to besides the settings, so that a changed action asks again.
     fingerprint: str = ''
@@ -160,6 +162,13 @@ DESKTOP = (
         (Param('columns', 'Columns that must exist, separated by commas', 'text', ''),),
         gives_files=True, needs_files=True, repeatable=True, verbs='check validate', objects='excel csv spreadsheet spreadsheets columns',
         words='validate excel csv spreadsheet columns check xlsx',
+    ),
+    Capability(
+        'files.read_rows', 'Read rows of a spreadsheet', 'list', 'Files', 'Hand on the rows of Excel or CSV files, so that later steps run for each row.',
+        'Reads the files. The columns you name are kept in the history of this computer.', Risk.READ,
+        (Param('columns', 'Columns to hand on, separated by commas', 'text', required=True),),
+        needs_files=True, gives_rows=True, repeatable=True, verbs='read', objects='rows lines entries',
+        outputs=(Output('count', 'Rows', 'number'),), words='excel csv spreadsheet rows lines each entry read xlsx',
     ),
     Capability(
         'files.folder_sizes', 'Measure subfolders', 'chart', 'Files', 'Show how much space each subfolder uses.',

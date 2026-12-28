@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
-from infinexa.domain.capabilities import CATALOGUE, SEVERITY, UNAVAILABLE, Capability, Param, Risk
+from infinexa.domain.capabilities import CATALOGUE, OTHER_APP, SEVERITY, UNAVAILABLE, Capability, Param, Risk
 from infinexa.domain.workflow import FROM_TRIGGER, FileTrigger, GitTrigger, Owner, RunTrigger, ScheduleTrigger, Step, Workflow
 from infinexa.kernel.redaction import clean
 from infinexa.scheduling import calendar
@@ -14,8 +14,12 @@ from infinexa.scheduling import calendar
 # [[step]] is the result text of an earlier step, [[step.value]] one of the values it hands on.
 MENTION = re.compile(r'\[\[([a-z][a-z0-9_]{0,39})(?:\.([a-z][A-Za-z0-9_]{0,39}))?\]\]')
 
+# [[row.Name]] is a value of the row or file that a step runs for.
+ROW = re.compile(r'\[\[row\.([^\[\]\n]{1,60})\]\]')
+OF_A_FILE = ('name', 'path', 'folder')
 
-def valid_ref(name):
+
+def valid_ref(name: str) -> bool:
     """True for a branch or remote name that Git cannot read as an option or a path."""
     return (
         bool(re.fullmatch(r'[\w][\w./-]*', name))
@@ -100,7 +104,7 @@ def _trigger(workflow: Workflow, check_resources: bool) -> list[Problem]:
             return [Problem(f'The folder to watch does not exist: {trigger.folder}', FROM_TRIGGER, 'folder')]
         if _bad_pattern(trigger.pattern):
             return [Problem('Enter a file name pattern, for example *.xlsx.', FROM_TRIGGER, 'pattern')]
-        if trigger.event == 'Deleted file' and any(s.files_from == FROM_TRIGGER for s in workflow.steps):
+        if trigger.event == 'Deleted file' and any(FROM_TRIGGER in (s.files_from, s.over) for s in workflow.steps):
             return [Problem('A deleted file is gone, so no step can work with it.', FROM_TRIGGER, 'event')]
         for step in workflow.steps:
             # A result that lands in the watched folder would start the workflow again and again.
@@ -135,13 +139,15 @@ def _step(workflow: Workflow, step: Step, check_resources: bool) -> list[Problem
         found.append(Problem('In n8n a step can follow only one other step.', step.id))
     if step.retries and not capability.repeatable:
         found.append(Problem(f'{capability.title} changes something, so it is never repeated by itself.', step.id, 'retries'))
-    found += _files(workflow, step, capability)
+    found += _over(workflow, step, capability) if step.over else _files(workflow, step, capability)
     for name in step.params.keys() - {p.name for p in capability.params}:
         found.append(Problem(f'{capability.title} has no setting called {name}.', step.id, name))
     for param in capability.params:
         if problem := _value(step.id, capability, param, step.params.get(param.name, param.default), check_resources):
             found.append(problem)
     found += _mentions(workflow, step, capability)
+    if not step.over and any(isinstance(v, str) and ROW.search(v) for v in step.params.values()) and not any(s.id == 'row' for s in workflow.steps):
+        found.append(Problem(f'{capability.title}: a value of a row can be used only by a step that runs for each row.', step.id, 'over'))
     if not found and check_resources:
         found += _together(step)
     return found
@@ -152,6 +158,52 @@ def _found(workflow: Workflow, step: Step) -> list[Problem]:
         return [Problem('In a workflow of n8n a step cannot depend on whether files were found.', step.id, 'when')]
     givers = [CATALOGUE[s.capability].gives_files for s in workflow.steps if s.id in step.after and s.capability in CATALOGUE]
     return [] if givers and all(givers) else [Problem('Only a step that finds or makes files can be asked whether there were any.', step.id, 'when')]
+
+
+def hands_files(workflow: Workflow, source: str) -> bool:
+    """Whether what a step finds are files. One that runs for each file hands on the files that it worked for."""
+    if source == FROM_TRIGGER:
+        return isinstance(workflow.trigger, FileTrigger)
+    giver = next((s for s in workflow.steps if s.id == source), None)
+    if giver is None or giver.capability not in CATALOGUE:
+        return False
+    return CATALOGUE[giver.capability].gives_files or (giver.over not in ('', source) and hands_files(workflow, giver.over))
+
+
+def values_of(workflow: Workflow, source: str) -> set[str]:
+    """The names of the values that each row or file from there has."""
+    giver = next((s for s in workflow.steps if s.id == source), None)
+    names: set[str] = {*OF_A_FILE} if hands_files(workflow, source) else set()
+    if giver is None or giver.capability not in CATALOGUE:
+        return names
+    if CATALOGUE[giver.capability].gives_rows:
+        names |= {c.strip() for c in str(giver.params.get('columns', '')).split(',') if c.strip()}
+    if giver.over and giver.over != source:
+        names |= values_of(workflow, giver.over) | {o.name for o in CATALOGUE[giver.capability].outputs}
+    return names
+
+
+def _over(workflow: Workflow, step: Step, capability: Capability) -> list[Problem]:
+    """A step that runs for each row or file that was found."""
+    if workflow.owner is Owner.N8N or capability.runs_on == 'n8n':
+        return [Problem('In a workflow of n8n a step cannot run for each row that was found.', step.id, 'over')]
+    if step.capability == OTHER_APP:
+        return [Problem('Another app takes nothing from a row, so it cannot run for each of them.', step.id, 'over')]
+    if step.over != FROM_TRIGGER and step.over not in step.after:
+        return [Problem('A step can run for each row only of the step it follows.', step.id, 'over')]
+    names = values_of(workflow, step.over)
+    if not names:
+        return [Problem('This step does not find rows or files, so nothing can run for each of them.', step.id, 'over')]
+    found = []
+    if not step.most:
+        found.append(Problem('Say for how many rows this step may run at most.', step.id, 'most', missing=True))
+    if capability.needs_files and not hands_files(workflow, step.over):
+        found.append(Problem(f'{capability.title} needs files, and these rows are no files.', step.id, 'over'))
+    used = {n for v in step.params.values() if isinstance(v, str) for n in ROW.findall(v)}
+    if not used and not capability.needs_files:
+        found.append(Problem(f'{capability.title} would do the same for each row. Use a value of the row, for example [[row.{min(names)}]].', step.id, 'over'))
+    found += [Problem(f'{capability.title}: a row has no “{n}”. It has: {", ".join(sorted(names))}.', step.id) for n in sorted(used - names)]
+    return found
 
 
 def _files(workflow: Workflow, step: Step, capability: Capability) -> list[Problem]:
@@ -192,7 +244,8 @@ def _mentions(workflow: Workflow, step: Step, capability: Capability) -> list[Pr
 
 
 def references(step: Step) -> set[tuple[str, str]]:
-    return {pair for value in step.params.values() if isinstance(value, str) for pair in MENTION.findall(value)}
+    texts = [v for v in step.params.values() if isinstance(v, str)]
+    return {pair for text in texts for pair in MENTION.findall(ROW.sub('', text) if step.over else text)}
 
 
 def mentions(step: Step) -> set[str]:
@@ -246,7 +299,7 @@ def _value(ident: str, capability: Capability, param: Param, value: Any, check_r
     # n8n reads text that starts with = or holds {{ }} as code.
     if capability.runs_on == 'n8n' and isinstance(value, str) and (value.startswith('=') or re.search(r'\{\{|\}\}', value)):
         return wrong(f'{param.label} must be plain text. Expressions are not allowed.')
-    if param.kind != 'code' and isinstance(value, str) and param.kind not in ('text', 'long_text') and MENTION.search(value):
+    if param.kind != 'code' and isinstance(value, str) and param.kind not in ('text', 'long_text') and (MENTION.search(value) or ROW.search(value)):
         return wrong(f'{param.label} cannot contain the result of another step.')
     if param.kind != 'code' and isinstance(value, str) and clean(value) != value:
         return wrong(f'{param.label} looks like it contains a password or key. Keep those in Credentials.')

@@ -117,6 +117,13 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
         """create table templates(id text primary key, workspace text not null references workspaces, project text references projects, name text not null,
             body text not null, author text not null, created real not null)""",
     ),
+    # One result for each row or file that a step ran for, and which earlier run a run repeats.
+    (
+        """create table run_rows(run text not null references runs, step text not null, n integer not null, title text not null, value text not null,
+            state text not null, detail text not null default '', files text not null default '[]', data text not null default '{}',
+            started real, finished real, primary key(run, step, n))""",
+        'alter table runs add column repeats text',
+    ),
 )
 
 

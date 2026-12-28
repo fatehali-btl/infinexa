@@ -2,6 +2,9 @@
 
 ## 0.6, being made
 
+- **A step can run for each file or row that an earlier one found**, up to a number you set. Each has its own result, and trying again does only what did not work. “Ask me first” can ask about each, and only what you agree to goes on.
+- **Read rows of a spreadsheet** hands on the columns you name.
+- Trying again also does the steps that were left out because of the failure (BUG-070).
 - **An app can run another one as a step.** The approval shows everything both do and asks again when either changes. Stop, failures and unknown results go through, and trying again goes on inside the other app.
 - An approval shows the text of a notification or question. Names under the pointer can be read better in the dark theme.
 - **Answers appear while they are written**, up to 60 times a second instead of 6, and the first words come a second earlier. The chat shows what is really being done, stops at once, and keeps what came when an answer breaks off.

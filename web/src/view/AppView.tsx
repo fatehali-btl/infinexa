@@ -30,6 +30,23 @@ export function OtherRun({ step }: { step: RunStep }) {
   return step.other ? <Button size="small" icon={<OpenRegular />} style={{ margin: '8px 0' }} onClick={() => go(`/activity/${step.other?.run}`)}>Open the run of {step.other.name}</Button> : null;
 }
 
+/** What became of each row of a step, the problems first. */
+function Rows({ step }: { step: RunStep }) {
+  const [all, setAll] = useState(false);
+  const rows = [...(step.rows ?? [])].sort((a, b) => RANK[a.group] - RANK[b.group] || a.n - b.n);
+  const count = (...groups: Group[]) => rows.filter((r) => groups.includes(r.group)).length;
+  const shown = all ? rows : rows.slice(0, 20);
+  return (
+    <div style={{ padding: '8px 0 12px' }}>
+      <Soft>{[`${rows.length} ${rows.length === 1 ? 'row' : 'rows'}`, `${count('good')} worked`, count('bad') && `${count('bad')} with a problem`, count('warning', 'neutral') && `${count('warning', 'neutral')} not done`, count('busy', 'waiting') && `${count('busy', 'waiting')} to go`].filter(Boolean).join(', ')}</Soft>
+      <Table size="small" aria-label={`Rows of ${step.title}`}><TableBody>
+        {shown.map((r) => <TableRow key={r.n}><TableCell style={{ width: '35%', overflowWrap: 'anywhere' }}>{r.title}</TableCell><TableCell style={{ width: 150 }}><StateMark group={r.group} text={r.state} /></TableCell><TableCell style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}><Soft>{r.detail}</Soft></TableCell></TableRow>)}
+      </TableBody></Table>
+      {rows.length > shown.length && <Button size="small" appearance="subtle" onClick={() => setAll(true)}>Show all {rows.length} rows</Button>}
+    </div>
+  );
+}
+
 function Results({ block, run }: { block: Extract<Block, { component: 'results' }>; run: Run | null }) {
   const s = useStyles();
   const [find, setFind] = useState('');
@@ -54,12 +71,12 @@ function Results({ block, run }: { block: Extract<Block, { component: 'results' 
             {steps.map((x) => (
               <Fragment key={x.id}>
                 <TableRow className={mergeClasses(x.group === 'bad' && s.bad)}>
-                  <TableCell className={s.first}><Button appearance="transparent" size="small" style={{ justifyContent: 'flex-start', textAlign: 'left' }} aria-expanded={open === x.id} onClick={() => setOpen(open === x.id ? null : x.id)}>{x.title}</Button></TableCell>
+                  <TableCell className={s.first}><Button appearance="transparent" size="small" style={{ justifyContent: 'flex-start', textAlign: 'left' }} aria-expanded={open === x.id} onClick={() => setOpen(open === x.id ? null : x.id)}>{x.title}{!!x.rows?.length && `, ${x.rows.length} ${x.rows.length === 1 ? 'row' : 'rows'}`}</Button></TableCell>
                   <TableCell><StateMark group={x.group} text={x.state} /></TableCell>
                   {values.map((v) => <TableCell key={v}>{show(x.data[v])}{x.data[v] !== undefined && LABELS[v]?.[1] ? ` ${LABELS[v][1]}` : ''}</TableCell>)}
                   <TableCell>{x.started && x.finished ? lasted(x.finished - x.started) : ''}</TableCell>
                 </TableRow>
-                {open === x.id && <TableRow><TableCell colSpan={3 + values.length}><pre className={s.detail}>{x.detail || 'Nothing was reported.'}</pre>{x.other && <OtherRun step={x} />}</TableCell></TableRow>}
+                {open === x.id && <TableRow><TableCell colSpan={3 + values.length}>{x.rows?.length ? <Rows step={x} /> : <pre className={s.detail}>{x.detail || 'Nothing was reported.'}</pre>}{x.other && <OtherRun step={x} />}</TableCell></TableRow>}
               </Fragment>
             ))}
           </TableBody>

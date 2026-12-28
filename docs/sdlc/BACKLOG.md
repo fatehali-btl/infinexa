@@ -133,6 +133,9 @@ All are fixed and have a test unless noted.
 | BUG-067 | In the dark theme the name of a table row under the pointer was too weak to read (3 to 1). Links had the same colour. Found by the check of `nested.spec.ts`; `units.test.ts` measures it now for every accent |
 | BUG-068 | An approval showed an empty line instead of the text of a notification or question |
 | BUG-069 | An app shared with another workspace took along folders that were written into a step instead of asked for. They are asked again now, as in exported files |
+| TASK-303 | Done: a step for each found row or file, and reading rows of a spreadsheet. `test_found_rows.py`, `rows.spec.ts`. Not in workflows of n8n, which refuse it in words |
+| BUG-070 | Trying again took over a step that had been left out because an earlier one failed as if it had worked, so it never ran. `test_trying_again_repeats_only_the_rows_that_failed` |
+| BUG-071 | After trying again, an app that keeps records added a second record for each step that had worked the first time |
 
 ## Open defects
 
@@ -146,7 +149,6 @@ The phases and their state are in the [roadmap](ROADMAP.md). What can be done ne
 
 | ID | Task | Accepted when |
 |---|---|---|
-| TASK-303 | A step for each row that an earlier step found, bounded | A limit is needed, each row has its own result, trying again repeats only failed rows |
 | TASK-305 | A proposed correction for a failed run | It is a draft with a comparison and needs approval like any change |
 | TASK-306 | Backup and restore by a person | Restored in an empty data folder, keys are asked for again |
 | TASK-307 | Summaries of long chats | Measured first: what is lost by leaving out old turns |

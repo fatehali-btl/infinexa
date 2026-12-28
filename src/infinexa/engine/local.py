@@ -14,7 +14,7 @@ from infinexa.agent.executor import Executor
 from infinexa.domain.workflow import Owner, Step, Workflow
 from infinexa.engine.port import Health
 from infinexa.kernel.status import SUCCESS, Status
-from infinexa.persistence.runs import Run, RunState
+from infinexa.persistence.runs import TAKEN_OVER, Run, RunState
 from infinexa.persistence.workflows import Saved
 
 log = logging.getLogger(__name__)
@@ -57,10 +57,8 @@ class LocalEngine:
 
     def start(self, saved: Saved, reason: str, start_key: str, files: list[str], retry: str = '') -> str:
         workflow = self._executor.check_approval(saved.id, saved.version)
-        run = self._executor.runs.begin(saved.id, saved.version, workflow, reason, start_key, files=files)
+        run = self._executor.runs.begin(saved.id, saved.version, workflow, reason, start_key, files=files, repeats=retry or None)
         thread = threading.Thread(target=self._work, args=(run, workflow, retry), name=f'run-{run[:8]}')
-        if retry:
-            self._executor.repeats[run] = retry
         # Steps start runs as well, so two may come at once.
         with self._lock:
             self._threads = {t for t in self._threads if t.is_alive()} | {thread}
@@ -76,7 +74,6 @@ class LocalEngine:
             problem = f'The run stopped because of a fault: {error}'
         state = RunState.CANCELLED if self._executor.cancelled(run) and not problem else None
         self._executor.runs.finish(run, problem, state if state and self._clean_stop(run) else None)
-        self._executor.repeats.pop(run, None)
         self._finished(self._executor.runs.get(run))
 
     def _clean_stop(self, run: str) -> bool:
@@ -86,8 +83,11 @@ class LocalEngine:
         """Steps that worked in an earlier run keep their result and are not done again."""
         found = {}
         for step in self._executor.runs.steps(earlier):
-            if step.state in SUCCESS:
-                self._executor.runs.close_step(run, step.step, step.state, f'Done in the earlier run.\n{step.detail}', step.files, step.data)
+            # One that was not needed then may be needed now that the step before it works.
+            if step.state in SUCCESS and step.state is not Status.NOT_APPLICABLE:
+                self._executor.runs.close_step(
+                    run, step.step, step.state, f'{TAKEN_OVER}\n{step.detail.removeprefix(TAKEN_OVER).lstrip()}', step.files, step.data
+                )
                 found[step.step] = step.state
         return found
 

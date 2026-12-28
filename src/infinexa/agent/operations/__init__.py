@@ -18,6 +18,7 @@ OPERATIONS: dict[str, Operation] = {
     'files.copy': files.copy_files,
     'files.move': files.move_files,
     'files.check_table': tables.check_tables,
+    'files.read_rows': tables.read_rows,
     'files.folder_sizes': files.folder_sizes,
     'system.disk_space': monitoring.disk_space,
     'git.status': git.git_status,

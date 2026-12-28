@@ -14,6 +14,8 @@ from infinexa.kernel.encoding import digest, encode
 SCHEMA_VERSION = 1
 IDENT = re.compile(r'[a-z][a-z0-9_]{0,39}')
 FROM_TRIGGER = 'trigger'
+# The most rows or files that one step can be run for.
+MOST_FOUND = 500
 
 
 class Owner(StrEnum):
@@ -94,6 +96,9 @@ class Step(_Strict):
     when: When = 'success'
     # Where a step that works on files takes them from: an earlier step, or the trigger.
     files_from: str = ''
+    # Run once for each row or file that an earlier step found, or that the trigger hands on, and for how many at most.
+    over: str = ''
+    most: int = Field(default=0, ge=0, le=MOST_FOUND)
     timeout: int = Field(default=600, ge=5, le=14400)
     retries: int = Field(default=0, ge=0, le=5)
 
@@ -120,11 +125,20 @@ class Workflow(_Strict):
         return next(step for step in self.steps if step.id == ident)
 
     def canonical(self) -> str:
-        return encode(self.model_dump(mode='json'))
+        return encode(self._body())
+
+    def _body(self) -> dict[str, Any]:
+        """Without what a step does not use and earlier versions did not know, so that what was saved and approved before stays the same."""
+        body = self.model_dump(mode='json')
+        for step in body['steps']:
+            if not step['over']:
+                del step['over'], step['most']
+        return body
 
     def behaviour(self) -> str:
         """Fingerprint of everything that changes what happens. Names and descriptions are left out."""
-        body = self.model_dump(mode='json', exclude={'name', 'description'})
+        body = self._body()
+        del body['name'], body['description']
         for step in body['steps']:
             step.pop('title')
         # Approvals from before there was a choice of events stay valid.

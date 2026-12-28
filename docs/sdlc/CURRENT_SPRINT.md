@@ -14,6 +14,7 @@
 | **Conversation that is really live** (priority of the owner) | Verified, also in the built program and once with Claude Code |
 | Pictures of every change, gallery | Verified |
 | Phase 8, an app as a step of another one (TASK-302) | Verified |
-| Next | TASK-303, then TASK-305 in the [backlog](BACKLOG.md) |
+| Phase 8, a step for each found row (TASK-303) | Verified |
+| Next | TASK-305, then TASK-306 in the [backlog](BACKLOG.md) |
 
 Sprints 1 to 4 (0.1 to 0.5) are finished, except what waits for a person: TASK-101, 109, 110, 208 and 209 in the [blockers](../progress/BLOCKERS.md).

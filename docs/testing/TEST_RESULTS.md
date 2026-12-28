@@ -110,4 +110,13 @@ An app as a step of another one (TASK-302), on the working tree after `d4afd41`:
 | After the full run | The mark for a shortened text in an approval and one test for sharing were added. `test_other_app.py`, `test_starts.py`, `test_ui.py` and `nested.spec.ts` ran again and passed |
 | Package | Not built with this |
 
+A step for each found row (TASK-303), on the working tree after `c243b24`:
+
+| Check | Result |
+|---|---|
+| `check.py all` | 85 browser tests passed. 518 Python passed and 1 failed: the test of old approvals worked out the old fingerprint from today's fields. The code of `c243b24` and today's give the same one, which the test names now |
+| `test_n8n_live.py` with a real n8n | Passed: 17 of 17 |
+| All Python tests again, at the same time as three n8n | 518 passed, 1 failed: `test_guard.py` waited more than 10 seconds for a new process. That code was not changed. Afterwards the file passed three times and all 94 tests with whole processes passed, without n8n beside them. The load is the likely cause, not a proven one |
+| Package, and a real model that plans such a step | Not tried |
+
 **Not tried:** a live AI with the changed prompt (memory and project), real business accounts, a second computer, and everything in [INTERACTIVE](INTERACTIVE.md).
