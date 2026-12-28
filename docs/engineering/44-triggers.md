@@ -1,9 +1,9 @@
 ---
 covers: 44 triggers
 paths:
-  - "src/autopilot_next/scheduling/**"
-  - "src/autopilot_next/domain/workflow.py"
-  - "src/autopilot_next/agent/server.py"
+  - "src/infinexa/scheduling/**"
+  - "src/infinexa/domain/workflow.py"
+  - "src/infinexa/agent/server.py"
 checks:
   - python scripts/quiet.py python -m pytest tests/test_starts.py tests/test_scheduling.py -n 6 -q
 ---

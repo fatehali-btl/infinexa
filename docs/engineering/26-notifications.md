@@ -3,7 +3,7 @@ covers: 26 notifications
 paths:
   - "web/src/App.tsx"
   - "web/src/times.ts"
-  - "src/autopilot_next/agent/operations/control.py"
+  - "src/infinexa/agent/operations/control.py"
 checks:
   - npm --prefix web test
   - python scripts/quiet.py npm --prefix web run e2e -- chat

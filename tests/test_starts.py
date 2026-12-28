@@ -7,25 +7,25 @@ import time
 import httpx
 import pytest
 
-from autopilot_next.agent.bindings import head
-from autopilot_next.agent.executor import Executor
-from autopilot_next.agent.operations.control import fits
-from autopilot_next.agent.server import AgentServer
-from autopilot_next.ai import composer
-from autopilot_next.app import suggestions
-from autopilot_next.app.services import Services
-from autopilot_next.app.studio import Studio
-from autopilot_next.domain import apps, validation
-from autopilot_next.domain.apps import BadApp
-from autopilot_next.domain.workflow import FileTrigger, GitTrigger, HookTrigger, Owner, RunTrigger, ScheduleTrigger, Step, SystemTrigger, Workflow
-from autopilot_next.engine.local import LocalEngine
-from autopilot_next.kernel.encoding import digest, encode
-from autopilot_next.kernel.link import HEADER
-from autopilot_next.kernel.vault import MemoryVault
-from autopilot_next.persistence.people import People
-from autopilot_next.persistence.runs import RunState
-from autopilot_next.scheduling.scheduler import Scheduler
 from helpers import approved, commit, finished, repository
+from infinexa.agent.bindings import head
+from infinexa.agent.executor import Executor
+from infinexa.agent.operations.control import fits
+from infinexa.agent.server import AgentServer
+from infinexa.ai import composer
+from infinexa.app import suggestions
+from infinexa.app.services import Services
+from infinexa.app.studio import Studio
+from infinexa.domain import apps, validation
+from infinexa.domain.apps import BadApp
+from infinexa.domain.workflow import FileTrigger, GitTrigger, HookTrigger, Owner, RunTrigger, ScheduleTrigger, Step, SystemTrigger, Workflow
+from infinexa.engine.local import LocalEngine
+from infinexa.kernel.encoding import digest, encode
+from infinexa.kernel.link import HEADER
+from infinexa.kernel.vault import MemoryVault
+from infinexa.persistence.people import People
+from infinexa.persistence.runs import RunState
+from infinexa.scheduling.scheduler import Scheduler
 
 
 class World:

@@ -2,7 +2,7 @@
 paths:
   - "web/src/App.tsx"
   - "web/src/times.ts"
-  - "src/autopilot_next/agent/operations/control.py"
+  - "src/infinexa/agent/operations/control.py"
 ---
 <!-- Made by scripts/rules.py from docs/engineering. Change the rule, then run: python scripts/rules.py write -->
 

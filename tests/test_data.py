@@ -12,15 +12,15 @@ from datetime import date
 
 import pytest
 
-from autopilot_next.agent.executor import Executor
-from autopilot_next.ai import records_prompt
-from autopilot_next.ai.providers import Billing
-from autopilot_next.domain import data as records
-from autopilot_next.domain import formula
-from autopilot_next.domain.roles import Role
-from autopilot_next.engine.local import LocalEngine
 from data_apps import YEAR, day, expenses, inventory, leave, monday, monitoring, with_half_days
 from helpers import finished
+from infinexa.agent.executor import Executor
+from infinexa.ai import records_prompt
+from infinexa.ai.providers import Billing
+from infinexa.domain import data as records
+from infinexa.domain import formula
+from infinexa.domain.roles import Role
+from infinexa.engine.local import LocalEngine
 from test_server import Server, ask
 
 
@@ -340,7 +340,7 @@ def test_the_chosen_assistant_answers_what_the_rules_do_not_cover_and_each_answe
     assert len(model.asked) == 1 and chat['messages'][-1]['extra']['by'] == 'Simulated model'
     assert chat['draft']['values'] == before, 'The schedule of the app is not what the wish was about.'
     chat = ask(client, 'Run it every day at 6 PM', chat['id'])
-    assert len(model.asked) == 1 and chat['messages'][-1]['extra']['by'] == 'AutoPilot Studio'
+    assert len(model.asked) == 1 and chat['messages'][-1]['extra']['by'] == 'Infinexa'
     assert chat['draft']['values'] != before
 
 

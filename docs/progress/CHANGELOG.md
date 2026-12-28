@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.5.0, 2026-12-28
+
+Not released.
+
+- The product is called **Infinexa** now, before AutoPilot Studio Next ([ADR-012](../decisions/ADR-012-infinexa.md)). Entries below use the name of their time.
+- The first start takes over the data of the earlier name: apps, chats, memory, schedules, history, settings, extensions. The earlier data stay as they are, paused.
+- `Infinexa-Setup.exe`, an entry under Installed apps, and a way back to the earlier version.
+- The browser tab shows the square icon, and the page can be installed as an app of the browser.
+- Fixed: an update could leave half a program when a virus scanner held one of its files (BUG-040).
+- Fixed: two quick changes of a setting could end with the earlier one (BUG-042), and `dev.ps1` refused its commands (BUG-041).
+- Fixed: the seven days of a schedule needed two lines beside the drawing of the steps.
+
 ## 0.4.0, 2026-12-24
 
 Not released.

@@ -4,7 +4,7 @@ paths:
   - "web/src/pages/Chat.tsx"
   - "web/src/view/Safe.tsx"
   - "web/src/view/Surface.tsx"
-  - "src/autopilot_next/app/conversation.py"
+  - "src/infinexa/app/conversation.py"
 checks:
   - python scripts/quiet.py python -m pytest tests/test_ai.py tests/test_starts.py -n 6 -q
   - python scripts/quiet.py npm --prefix web run e2e -- chat journey

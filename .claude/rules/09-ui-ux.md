@@ -1,7 +1,7 @@
 ---
 paths:
   - "web/src/**"
-  - "src/autopilot_next/ui/**"
+  - "src/infinexa/ui/**"
 ---
 <!-- Made by scripts/rules.py from docs/engineering. Change the rule, then run: python scripts/rules.py write -->
 

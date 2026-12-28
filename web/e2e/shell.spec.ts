@@ -68,7 +68,7 @@ test('changes that are not saved are not lost by leaving', async ({ app }) => {
   await app.getByRole('tab', { name: 'Definition' }).click();
   const code = app.getByRole('textbox', { name: 'Definition' });
   const text = await code.inputValue();
-  await code.fill(text.replace('"autopilot-app/1"', '"autopilot-app/9"'));
+  await code.fill(text.replace('"infinexa-app/1"', '"infinexa-app/9"'));
   await app.getByRole('button', { name: 'Check and use' }).click();
   await expect(app.getByRole('group').filter({ hasText: /format/i }).first()).toBeVisible();
 });

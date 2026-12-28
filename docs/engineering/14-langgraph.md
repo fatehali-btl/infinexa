@@ -1,7 +1,7 @@
 ---
 covers: 14 LangGraph
 paths:
-  - "src/autopilot_next/ai/**"
+  - "src/infinexa/ai/**"
 checks:
   - python scripts/quiet.py python -m pytest tests/test_ai.py -n 6 -q
 ---

@@ -1,7 +1,7 @@
 ---
 paths:
   - "web/src/**"
-  - "src/autopilot_next/ai/composer.py"
+  - "src/infinexa/ai/composer.py"
 ---
 <!-- Made by scripts/rules.py from docs/engineering. Change the rule, then run: python scripts/rules.py write -->
 

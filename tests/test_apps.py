@@ -2,15 +2,15 @@
 
 import pytest
 
-from autopilot_next.agent.operations.workbooks import process, read
-from autopilot_next.ai import composer
-from autopilot_next.ai.composer import change, compose
-from autopilot_next.domain import apps, validation
-from autopilot_next.domain.apps import App, BadApp
-from autopilot_next.domain.capabilities import CATALOGUE
-from autopilot_next.domain.templates import TEMPLATES
-from autopilot_next.engine.local import LocalEngine
 from helpers import finished, repository
+from infinexa.agent.operations.workbooks import process, read
+from infinexa.ai import composer
+from infinexa.ai.composer import change, compose
+from infinexa.domain import apps, validation
+from infinexa.domain.apps import App, BadApp
+from infinexa.domain.capabilities import CATALOGUE
+from infinexa.domain.templates import TEMPLATES
+from infinexa.engine.local import LocalEngine
 
 FIVE = 'I have five repositories. Every morning at 9 AM, reverse merge them, skip dirty repositories and show me a consolidated report.'
 

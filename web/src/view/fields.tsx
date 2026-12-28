@@ -16,6 +16,8 @@ const useStyles = makeStyles({
   fields: { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 340px), 1fr))', gap: '14px 20px', alignItems: 'start' },
   whole: { gridColumn: '1 / -1', minWidth: 0 },
   row: { display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' },
+  // A week stays on one line. The days become narrower where there is less room.
+  days: { display: 'grid', gridTemplateColumns: 'repeat(7, minmax(0, 64px))', gap: '6px', '& > button': { minWidth: 0, paddingLeft: '2px', paddingRight: '2px' } },
   grow: { flex: '1 1 160px', minWidth: 0 },
   list: { maxHeight: '340px', overflowY: 'auto', display: 'flex', flexDirection: 'column' },
   entry: { justifyContent: 'flex-start', fontWeight: tokens.fontWeightRegular },
@@ -249,7 +251,7 @@ export function ScheduleEditor({ value, onChange, disabled }: { value: Schedule;
             {how === 'own' && <Input aria-label="Cron expression" disabled={disabled} value={value.cron} onChange={(_, d) => onChange({ ...value, cron: d.value })} />}
           </div>
           {how === 'days' && (
-            <div className={s.row} role="group" aria-label="Days">
+            <div className={s.days} role="group" aria-label="Days">
               {DAYS.map((name, d) => {
                 const every = found?.days.length === 0;
                 const on = every || (found?.days.includes(d) ?? false);

@@ -1,7 +1,7 @@
 ---
 paths:
-  - "src/autopilot_next/server/**"
-  - "src/autopilot_next/app/**"
+  - "src/infinexa/server/**"
+  - "src/infinexa/app/**"
   - "web/src/types.ts"
   - "web/src/api.ts"
 ---

@@ -10,14 +10,14 @@ import time
 import httpx
 import pytest
 
-from autopilot_next.agent.process import Agent
-from autopilot_next.app.agent_client import AgentClient, AgentGone, command
-from autopilot_next.app.services import Services
-from autopilot_next.domain.workflow import Step, Workflow
-from autopilot_next.kernel.link import NOTE
-from autopilot_next.kernel.vault import MemoryVault
-from autopilot_next.persistence.runs import RunState
 from helpers import approved, finished, wait_for
+from infinexa.agent.process import Agent
+from infinexa.app.agent_client import AgentClient, AgentGone, command
+from infinexa.app.services import Services
+from infinexa.domain.workflow import Step, Workflow
+from infinexa.kernel.link import NOTE
+from infinexa.kernel.vault import MemoryVault
+from infinexa.persistence.runs import RunState
 
 
 @pytest.fixture
@@ -45,15 +45,15 @@ def begun(services, tmp_path) -> str:
 def test_strangers_are_refused(services, root):
     note = json.loads((root / NOTE).read_text(encoding='utf-8'))
     base = f'http://127.0.0.1:{note["port"]}'
-    from autopilot_next.kernel.sealed import unseal
+    from infinexa.kernel.sealed import unseal
 
     key = unseal(note['key'])
     assert key not in (root / NOTE).read_text(encoding='utf-8')
     with httpx.Client(trust_env=False) as http:
-        good = {'X-AutoPilot-Token': key}
+        good = {'X-Infinexa-Token': key}
         assert http.post(base + '/control/state', headers=good, json={}).status_code == 200
         assert http.post(base + '/control/state', json={}).status_code == 401
-        assert http.post(base + '/control/state', headers={'X-AutoPilot-Token': 'x'}, json={}).status_code == 401
+        assert http.post(base + '/control/state', headers={'X-Infinexa-Token': 'x'}, json={}).status_code == 401
         assert http.post(base + '/control/state', headers={**good, 'Origin': 'https://example.com'}, json={}).status_code == 403
         assert http.post(base + '/control/state', headers={**good, 'Host': 'evil.example'}, json={}).status_code == 403
         assert http.post(base + '/gateway/step', headers=good, json={}).status_code == 401, 'one key does not open the other door'
@@ -110,7 +110,7 @@ def test_quit_records_what_it_stopped(services, tmp_path):
 
 def test_a_background_process_that_cannot_start_says_so_at_once(root, monkeypatch):
     monkeypatch.setenv('PYTHONPATH', os.pathsep.join(sys.path))
-    (root / 'studio-next.sqlite').write_text('This is not a database. ' * 50)
+    (root / 'infinexa.sqlite').write_text('This is not a database. ' * 50)
     client = AgentClient(root)
     began = time.monotonic()
     with pytest.raises(AgentGone, match='logs folder'):

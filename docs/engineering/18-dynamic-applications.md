@@ -1,15 +1,15 @@
 ---
 covers: 18 dynamic applications
 paths:
-  - "src/autopilot_next/domain/apps.py"
-  - "src/autopilot_next/domain/capabilities.py"
-  - "src/autopilot_next/domain/data.py"
-  - "src/autopilot_next/domain/formula.py"
-  - "src/autopilot_next/app/data.py"
-  - "src/autopilot_next/ai/composer.py"
+  - "src/infinexa/domain/apps.py"
+  - "src/infinexa/domain/capabilities.py"
+  - "src/infinexa/domain/data.py"
+  - "src/infinexa/domain/formula.py"
+  - "src/infinexa/app/data.py"
+  - "src/infinexa/ai/composer.py"
   - "web/src/view/**"
   - "web/src/pages/AppPage.tsx"
-  - "src/autopilot_next/ui/toolkit/**"
+  - "src/infinexa/ui/toolkit/**"
 checks:
   - python scripts/quiet.py python -m pytest tests/test_apps.py tests/test_data.py -n 6 -q
   - python scripts/quiet.py npm --prefix web run e2e -- journey others tables records
@@ -22,7 +22,7 @@ One definition holds what an app asks, does and shows. No use case needs code.
 
 ## Mandatory
 
-- An app is data: inputs, steps with bindings, trigger, view. `domain/apps.py` is the only description of it, version `autopilot.app/1`.
+- An app is data: inputs, steps with bindings, trigger, view. `domain/apps.py` is the only description of it, version `infinexa-app/1`.
 - The view uses the fixed blocks: form, text, results, summary, chart, files, history. A new block is general, checked on the server and drawn in `AppView.tsx`.
 - Normal and technical view show and change the same definition.
 - A saved app opens and runs without AI.

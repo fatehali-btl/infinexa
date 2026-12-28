@@ -5,7 +5,7 @@ import { approve, ask } from './build';
 import { expect, test } from './server';
 
 const to = (path: string, url: string) => new URL(path, url).href;
-const choose = (app: Page, key: string, value: unknown) => app.evaluate(async ([k, v]) => (await fetch(`/api/preferences/${String(k)}`, { method: 'PUT', headers: { 'X-AutoPilot': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ value: v }) })).status, [key, value] as const);
+const choose = (app: Page, key: string, value: unknown) => app.evaluate(async ([k, v]) => (await fetch(`/api/preferences/${String(k)}`, { method: 'PUT', headers: { 'X-Infinexa': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ value: v }) })).status, [key, value] as const);
 
 test('a chat takes a folder along, and is renamed, pinned and found', async ({ app, studio }) => {
   const folder = join(studio.work, 'letters'); mkdirSync(folder); writeFileSync(join(folder, 'letter.txt'), 'x');

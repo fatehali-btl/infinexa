@@ -1,7 +1,7 @@
 import pytest
 
-from autopilot_next.domain import editing
-from autopilot_next.domain.workflow import FileTrigger, Workflow
+from infinexa.domain import editing
+from infinexa.domain.workflow import FileTrigger, Workflow
 
 
 @pytest.fixture

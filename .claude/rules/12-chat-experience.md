@@ -3,7 +3,7 @@ paths:
   - "web/src/pages/Chat.tsx"
   - "web/src/view/Safe.tsx"
   - "web/src/view/Surface.tsx"
-  - "src/autopilot_next/app/conversation.py"
+  - "src/infinexa/app/conversation.py"
 ---
 <!-- Made by scripts/rules.py from docs/engineering. Change the rule, then run: python scripts/rules.py write -->
 

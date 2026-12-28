@@ -9,13 +9,13 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import pytest
 
-from autopilot_next.app.services import Services
-from autopilot_next.app.studio import Studio
-from autopilot_next.domain.capabilities import BUILT_IN, CATALOGUE, UNAVAILABLE, Risk
-from autopilot_next.extensions.manifest import BadPackage
-from autopilot_next.extensions.registry import NeedsReview
-from autopilot_next.kernel import mcp
-from autopilot_next.kernel.vault import MemoryVault
+from infinexa.app.services import Services
+from infinexa.app.studio import Studio
+from infinexa.domain.capabilities import BUILT_IN, CATALOGUE, UNAVAILABLE, Risk
+from infinexa.extensions.manifest import BadPackage
+from infinexa.extensions.registry import NeedsReview
+from infinexa.kernel import mcp
+from infinexa.kernel.vault import MemoryVault
 
 SEARCH = {
     'name': 'search-notes', 'title': 'Search notes', 'description': 'Finds notes.', 'annotations': {'readOnlyHint': True},
@@ -110,8 +110,8 @@ def connect(registry, server, key=''):
 
 
 def run(studio, dry=False, **values):
-    from autopilot_next.agent.operations import declared
-    from autopilot_next.agent.task import Task
+    from infinexa.agent.operations import declared
+    from infinexa.agent.task import Task
 
     capability = CATALOGUE['mcp.team-notes/search_notes']
     logged: list[str] = []

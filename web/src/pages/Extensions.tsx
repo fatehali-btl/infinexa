@@ -1,4 +1,5 @@
 import { Badge, Button, Card, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Field, Input, MessageBar, MessageBarBody, Switch, Tab, TabList, Text } from '@fluentui/react-components';
+import { PRODUCT } from '../brand';
 import { ArrowUploadRegular, PlugConnectedRegular } from '@fluentui/react-icons';
 import { lazy, Suspense, useRef, useState } from 'react';
 import { post, put, Refused, remove } from '../api';
@@ -103,7 +104,7 @@ export default function Extensions() {
       ))}</Columns>)}
       {tab === 'make' && <Suspense fallback={<Loading />}><Maker /></Suspense>}
       <Ask open={!!ask} title={`Allow ${ask?.name} ${ask?.version}?`} yes="Allow and install" onNo={() => setAsk(null)} onYes={() => { const a = ask; setAsk(null); if (a) void act(() => a.go(a.permissions), 'Installed.').then((ok) => { again(); if (ok) setTab('installed'); }); }}>
-        <Text>{ask?.ours ? 'It comes with AutoPilot Studio.' : `It says it is from ${ask?.publisher}. Nobody has verified this name, so install only what you got from somebody you trust.`} It asks for:</Text><ul>{ask?.permissions.map((p) => <li key={p}>{p}</li>)}</ul><Soft>An app that uses it still needs your approval.</Soft>
+        <Text>{ask?.ours ? `It comes with ${PRODUCT}.` : `It says it is from ${ask?.publisher}. Nobody has verified this name, so install only what you got from somebody you trust.`} It asks for:</Text><ul>{ask?.permissions.map((p) => <li key={p}>{p}</li>)}</ul><Soft>An app that uses it still needs your approval.</Soft>
       </Ask>
       <Ask open={!!gone} danger title={`Remove ${gone?.name}?`} text={gone?.used ? 'Apps use it. They stay, but cannot run until it is installed again.' : 'Its settings are deleted.'} yes="Remove" onNo={() => setGone(null)} onYes={() => { const x = gone; setGone(null); if (x) void act(() => remove(`extensions/${x.id}`), 'Removed.').then(again); }} />
     </Page>

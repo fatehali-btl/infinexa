@@ -5,7 +5,7 @@ import {
   LayoutColumnTwoRegular, LightbulbRegular, MoreHorizontalRegular, OptionsRegular, PeopleRegular, PersonKeyRegular, PlayRegular, PuzzlePieceRegular, QuestionCircleRegular, ShieldRegular, TextFontSizeRegular,
 } from '@fluentui/react-icons';
 import { type ComponentType, Fragment, type ReactNode, useState } from 'react';
-import { put } from '../api';
+import { prefer } from '../api';
 import { COMMANDS, shortcutOf } from '../commands';
 import { useDark } from '../dark';
 import { Columns, Find, Page, Section, Sidebar, SideItem, Split } from '../layout';
@@ -67,7 +67,7 @@ function One({ p }: { p: PreferenceSpec }) {
         {p.kind === 'time' && <Input type="time" value={String(now?.value)} disabled={off} aria-label={p.label} onChange={(_, d) => { if (d.value) set(d.value); }} />}
       </div>}
       <div className={s.menu}>{(reset || share) && <Menu><MenuTrigger disableButtonEnhancement><Button appearance="subtle" icon={<MoreHorizontalRegular />} aria-label={`More for ${p.label}`} /></MenuTrigger><MenuPopover><MenuList>
-        {reset && <MenuItem onClick={() => void act(async () => { await put(`preferences/${p.key}`, { reset: true, scope }); await reload(); })}>Back to the standard</MenuItem>}
+        {reset && <MenuItem onClick={() => void act(async () => { await prefer(p.key, { reset: true, scope }); await reload(); })}>Back to the standard</MenuItem>}
         {share && now && <MenuItem onClick={() => void act(() => setPref(p.key, now.value, 'workspace'), 'This is now the standard for everybody in this workspace.')}>Use for everybody</MenuItem>}
       </MenuList></MenuPopover></Menu>}</div>
       {pictured && <div className={s.cards}><Choices label={p.label} small={p.key === 'appearance.accent'} disabled={off} value={String(now?.value)} options={p.kind === 'flag' ? [['true', 'Symbols with names'], ['false', 'Only symbols']] : p.options}
@@ -130,7 +130,7 @@ export default function Settings() {
         </Page>
       ) : group && (
         <Page title={group} text={GROUPS[group]?.[1]} back={phone ? { label: 'Back to all settings', go: () => go('/settings') } : undefined}
-          actions={own.length > 0 && <Button onClick={() => void act(async () => { for (const p of own) await put(`preferences/${p.key}`, { reset: true }); await reload(); }, 'This group has its standard values again.')}>Restore this group</Button>}>
+          actions={own.length > 0 && <Button onClick={() => void act(async () => { for (const p of own) await prefer(p.key, { reset: true }); await reload(); }, 'This group has its standard values again.')}>Restore this group</Button>}>
           {group === 'Shortcuts' ? <Shortcuts find="" /> : WHOLE.has(group) ? extra.map((m) => <Fragment key={m.words}>{m.part()}</Fragment>)
             : <Columns>{sections(here, (p) => p.section, (name) => SECTIONS[name])}{extra.map((m) => <Fragment key={m.words}>{m.part()}</Fragment>)}</Columns>}
         </Page>

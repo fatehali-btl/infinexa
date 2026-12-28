@@ -1,0 +1,85 @@
+{
+  "format": "infinexa-extension/1",
+  "id": "autopilot.jira-cloud",
+  "name": "Jira Cloud",
+  "description": "Create issues in Jira Cloud directly, without n8n.",
+  "publisher": "Infinexa",
+  "version": "1.0.0",
+  "api": 1,
+  "settings": [
+    {
+      "name": "address",
+      "label": "Address of your Jira",
+      "kind": "address",
+      "help": "For example https://your-company.atlassian.net"
+    },
+    {
+      "name": "login",
+      "label": "Email and API token",
+      "kind": "secret",
+      "help": "In the form email:token. Create the token in your Atlassian account."
+    }
+  ],
+  "capabilities": [
+    {
+      "id": "create_issue",
+      "title": "Create a Jira ticket",
+      "icon": "template",
+      "category": "Business",
+      "summary": "Create one issue in a Jira project.",
+      "risk": "Sends to other services",
+      "verbs": "create prepare open raise draft",
+      "objects": "jira ticket issue",
+      "params": [
+        {
+          "name": "project",
+          "label": "Project key",
+          "required": true
+        },
+        {
+          "name": "type",
+          "label": "Issue type",
+          "default": "Bug",
+          "advanced": true
+        },
+        {
+          "name": "summary",
+          "label": "Summary",
+          "required": true
+        },
+        {
+          "name": "description",
+          "label": "Description",
+          "kind": "long_text"
+        }
+      ],
+      "outputs": [
+        {
+          "name": "issue",
+          "label": "Issue"
+        }
+      ],
+      "action": {
+        "kind": "http",
+        "method": "POST",
+        "url": "{{setting:address}}/rest/api/2/issue",
+        "auth": "basic",
+        "body": {
+          "fields": {
+            "project": {
+              "key": "{{project}}"
+            },
+            "issuetype": {
+              "name": "{{type}}"
+            },
+            "summary": "{{summary}}",
+            "description": "{{description}}"
+          }
+        },
+        "outputs": {
+          "issue": "key"
+        }
+      }
+    }
+  ]
+}

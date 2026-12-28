@@ -1,6 +1,6 @@
 /** What every page shares: who is signed in, live changes, preferences, messages in the corner and the address. */
 import { createContext, type ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { get, put, Refused } from './api';
+import { get, prefer, Refused } from './api';
 import { setClock } from './times';
 import type { Json, Me, State } from './types';
 
@@ -133,7 +133,7 @@ export function StudioProvider({ children, out }: { children: ReactNode; out: (g
     path: place.split('?')[0] ?? '/', query: new URLSearchParams(place.split('?')[1] ?? ''),
     pref: <T extends Json>(key: string) => me.preferences[key]?.value as T,
     setPref: async (key, wanted, scope = 'user') => {
-      const preferences = await put<Me['preferences']>(`preferences/${key}`, { value: wanted, scope });
+      const preferences = await prefer<Me['preferences']>(key, { value: wanted, scope });
       clockOf(preferences);
       setMe((old) => old && { ...old, preferences });
     },

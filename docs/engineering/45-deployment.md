@@ -3,7 +3,7 @@ covers: 45 deployment
 paths:
   - "scripts/check_install.py"
   - "packaging/**"
-  - "src/autopilot_next/__main__.py"
+  - "src/infinexa/__main__.py"
 checks:
   - python scripts/check.py package
 ---

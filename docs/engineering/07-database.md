@@ -1,9 +1,9 @@
 ---
 covers: 07 database
 paths:
-  - "src/autopilot_next/persistence/**"
-  - "src/autopilot_next/domain/workflow.py"
-  - "src/autopilot_next/domain/apps.py"
+  - "src/infinexa/persistence/**"
+  - "src/infinexa/domain/workflow.py"
+  - "src/infinexa/domain/apps.py"
 checks:
   - python scripts/quiet.py python -m pytest tests/test_product.py tests/test_apps.py -n 6 -q
 ---

@@ -12,8 +12,8 @@ test.beforeAll(async () => {
 test.afterAll(() => { desk.kill(); });
 
 test('a package connects a REST service, and a bad package is refused', async ({ app, studio }) => {
-  const source = join(project, 'src/autopilot_next/extensions/samples/service-desk');
-  const made = execFileSync(python, ['-m', 'autopilot_next', '--extensions', 'pack', source], { windowsHide: true, cwd: studio.work, encoding: 'utf8', env: { ...process.env, PYTHONPATH: join(project, 'src'), AUTOPILOT_NEXT_HOME: studio.home } });
+  const source = join(project, 'src/infinexa/extensions/samples/service-desk');
+  const made = execFileSync(python, ['-m', 'infinexa', '--extensions', 'pack', source], { windowsHide: true, cwd: studio.work, encoding: 'utf8', env: { ...process.env, PYTHONPATH: join(project, 'src'), INFINEXA_HOME: studio.home } });
   const file = resolve(studio.work, made.trim());
   await app.goto(new URL('/extensions', app.url()).href);
   const choose = app.locator('input[type=file]');

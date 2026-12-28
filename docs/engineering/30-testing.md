@@ -17,7 +17,7 @@ Tests that would have found the fault, and reports that are true.
 
 ## Mandatory
 
-- Data only in temporary folders with `AUTOPILOT_NEXT_HOME`. Repositories, workbooks and sites are made by the test.
+- Data only in temporary folders with `INFINEXA_HOME`. Repositories, workbooks and sites are made by the test.
 - A test ends every process that it started.
 - Use the real thing where possible: Git, files, processes, SQLite, HTTP, the browser. Say in the name or text when it is simulated.
 - Find controls like a person does, by role and name.

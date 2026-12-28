@@ -1,11 +1,11 @@
 ---
 covers: 16 workflow engine
 paths:
-  - "src/autopilot_next/engine/*.py"
-  - "src/autopilot_next/scheduling/**"
-  - "src/autopilot_next/domain/workflow.py"
-  - "src/autopilot_next/domain/validation.py"
-  - "src/autopilot_next/agent/executor.py"
+  - "src/infinexa/engine/*.py"
+  - "src/infinexa/scheduling/**"
+  - "src/infinexa/domain/workflow.py"
+  - "src/infinexa/domain/validation.py"
+  - "src/infinexa/agent/executor.py"
 checks:
   - python scripts/quiet.py python -m pytest tests/test_engine.py tests/test_scheduling.py tests/test_domain.py -n 6 -q
 ---

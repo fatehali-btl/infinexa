@@ -1,8 +1,8 @@
 ---
 paths:
-  - "src/autopilot_next/scheduling/**"
-  - "src/autopilot_next/domain/workflow.py"
-  - "src/autopilot_next/agent/server.py"
+  - "src/infinexa/scheduling/**"
+  - "src/infinexa/domain/workflow.py"
+  - "src/infinexa/agent/server.py"
 ---
 <!-- Made by scripts/rules.py from docs/engineering. Change the rule, then run: python scripts/rules.py write -->
 

@@ -1,6 +1,6 @@
 # Components
 
-| Package (`src/autopilot_next/`) | Does | Must not |
+| Package (`src/infinexa/`) | Does | Must not |
 |---|---|---|
 | `web/` (React) | The interface: pages, generated apps, commands | Decide about permissions, know a key or a use case |
 | `server` | Web server: session, typed API, events, folder dialog | Import the agent or an engine, carry out steps |

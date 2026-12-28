@@ -1,4 +1,5 @@
 import { Button, Field, Input, Text } from '@fluentui/react-components';
+import { PRODUCT } from '../brand';
 import { BotRegular, FlowRegular, PuzzlePieceRegular } from '@fluentui/react-icons';
 import { useState } from 'react';
 import { put, remove } from '../api';
@@ -17,7 +18,7 @@ export default function Connections() {
   return (
     <Page title="Connections" text="Services that steps can use. Keys stay in the vault of this computer and are never sent to the browser.">
       <Columns><Section title="n8n" icon={FlowRegular}>
-        <Text>Runs steps that need online services such as email or Slack. AutoPilot Studio does not contain n8n. Connect one that you run yourself.</Text>
+        <Text>Runs steps that need online services such as email or Slack. {PRODUCT} does not contain n8n. Connect one that you run yourself.</Text>
         <StateMark group={n.known ? (n.ready ? 'good' : 'bad') : 'neutral'} text={n.known ? (n.text ?? '') : 'Not connected'} />
         {may('manage') && <form style={{ display: 'grid', gap: 12 }} onSubmit={(e) => { e.preventDefault(); void act(async () => { const r = await put<{ ready: boolean; text: string }>('connections/n8n', { address: address ?? n.address, key }); setKey(''); tell(r.text, r.ready ? 'success' : 'error'); }).then(again); }}>
           <Field label="Address"><Input type="url" value={address ?? n.address} placeholder="http://127.0.0.1:5678" onChange={(_, d) => setAddress(d.value)} /></Field>

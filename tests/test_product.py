@@ -13,19 +13,19 @@ import pytest
 from PySide6.QtCore import QEvent
 from PySide6.QtWidgets import QApplication, QLabel, QWidget
 
-from autopilot_next.ai.providers import Stop
-from autopilot_next.app.agent_client import command
-from autopilot_next.app.services import Services
-from autopilot_next.domain.capabilities import CATALOGUE
-from autopilot_next.kernel import desktop, places
-from autopilot_next.kernel.link import LOCK, NOTE
-from autopilot_next.kernel.single import Lock
-from autopilot_next.kernel.vault import MemoryVault, Vault
-from autopilot_next.persistence import database
-from autopilot_next.persistence.database import Database
-from autopilot_next.ui.forms import ParamForm
-from autopilot_next.ui.toolkit.renderer import Surface
 from helpers import wait_for
+from infinexa.ai.providers import Stop
+from infinexa.app.agent_client import command
+from infinexa.app.services import Services
+from infinexa.domain.capabilities import CATALOGUE
+from infinexa.kernel import desktop, places
+from infinexa.kernel.link import LOCK, NOTE
+from infinexa.kernel.single import Lock
+from infinexa.kernel.vault import MemoryVault, Vault
+from infinexa.persistence import database
+from infinexa.persistence.database import Database
+from infinexa.ui.forms import ParamForm
+from infinexa.ui.toolkit.renderer import Surface
 
 
 @pytest.fixture(scope='module')
@@ -50,7 +50,7 @@ def test_a_conversation_and_settings_survive_a_restart(root):
 
 
 def test_migrations_keep_data_and_run_as_a_whole(root, monkeypatch):
-    path = root / 'studio-next.sqlite'
+    path = root / 'infinexa.sqlite'
     Services(root, MemoryVault()).settings.set('theme', 'Dark')
     monkeypatch.setattr(database, 'MIGRATIONS', (*database.MIGRATIONS, ('create table extra(x)', 'not sql')))
     with pytest.raises(sqlite3.Error):
@@ -138,14 +138,14 @@ def test_secrets_of_two_profiles_are_apart_in_the_real_store():
 def test_open_at_sign_in_reads_what_windows_has(monkeypatch):
     import winreg
 
-    place = r'Software\AutoPilotStudioNext-Test'
+    place = r'Software\Infinexa-Test'
     monkeypatch.setattr(desktop, '_RUN', place)
     try:
         assert not desktop.opens_at_sign_in()
         desktop.open_at_sign_in(True, ['C:\\Program Files\\x.exe', '--background'])
         assert desktop.opens_at_sign_in()
         with winreg.OpenKey(winreg.HKEY_CURRENT_USER, place) as key:
-            assert winreg.QueryValueEx(key, 'AutoPilotStudioNext')[0] == '"C:\\Program Files\\x.exe" --background'
+            assert winreg.QueryValueEx(key, 'Infinexa')[0] == '"C:\\Program Files\\x.exe" --background'
         desktop.open_at_sign_in(False, [])
         desktop.open_at_sign_in(False, [])
         assert not desktop.opens_at_sign_in()
@@ -171,11 +171,11 @@ def test_a_work_folder_that_cannot_be_used_falls_back(root, monkeypatch):
 
 
 def test_the_icon_and_identity_are_our_own(app):
-    from autopilot_next.ui.toolkit.icons import app_icon
+    from infinexa.ui.toolkit.icons import app_icon
 
     assert all(not app_icon().pixmap(size, size).isNull() for size in (16, 24, 32, 48, 256))
-    assert 'Next' in desktop.TASKBAR_ID
-    assert places.NAME == 'AutoPilotStudioNext'
+    assert desktop.TASKBAR_ID == 'Infinexa.Desktop'
+    assert places.NAME == 'Infinexa'
 
 
 def test_the_first_interface_starts_once_and_ends_on_request(root, monkeypatch):

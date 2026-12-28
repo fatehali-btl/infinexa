@@ -1,9 +1,9 @@
 ---
 paths:
-  - "src/autopilot_next/agent/**"
-  - "src/autopilot_next/kernel/**"
-  - "src/autopilot_next/app/agent_client.py"
-  - "src/autopilot_next/server/computer.py"
+  - "src/infinexa/agent/**"
+  - "src/infinexa/kernel/**"
+  - "src/infinexa/app/agent_client.py"
+  - "src/infinexa/server/computer.py"
 ---
 <!-- Made by scripts/rules.py from docs/engineering. Change the rule, then run: python scripts/rules.py write -->
 

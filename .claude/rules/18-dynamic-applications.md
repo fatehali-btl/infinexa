@@ -1,14 +1,14 @@
 ---
 paths:
-  - "src/autopilot_next/domain/apps.py"
-  - "src/autopilot_next/domain/capabilities.py"
-  - "src/autopilot_next/domain/data.py"
-  - "src/autopilot_next/domain/formula.py"
-  - "src/autopilot_next/app/data.py"
-  - "src/autopilot_next/ai/composer.py"
+  - "src/infinexa/domain/apps.py"
+  - "src/infinexa/domain/capabilities.py"
+  - "src/infinexa/domain/data.py"
+  - "src/infinexa/domain/formula.py"
+  - "src/infinexa/app/data.py"
+  - "src/infinexa/ai/composer.py"
   - "web/src/view/**"
   - "web/src/pages/AppPage.tsx"
-  - "src/autopilot_next/ui/toolkit/**"
+  - "src/infinexa/ui/toolkit/**"
 ---
 <!-- Made by scripts/rules.py from docs/engineering. Change the rule, then run: python scripts/rules.py write -->
 

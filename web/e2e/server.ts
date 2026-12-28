@@ -14,12 +14,13 @@ export const test = base.extend<{ app: Page }, { file: string; studio: Studio }>
   file: ['', { scope: 'worker', option: true }],
   studio: [async ({ browser, file }, provide) => {
     if (!browser.isConnected() || !file) throw new Error('There is no browser, or the configuration does not name the file.');
-    const folder = mkdtempSync(join(tmpdir(), 'studio-e2e-'));
+    // Not in Temp, which a scheduled task of this computer empties, and not in the project: nobody can walk into a repository when choosing a folder.
+    const folder = mkdtempSync(join(process.env.LOCALAPPDATA ?? tmpdir(), 'infinexa-e2e-'));
     const home = join(folder, 'home');
     const work = join(folder, 'work');
     mkdirSync(home); mkdirSync(work);
-    const env = { ...process.env, AUTOPILOT_NEXT_HOME: home, PYTHONPATH: join(project, 'src'), PYTHONUNBUFFERED: '1', AUTOPILOT_NEXT_QUIET: '1' };
-    const child: ChildProcess = spawn(python, ['-m', 'autopilot_next', '--no-window'], { env, stdio: ['ignore', 'pipe', 'inherit'], windowsHide: true });
+    const env = { ...process.env, INFINEXA_HOME: home, PYTHONPATH: join(project, 'src'), PYTHONUNBUFFERED: '1', INFINEXA_QUIET: '1' };
+    const child: ChildProcess = spawn(python, ['-m', 'infinexa', '--no-window'], { env, stdio: ['ignore', 'pipe', 'inherit'], windowsHide: true });
     const ticket = await new Promise<string>((done, fail) => {
       let text = '';
       child.stdout?.on('data', (d: Buffer) => { text += d.toString(); const found = /http\S+/.exec(text); if (found) done(found[0]); });
@@ -28,7 +29,7 @@ export const test = base.extend<{ app: Page }, { file: string; studio: Studio }>
     try {
       await provide({ address: ticket, home, work });
     } finally {
-      execFileSync(python, ['-m', 'autopilot_next', '--quit'], { env, timeout: 60_000, windowsHide: true });
+      execFileSync(python, ['-m', 'infinexa', '--quit'], { env, timeout: 60_000, windowsHide: true });
       await new Promise<void>((done) => { if (child.exitCode !== null) done(); else child.once('exit', () => done()); });
       // Git makes its objects read-only, and Windows does not delete those.
       for (const name of readdirSync(folder, { recursive: true, encoding: 'utf8' })) if (name.includes('objects')) chmodSync(join(folder, name), 0o666);

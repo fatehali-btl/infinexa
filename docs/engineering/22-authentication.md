@@ -1,9 +1,9 @@
 ---
 covers: 22 authentication
 paths:
-  - "src/autopilot_next/server/sessions.py"
-  - "src/autopilot_next/server/api.py"
-  - "src/autopilot_next/persistence/people.py"
+  - "src/infinexa/server/sessions.py"
+  - "src/infinexa/server/api.py"
+  - "src/infinexa/persistence/people.py"
   - "web/src/pages/Login.tsx"
 checks:
   - python scripts/quiet.py python -m pytest tests/test_server.py -n 6 -q

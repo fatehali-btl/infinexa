@@ -4,6 +4,7 @@ import {
   useArrowNavigationGroup, MessageBar, MessageBarActions, MessageBarBody, Spinner, Text, tokens, Tooltip,
 } from '@fluentui/react-components';
 import { AlertOffRegular, AlertRegular, ArrowLeftRegular, ArrowRightRegular, BuildingRegular, CheckmarkRegular, DismissRegular, MoreHorizontalRegular, QuestionCircleFilled, QuestionCircleRegular, SearchRegular, SettingsFilled, SettingsRegular } from '@fluentui/react-icons';
+import { PRODUCT } from './brand';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { post } from './api';
 import { type Command, COMMANDS, inText, keysOf, Running, shortcutOf, shown, useCommand } from './commands';
@@ -174,7 +175,7 @@ function Frame() {
   }, [pref, path, go]);
   useEffect(() => {
     const name = PLACES.find((p) => p.to === here)?.name ?? (here === '/settings' ? 'Settings' : here === '/help' ? 'Help' : '');
-    document.title = name ? `${name} – AutoPilot Studio Next` : 'AutoPilot Studio Next';
+    document.title = name ? `${name} – ${PRODUCT}` : PRODUCT;
   }, [here]);
   useEffect(() => {
     const press = (e: KeyboardEvent) => {
@@ -200,7 +201,7 @@ function Frame() {
       <a className="skip" href="#content" onClick={(e) => { e.preventDefault(); document.getElementById('content')?.focus(); }}>Skip to content</a>
       <div className={s.frame}>
         <header className={s.top}>
-          <div className={s.side}><div className={s.brand}><img src="/mark.png" alt="" width={44} height={22} /><Text weight="semibold">AutoPilot Studio Next</Text></div>
+          <div className={s.side}><div className={s.brand}><img src="/mark.png" alt="" width={44} height={22} /><Text weight="semibold">{PRODUCT}</Text></div>
           <div className={s.trail}>
             <Tooltip content={hint('back', 'Back')} relationship="label"><Button appearance="subtle" icon={<ArrowLeftRegular />} disabled={!canGo.back} onClick={() => history.back()} /></Tooltip>
             <Tooltip content={hint('forward', 'Forward')} relationship="label"><Button appearance="subtle" icon={<ArrowRightRegular />} disabled={!canGo.forward} onClick={() => history.forward()} /></Tooltip>

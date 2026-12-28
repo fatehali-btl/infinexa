@@ -18,7 +18,7 @@ import threading
 import time
 from pathlib import Path
 
-INSIDE = 'AUTOPILOT_NEXT_QUIET'
+INSIDE = 'INFINEXA_QUIET'
 OUT = Path(__file__).resolve().parents[1] / '.work' / 'checks'
 WINDOWS = sys.platform == 'win32'
 _ALL = 0x000F037F

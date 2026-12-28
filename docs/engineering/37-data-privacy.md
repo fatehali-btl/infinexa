@@ -1,9 +1,9 @@
 ---
 covers: 37 data privacy
 paths:
-  - "src/autopilot_next/persistence/**"
-  - "src/autopilot_next/app/**"
-  - "src/autopilot_next/server/main.py"
+  - "src/infinexa/persistence/**"
+  - "src/infinexa/app/**"
+  - "src/infinexa/server/main.py"
 checks:
   - python scripts/quiet.py python -m pytest tests/test_server.py tests/test_starts.py -n 6 -q
 ---

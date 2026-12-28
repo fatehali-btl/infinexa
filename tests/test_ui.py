@@ -9,18 +9,18 @@ from PySide6.QtGui import QMouseEvent
 from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QAbstractButton, QApplication, QLabel, QLineEdit
 
-from autopilot_next.ai.providers import Billing, Ready
-from autopilot_next.app.services import Services
-from autopilot_next.domain.workflow import FileTrigger, ScheduleTrigger, Step, Workflow
-from autopilot_next.engine.local import LocalEngine
-from autopilot_next.kernel import desktop
-from autopilot_next.kernel.vault import MemoryVault
-from autopilot_next.persistence.runs import RunState
-from autopilot_next.ui.pages import builder as builder_module
-from autopilot_next.ui.toolkit import widgets
-from autopilot_next.ui.toolkit.design import apply_theme
-from autopilot_next.ui.window import PAGES, Window
 from helpers import approved, finished, repository, wait_for
+from infinexa.ai.providers import Billing, Ready
+from infinexa.app.services import Services
+from infinexa.domain.workflow import FileTrigger, ScheduleTrigger, Step, Workflow
+from infinexa.engine.local import LocalEngine
+from infinexa.kernel import desktop
+from infinexa.kernel.vault import MemoryVault
+from infinexa.persistence.runs import RunState
+from infinexa.ui.pages import builder as builder_module
+from infinexa.ui.toolkit import widgets
+from infinexa.ui.toolkit.design import apply_theme
+from infinexa.ui.window import PAGES, Window
 
 
 class InProcess:
@@ -136,7 +136,7 @@ def test_from_words_to_a_result(window, tmp_path):
     QTest.keyClick(home.entry, Qt.Key.Key_Return)
     chat = window.pages['chat']
     until(lambda: not chat._replies and 'please complete' in words(chat))
-    from autopilot_next.ui.pages.chat import DraftCard
+    from infinexa.ui.pages.chat import DraftCard
 
     (card,) = chat.findChildren(DraftCard)
     (form,) = card.forms.values()
@@ -216,7 +216,7 @@ def test_the_list_and_the_diagram_edit_one_workflow(window, tmp_path, monkeypatc
     window.go('builder', template='backup')
     page = window.pages['builder']
     source = str(backup(tmp_path).steps[0].params['folder'])
-    from autopilot_next.ui.forms import ParamForm
+    from infinexa.ui.forms import ParamForm
 
     def form():
         settle()
@@ -355,7 +355,7 @@ def test_keys_are_stored_but_never_shown(window):
     settle()
     assert window.services.vault.get('anthropic-api-key') == 'sk-ant-example-value'
     assert all('sk-ant' not in f.text() for f in page.findChildren(QLineEdit) if f.isVisible())
-    assert b'sk-ant-example' not in b''.join(p.read_bytes() for p in window.services.root.glob('studio-next.sqlite*'))
+    assert b'sk-ant-example' not in b''.join(p.read_bytes() for p in window.services.root.glob('infinexa.sqlite*'))
 
 
 def test_pause_and_emergency_stop_from_every_page(window):
@@ -391,8 +391,8 @@ def test_the_settings_of_a_step_fit_beside_the_diagram(window, app):
 
 
 def test_a_file_trigger_can_be_completed_in_a_form(window, tmp_path):
-    from autopilot_next.domain import validation
-    from autopilot_next.ui.forms import answered, questions
+    from infinexa.domain import validation
+    from infinexa.ui.forms import answered, questions
 
     flow = Workflow(name='x', trigger=FileTrigger(folder=''), steps=(Step(id='check', capability='files.check_table', files_from='trigger'),))
     ((ident, _, params),) = questions(flow, validation.problems(flow))

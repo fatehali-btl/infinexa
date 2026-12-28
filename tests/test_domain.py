@@ -3,10 +3,10 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from autopilot_next.agent.operations import OPERATIONS
-from autopilot_next.domain.capabilities import CATALOGUE, DESKTOP, relevant
-from autopilot_next.domain.validation import Invalid, owner_for, problems, risks, validate
-from autopilot_next.domain.workflow import FileTrigger, ScheduleTrigger, Step, Workflow
+from infinexa.agent.operations import OPERATIONS
+from infinexa.domain.capabilities import CATALOGUE, DESKTOP, relevant
+from infinexa.domain.validation import Invalid, owner_for, problems, risks, validate
+from infinexa.domain.workflow import FileTrigger, ScheduleTrigger, Step, Workflow
 
 
 def plan(*steps, **more):

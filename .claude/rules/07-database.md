@@ -1,8 +1,8 @@
 ---
 paths:
-  - "src/autopilot_next/persistence/**"
-  - "src/autopilot_next/domain/workflow.py"
-  - "src/autopilot_next/domain/apps.py"
+  - "src/infinexa/persistence/**"
+  - "src/infinexa/domain/workflow.py"
+  - "src/infinexa/domain/apps.py"
 ---
 <!-- Made by scripts/rules.py from docs/engineering. Change the rule, then run: python scripts/rules.py write -->
 

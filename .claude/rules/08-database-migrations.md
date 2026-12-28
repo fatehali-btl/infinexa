@@ -1,6 +1,6 @@
 ---
 paths:
-  - "src/autopilot_next/persistence/**"
+  - "src/infinexa/persistence/**"
 ---
 <!-- Made by scripts/rules.py from docs/engineering. Change the rule, then run: python scripts/rules.py write -->
 

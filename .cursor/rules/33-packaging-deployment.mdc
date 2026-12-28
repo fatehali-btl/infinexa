@@ -1,6 +1,6 @@
 ---
 description: Package and installation
-globs: packaging/**,scripts/package.py,scripts/check_install.py,src/autopilot_next/self_check.py,src/autopilot_next/__init__.py,src/autopilot_next/__main__.py
+globs: packaging/**,scripts/package.py,scripts/check_install.py,src/infinexa/self_check.py,src/infinexa/__init__.py,src/infinexa/__main__.py
 alwaysApply: false
 ---
 Before you change these files, read and follow `docs/engineering/33-packaging-deployment.md`. It is the only place where the rules are written.

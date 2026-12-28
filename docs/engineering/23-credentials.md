@@ -1,10 +1,10 @@
 ---
 covers: 23 credential management
 paths:
-  - "src/autopilot_next/kernel/vault.py"
-  - "src/autopilot_next/kernel/redaction.py"
-  - "src/autopilot_next/extensions/**"
-  - "src/autopilot_next/ai/providers.py"
+  - "src/infinexa/kernel/vault.py"
+  - "src/infinexa/kernel/redaction.py"
+  - "src/infinexa/extensions/**"
+  - "src/infinexa/ai/providers.py"
 checks:
   - python scripts/quiet.py python -m pytest tests/test_extensions.py tests/test_ai.py -n 6 -q
 ---

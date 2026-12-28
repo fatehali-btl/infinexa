@@ -37,9 +37,9 @@ from pathlib import Path
 from PySide6.QtWidgets import QApplication
 from PySide6.QtCore import QTimer
 app = QApplication([]); app.setQuitOnLastWindowClosed(False)
-from autopilot_next.app.services import Services
-from autopilot_next.ui.main import Studio
-from autopilot_next.kernel import places
+from infinexa.app.services import Services
+from infinexa.ui.main import Studio
+from infinexa.kernel import places
 studio = Studio(Services(places.data_folder()), app); w = studio.window; studio.tray.hide(); w.resize(1366, 768); w.show(); app.processEvents()
 pages = [lambda i=i: w.go(i) for i in RAIL]
 """
@@ -78,7 +78,7 @@ def usage(pid: int) -> dict[str, float]:
 def start(python: Path, source: Path, code: str) -> dict[str, float | list[float]]:
     with tempfile.TemporaryDirectory(prefix='benchmark-', ignore_cleanup_errors=True) as folder:
         env = {**os.environ, 'PYTHONPATH': str(source), 'PYTHONDONTWRITEBYTECODE': '1', 'QT_QPA_PLATFORM': 'offscreen'}
-        env |= {'BENCH_DATA': folder, 'AUTOPILOT_NEXT_HOME': folder, 'QT_QPA_FONTDIR': 'C:/Windows/Fonts'}
+        env |= {'BENCH_DATA': folder, 'INFINEXA_HOME': folder, 'QT_QPA_FONTDIR': 'C:/Windows/Fonts'}
         began = time.time()
         process = subprocess.Popen([str(python), '-c', code + REST], env=env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
         assert process.stdout
@@ -119,16 +119,16 @@ def inside() -> dict[str, dict[str, float]]:
     sys.path.insert(0, str(ROOT / 'src'))
     from PySide6.QtWidgets import QApplication
 
-    from autopilot_next.agent import bindings
-    from autopilot_next.agent.executor import Executor
-    from autopilot_next.app.services import Services
-    from autopilot_next.domain import validation
-    from autopilot_next.domain.workflow import Step, Workflow
-    from autopilot_next.engine.local import LocalEngine
-    from autopilot_next.kernel.vault import MemoryVault
-    from autopilot_next.persistence.database import Database
-    from autopilot_next.ui.diagram import Diagram
-    from autopilot_next.ui.window import Window
+    from infinexa.agent import bindings
+    from infinexa.agent.executor import Executor
+    from infinexa.app.services import Services
+    from infinexa.domain import validation
+    from infinexa.domain.workflow import Step, Workflow
+    from infinexa.engine.local import LocalEngine
+    from infinexa.kernel.vault import MemoryVault
+    from infinexa.persistence.database import Database
+    from infinexa.ui.diagram import Diagram
+    from infinexa.ui.window import Window
 
     app = QApplication.instance() or QApplication([])
 
@@ -191,7 +191,7 @@ def main() -> None:
         return
     old = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT.parent / 'AutoPilotStudio'
     sys.path.insert(0, str(ROOT / 'src'))
-    from autopilot_next.ui.window import PAGES
+    from infinexa.ui.window import PAGES
 
     names = [name for name, _, _ in PAGES]
     sides = {

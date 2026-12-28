@@ -1,8 +1,8 @@
 ---
 covers: 05 backend
 paths:
-  - "src/autopilot_next/server/**"
-  - "src/autopilot_next/app/**"
+  - "src/infinexa/server/**"
+  - "src/infinexa/app/**"
   - "web/src/types.ts"
   - "web/src/api.ts"
 checks:
@@ -17,7 +17,7 @@ A small, typed border between the interface and the application.
 ## Mandatory
 
 - Every route takes `who: Member` through `view`, `run`, `edit`, `approve`, `manage` or `computer`, and passes `who.workspace` on. Only `/open`, `/api/login` and files have none.
-- Requests that change something need the right `Origin`, `Host` and `X-AutoPilot`. The middleware checks this for all.
+- Requests that change something need the right `Origin`, `Host` and `X-Infinexa`. The middleware checks this for all.
 - Approving names the version that was on the screen.
 
 ## Recommended

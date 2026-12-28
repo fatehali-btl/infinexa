@@ -1,6 +1,6 @@
 ---
 description: Installing and updating
-globs: scripts/check_install.py,packaging/**,src/autopilot_next/__main__.py
+globs: scripts/check_install.py,packaging/**,src/infinexa/__main__.py
 alwaysApply: false
 ---
 Before you change these files, read and follow `docs/engineering/45-deployment.md`. It is the only place where the rules are written.

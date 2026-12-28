@@ -1,6 +1,6 @@
 # Backlog
 
-Source files are below `src/autopilot_next/`, tests below `tests/`. Tests that ran and their results: [TEST_RESULTS](../testing/TEST_RESULTS.md).
+Source files are below `src/infinexa/`, tests below `tests/`. Tests that ran and their results: [TEST_RESULTS](../testing/TEST_RESULTS.md).
 Every finished task was also used in the running program. "Blocker –" means none.
 
 ## Finished
@@ -36,6 +36,7 @@ Every finished task was also used in the running program. "Blocker –" means no
 | TASK-106 | Find repositories in a folder, choose branches from a list | 010 | 2 | Five repositories are added in one go | Verified | `server/computer.py`, `web/src/view/fields.tsx` | `journey.spec.ts` | – |
 | TASK-023 | Apps that keep records: model, rules, approvals, balances, reports, roles, import, changes that keep data | 015 | 1 | Leave, expense, inventory and monitoring apps through the same code | Verified with written definitions; designed once each by Claude Code (leave, expense, inventory) | `domain/data.py`, `app/data.py`, `web/src/view/DataView.tsx` | `test_data.py`, `records.spec.ts`, `.work/live` (not in the suite) | Repeats and the packaged program |
 | TASK-206 | Tools of MCP servers as capabilities | 018 | 2 | Each tool has permissions and an approval | Verified against a test server only | `kernel/mcp.py`, `extensions/mcp.py` | `test_mcp.py`, `mcp.spec.ts` | A real server to try |
+| TASK-024 | The product is called Infinexa | 014 | 1 | Data, keys, apps, extensions and the way back work from a real 0.4; the earlier name stands only where a list explains it | Verified. The folder of the project waits for its owner | [ADR-012](../decisions/ADR-012-infinexa.md), [migration](INFINEXA_MIGRATION.md) | `test_brand.py`, `test_older.py`, `brand.spec.ts`, `check_install.py --earlier` | `scripts/move_project.ps1` |
 
 ## Open
 
@@ -99,6 +100,10 @@ All are fixed and have a test unless noted.
 | BUG-036 | A chat that was read just when an answer ended came back with the old draft and "finished". Found by a test that failed once under load |
 | BUG-037 | When a scanner held a file while the installer removed an incomplete copy, a folder without the program was left, and every later installation refused. Found by `check_install.py` once |
 | BUG-038 | On a phone the tabs of the technical view made the page wider than the window |
+| BUG-039 | The days of a schedule needed two lines beside the drawing of the steps. `sizes.spec.ts` checks it now |
+| BUG-040 | When Windows refused for a moment to move the program folder, the installer moved it file by file, stopped halfway, and put the rest inside of the half at the next try. The program then did not start. Older than the change of the name. Found by `check_install.py`, which holds a file during an update now |
+| BUG-041 | `dev.ps1` refused its own commands, because only the second parameter had a position. Found by running `move_project.ps1` completely |
+| BUG-042 | Of two quick changes of one setting, the first could win, and two settings changed at the same moment could undo each other. Found by `workspace.spec.ts` once in a full run |
 | BUG-027 | Browser tests shared a server with other files, so that settings of one test changed another. Only the tests were wrong |
 
 ## Open defects

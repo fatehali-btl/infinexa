@@ -1,7 +1,7 @@
 # The one way to install, start, test and build: .\dev.ps1 install | start | services | build-web | test [mode] [-Live] | rules | build
 # Modes of test: all (default), unit, integration, ui, package, interactive. Nothing of it appears on your desktop.
 param(
-    [Parameter(Mandatory)][ValidateSet('install', 'start', 'services', 'build-web', 'test', 'rules', 'build')][string]$Task,
+    [Parameter(Mandatory, Position = 0)][ValidateSet('install', 'start', 'services', 'build-web', 'test', 'rules', 'build')][string]$Task,
     [Parameter(Position = 1)][ValidateSet('all', 'unit', 'integration', 'ui', 'package', 'interactive')][string]$Mode = 'all',
     [switch]$Live
 )
@@ -28,7 +28,7 @@ switch ($Task) {
         Invoke-Web @('ci', '--no-fund', '--no-audit')
         Invoke-Web @('run', 'build')
     }
-    'start' { Invoke-Checked $python @('-m', 'autopilot_next') }
+    'start' { Invoke-Checked $python @('-m', 'infinexa') }
     'services' {
         if (-not (Test-Path '.runtime\n8n\node_modules\n8n')) { Invoke-Checked $python @('scripts\dev_n8n.py', 'install') }
         Invoke-Checked $python @('scripts\dev_n8n.py', 'run')

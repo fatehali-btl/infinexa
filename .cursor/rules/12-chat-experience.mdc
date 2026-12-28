@@ -1,6 +1,6 @@
 ---
 description: Chat
-globs: web/src/pages/Chat.tsx,web/src/view/Safe.tsx,web/src/view/Surface.tsx,src/autopilot_next/app/conversation.py
+globs: web/src/pages/Chat.tsx,web/src/view/Safe.tsx,web/src/view/Surface.tsx,src/infinexa/app/conversation.py
 alwaysApply: false
 ---
 Before you change these files, read and follow `docs/engineering/12-chat-experience.md`. It is the only place where the rules are written.

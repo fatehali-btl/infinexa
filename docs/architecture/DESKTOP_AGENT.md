@@ -1,6 +1,6 @@
 # Desktop agent
 
-`python -m autopilot_next --agent`, started by the web server, with the rights of the user. One per data folder, held by a lock that ends
+`python -m infinexa --agent`, started by the web server, with the rights of the user. One per data folder, held by a lock that ends
 with the process. It keeps working when page and server are closed or crash. It ends with `--quit`, or when Windows signs out. **Devices** can start it with Windows.
 
 | Route | Caller | |

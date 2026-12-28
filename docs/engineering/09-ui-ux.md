@@ -2,7 +2,7 @@
 covers: 09 UI and UX
 paths:
   - "web/src/**"
-  - "src/autopilot_next/ui/**"
+  - "src/infinexa/ui/**"
 checks:
   - python scripts/quiet.py npm --prefix web run e2e -- shell looks
 ---

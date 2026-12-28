@@ -1,6 +1,7 @@
 """Builds the program for Windows and proves that the result works: python scripts/package.py
 
-The result is dist/AutoPilotStudioNext. n8n is not part of it. Its licence does not allow that.
+The results are the program in dist/Infinexa and the installer dist/Infinexa-Setup.exe, which contains exactly that program. All names come
+from src/infinexa/brand.json. n8n is not part of it. Its licence does not allow that.
 """
 
 import hashlib
@@ -18,23 +19,30 @@ import quiet
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / 'src'))
-from autopilot_next import __version__
+from infinexa import __version__, brand
 
-NAME = 'AutoPilotStudioNext'
+NAME = brand.EXECUTABLE
 RESOURCE = """VSVersionInfo(
   ffi=FixedFileInfo(filevers={numbers}, prodvers={numbers}),
   kids=[
     StringFileInfo([StringTable('040904B0', [
-      StringStruct('FileDescription', 'AutoPilot Studio Next'),
+{company}      StringStruct('FileDescription', '{description}'),
       StringStruct('FileVersion', '{version}'),
-      StringStruct('OriginalFilename', 'AutoPilotStudioNext.exe'),
-      StringStruct('ProductName', 'AutoPilot Studio Next'),
+      StringStruct('InternalName', '{internal}'),
+      StringStruct('OriginalFilename', '{internal}.exe'),
+      StringStruct('ProductName', '{product}'),
       StringStruct('ProductVersion', '{version}'),
     ])]),
     VarFileInfo([VarStruct('Translation', [1033, 1200])]),
   ],
 )
 """
+
+
+def resource(internal: str, description: str) -> str:
+    numbers = tuple(([int(n) for n in __version__.split('.')] + [0] * 4)[:4])
+    company = f"      StringStruct('CompanyName', '{brand.PUBLISHER}'),\n" if brand.PUBLISHER else ''
+    return RESOURCE.format(numbers=numbers, version=__version__, company=company, internal=internal, description=description, product=brand.NAME)
 
 
 def licences() -> str:
@@ -59,14 +67,14 @@ def licences() -> str:
 
 def build(work: Path) -> Path:
     subprocess.run([shutil.which('npm') or 'npm', 'run', 'build'], cwd=ROOT / 'web', check=True)
-    numbers = tuple(([int(n) for n in __version__.split('.')] + [0] * 4)[:4])
-    (work / 'version.txt').write_text(RESOURCE.format(numbers=numbers, version=__version__), encoding='utf-8')
-    (work / 'studio_next.py').write_text('import sys\nfrom autopilot_next.__main__ import main\nsys.exit(main())\n', encoding='utf-8')
-    assets = ROOT / 'src/autopilot_next/ui/toolkit/assets'
-    flags = ['--icon', str(ROOT / 'packaging/studio.ico'), '--version-file', str(work / 'version.txt'), '--paths', str(ROOT / 'src')]
-    flags += ['--add-data', f'{assets};autopilot_next/ui/toolkit/assets', '--collect-submodules', 'autopilot_next']
-    flags += ['--add-data', f'{ROOT / "web/dist"};autopilot_next/server/interface']
-    flags += ['--add-data', f'{ROOT / "src/autopilot_next/extensions/samples"};autopilot_next/extensions/samples']
+    (work / 'version.txt').write_text(resource(NAME, brand.NAME), encoding='utf-8')
+    (work / 'start.py').write_text('import sys\nfrom infinexa.__main__ import main\nsys.exit(main())\n', encoding='utf-8')
+    assets = ROOT / 'src/infinexa/ui/toolkit/assets'
+    flags = ['--icon', str(ROOT / 'packaging' / brand.ICON), '--version-file', str(work / 'version.txt'), '--paths', str(ROOT / 'src')]
+    flags += ['--add-data', f'{assets};infinexa/ui/toolkit/assets', '--collect-submodules', 'infinexa']
+    flags += ['--add-data', f'{ROOT / "web/dist"};infinexa/server/interface']
+    flags += ['--add-data', f'{ROOT / "src/infinexa/extensions/samples"};infinexa/extensions/samples']
+    flags += ['--add-data', f'{ROOT / "src/infinexa/brand.json"};infinexa']
     # LangChain loads modules by name and reads the versions of its parts.
     for name in ('langchain_core', 'langgraph', 'ormsgpack', 'xxhash'):
         flags += ['--collect-submodules', name]
@@ -78,7 +86,7 @@ def build(work: Path) -> Path:
         flags += ['--exclude-module', name]
     subprocess.run(
         [sys.executable, '-m', 'PyInstaller', '--windowed', '--onedir', '--noconfirm', '--log-level', 'WARN', '--name', NAME,
-         '--workpath', str(work / 'build'), '--specpath', str(work), '--distpath', str(work / 'dist'), *flags, str(work / 'studio_next.py')],
+         '--workpath', str(work / 'build'), '--specpath', str(work), '--distpath', str(work / 'dist'), *flags, str(work / 'start.py')],
         check=True,
         # PyInstaller looks for the modules of a package in a process of its own, which knows only this.
         env={**os.environ, 'PYTHONPATH': str(ROOT / 'src')},
@@ -91,6 +99,20 @@ def build(work: Path) -> Path:
     listed = sorted(f for f in made.rglob('*') if f.is_file())
     (made / 'FILES.txt').write_text(''.join(f'{f.stat().st_size}\t{f.relative_to(made)}\n' for f in listed), encoding='utf-8')
     return made
+
+
+def installer(made: Path, work: Path) -> Path:
+    """One file that carries the program and installs it. It is a small program of its own, without any library."""
+    shutil.make_archive(str(work / 'program'), 'zip', made)
+    (work / 'setup.txt').write_text(resource(brand.INSTALLER, f'{brand.NAME} Setup'), encoding='utf-8')
+    flags = ['--icon', str(ROOT / 'packaging' / brand.ICON), '--version-file', str(work / 'setup.txt')]
+    flags += ['--add-data', f'{work / "program.zip"};.', '--add-data', f'{ROOT / "src/infinexa/brand.json"};.', '--exclude-module', 'tkinter']
+    subprocess.run(
+        [sys.executable, '-m', 'PyInstaller', '--windowed', '--onefile', '--noconfirm', '--log-level', 'WARN', '--name', brand.INSTALLER,
+         '--workpath', str(work / 'setup'), '--specpath', str(work), '--distpath', str(work / 'dist'), *flags, str(ROOT / 'packaging/setup.py')],
+        check=True,
+    )  # fmt: skip
+    return work / 'dist' / f'{brand.INSTALLER}.exe'
 
 
 def prove(program: Path, work: Path) -> dict:
@@ -124,6 +146,7 @@ def main() -> None:
         work = Path(folder)
         made = build(work)
         report = prove(made / f'{NAME}.exe', work)
+        setup = installer(made, work)
         # The earlier build is replaced only after the new one has proved itself.
         # Copied beside it first and then renamed, so that the folder of the program is never half there.
         fresh, old = target.with_name(NAME + '-new'), target.with_name(NAME + '-old')
@@ -145,10 +168,20 @@ def main() -> None:
                     move(old, target)  # The earlier build stays in place.
                 raise
             shutil.rmtree(old, ignore_errors=True)
+        setup = shutil.copyfile(setup, target.parent / 'setup.tmp').replace(target.parent / setup.name)
     program = target / f'{NAME}.exe'
     size = sum(f.stat().st_size for f in target.rglob('*') if f.is_file())
     code = hashlib.sha256(program.read_bytes()).hexdigest()
-    summary = {'version': __version__, 'program': str(program), 'sha256': code, 'megabytes': round(size / 1e6, 1), 'proof': report}
+    whole = hashlib.sha256(setup.read_bytes()).hexdigest()
+    summary = {
+        'version': __version__,
+        'program': str(program),
+        'sha256': code,
+        'installer': str(setup),
+        'installer sha256': whole,
+        'megabytes': round(size / 1e6, 1),
+        'proof': report,
+    }
     (ROOT / 'dist' / 'build.json').write_text(json.dumps(summary, indent=2, ensure_ascii=False), encoding='utf-8')
     print(json.dumps(summary, indent=2, ensure_ascii=False))
 

@@ -1,3 +1,5 @@
+import { PRODUCT } from './brand';
+
 /** Requests to the server. A refusal arrives as Refused with a text for people. */
 export class Refused extends Error {
   constructor(message: string, readonly status: number, readonly body: Record<string, unknown>) {
@@ -12,13 +14,13 @@ export async function call<T>(method: string, path: string, body?: unknown): Pro
   try {
     answer = await fetch(`/api/${path}`, {
       method,
-      headers: { 'X-AutoPilot': '1', ...(raw ? {} : { 'Content-Type': 'application/json' }) },
+      headers: { 'X-Infinexa': '1', ...(raw ? {} : { 'Content-Type': 'application/json' }) },
       body: sent,
       // A change arrives also when the page is closed or loaded again right after it. Browsers allow this only for small requests.
       keepalive: typeof sent === 'string' && sent.length < 10_000,
     });
   } catch {
-    throw new Refused('AutoPilot Studio is not running. Start it again.', 0, {});
+    throw new Refused(`${PRODUCT} is not running. Start it again.`, 0, {});
   }
   const found = (await answer.json().catch(() => ({}))) as Record<string, unknown>;
   if (!answer.ok) throw new Refused(String(found.message ?? found.detail ?? 'This did not work.'), answer.status, found);
@@ -27,7 +29,7 @@ export async function call<T>(method: string, path: string, body?: unknown): Pro
 
 /** A file that the server makes from a request. The browser saves it as a download. */
 export async function download(path: string, body: unknown): Promise<void> {
-  const answer = await fetch(`/api/${path}`, { method: 'POST', headers: { 'X-AutoPilot': '1', 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+  const answer = await fetch(`/api/${path}`, { method: 'POST', headers: { 'X-Infinexa': '1', 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   if (!answer.ok) { const found = (await answer.json().catch(() => ({}))) as Record<string, unknown>; throw new Refused(String(found.message ?? found.detail ?? 'This did not work.'), answer.status, found); }
   const link = document.createElement('a');
   link.href = URL.createObjectURL(await answer.blob());
@@ -39,5 +41,10 @@ export async function download(path: string, body: unknown): Promise<void> {
 export const get = <T>(path: string) => call<T>('GET', path);
 export const post = <T = unknown>(path: string, body?: unknown) => call<T>('POST', path, body);
 export const put = <T = unknown>(path: string, body?: unknown) => call<T>('PUT', path, body);
+const page = `${Date.now()}-${Math.random()}`;
+let turn = 0;
+/** Changes a preference. The number lets the server see which of two changes was the later one, also when they arrive the other way round. */
+export const prefer = <T = unknown>(key: string, body: { value: unknown; scope: string } | { reset: true; scope?: string }) =>
+  put<T>(`preferences/${key}`, { ...body, page, turn: ++turn });
 export const patch = <T = unknown>(path: string, body?: unknown) => call<T>('PATCH', path, body);
 export const remove = (path: string) => call('DELETE', path);

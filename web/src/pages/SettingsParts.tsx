@@ -1,5 +1,6 @@
 /** Parts of the settings that are more than one value. Settings.tsx decides where each is shown. */
-import { Avatar, Badge, Button, Field, Input, makeStyles, mergeClasses, MessageBar, MessageBarBody, Select, Switch, Text, tokens, Tooltip } from '@fluentui/react-components';
+import { Avatar, Badge, Button, Field, Input, Link, makeStyles, mergeClasses, MessageBar, MessageBarBody, Select, Switch, Text, tokens, Tooltip } from '@fluentui/react-components';
+import { BRAND, PRODUCT } from '../brand';
 import {
   ArrowDownRegular, ArrowResetRegular, ArrowUpRegular, BotRegular, BrainCircuitRegular, BuildingRegular, DesktopRegular, HistoryRegular, InfoRegular, KeyboardRegular, NavigationRegular, PeopleRegular, PersonAddRegular, PowerRegular, ShieldKeyholeRegular,
 } from '@fluentui/react-icons';
@@ -73,7 +74,7 @@ export function Assistant() {
       {p.needs_key && manage && <form style={{ display: 'flex', gap: 8, alignItems: 'end', flexWrap: 'wrap' }} onSubmit={(e) => { e.preventDefault(); choose({ provider: data.provider === p.name || p.agreed ? p.name : data.provider, model: data.provider === p.name ? data.model : '', key: key[p.name] ?? '' }); setKey({}); }}>
         {p.agreed || data.provider === p.name ? <><Field label="API key"><Input type="password" autoComplete="off" value={key[p.name] ?? ''} onChange={(_, d) => setKey({ [p.name]: d.value })} /></Field><Button type="submit" disabled={!key[p.name]}>Save key</Button></> : <Soft>Choose Use to agree to its costs. Then you can enter a key.</Soft>}</form>}
     </Section>
-  ))}</Columns><Ask open={!!cost} title={`${cost?.title} costs money`} text="Each answer is billed by the provider to your account there. AutoPilot Studio does not see or limit these costs." yes="Agree and use" onNo={() => setCost(null)} onYes={() => { const p = cost; setCost(null); if (p) choose({ provider: p.name, agree: true }); }} /></>;
+  ))}</Columns><Ask open={!!cost} title={`${cost?.title} costs money`} text={`Each answer is billed by the provider to your account there. ${PRODUCT} does not see or limit these costs.`} yes="Agree and use" onNo={() => setCost(null)} onYes={() => { const p = cost; setCost(null); if (p) choose({ provider: p.name, agree: true }); }} /></>;
 }
 const ROLES = ['owner', 'administrator', 'developer', 'reviewer', 'operator', 'viewer'];
 export function People() {
@@ -82,7 +83,7 @@ export function People() {
   const { data, problem, again } = useData<{ id: string; name: string; role: string }[]>(may('manage') ? 'people' : null);
   const [name, setName] = useState(''); const [password, setPassword] = useState(''); const [role, setRole] = useState('operator'); const [space, setSpace] = useState('');
   if (!may('manage')) return <Text>You are {me.role} in this workspace. An owner manages the people.</Text>;
-  return <><MessageBar layout="multiline"><MessageBarBody>People sign in at this computer's address. AutoPilot Studio is reachable only from this computer.</MessageBarBody></MessageBar>{problem && <Text role="alert">{problem}</Text>}
+  return <><MessageBar layout="multiline"><MessageBarBody>People sign in at this computer's address. {PRODUCT} is reachable only from this computer.</MessageBarBody></MessageBar>{problem && <Text role="alert">{problem}</Text>}
     <Columns><Section title="People" icon={PeopleRegular}><div>{data?.map((p) => <div key={p.id} className={s.line}><Avatar name={p.name} size={28} color="colorful" /><Text className={s.wide}>{p.name}</Text><Select aria-label={`Role of ${p.name}`} value={p.role} onChange={(_, d) => void act(() => put(`people/${p.id}`, { role: d.value })).then(again)}>{ROLES.map((r) => <option key={r}>{r}</option>)}</Select>{p.id !== me.user && <Button size="small" onClick={() => void act(() => put(`people/${p.id}`, { role: null })).then(again)}>Remove</Button>}</div>)}</div></Section>
     <Section title="Add a person" icon={PersonAddRegular}><form style={{ display: 'grid', gap: 10 }} onSubmit={(e) => { e.preventDefault(); void act(() => post('people', { name, password, role }), 'Added.').then((ok) => { if (ok) { setName(''); setPassword(''); } again(); }); }}>
       <Field label="Name"><Input value={name} onChange={(_, d) => setName(d.value)} /></Field><Field label="Password" hint="At least 10 characters"><Input type="password" autoComplete="new-password" value={password} onChange={(_, d) => setPassword(d.value)} /></Field><Field label="Role"><Select value={role} onChange={(_, d) => setRole(d.value)}>{ROLES.map((r) => <option key={r}>{r}</option>)}</Select></Field><div><Button type="submit" disabled={!name || password.length < 10}>Add</Button></div></form></Section>
@@ -98,11 +99,12 @@ export function System() {
   const [end, setEnd] = useState(false);
   return <><Section title="Background process" icon={DesktopRegular} text="It runs your automations, also when this page is closed."><div><Button onClick={() => go('/devices')}>Open Devices</Button></div></Section>
     {may('manage') && <Section title="This interface" icon={PowerRegular} text="Your automations go on in the background after you end it."><div><Button onClick={() => setEnd(true)}>End this interface</Button></div></Section>}
-    <Ask open={end} title="End the interface?" text="Your automations go on in the background. Start AutoPilot Studio again to open this page." yes="End" onNo={() => setEnd(false)} onYes={() => { setEnd(false); void act(() => post('quit')).then(() => location.reload()); }} /></>;
+    <Ask open={end} title="End the interface?" text={`Your automations go on in the background. Start ${PRODUCT} again to open this page.`} yes="End" onNo={() => setEnd(false)} onYes={() => { setEnd(false); void act(() => post('quit')).then(() => location.reload()); }} /></>;
 }
 export function About() {
   const { data } = useData<{ version: string; data: string }>('about');
-  return <Section title="AutoPilot Studio Next" icon={InfoRegular}><img src="/mark.png" alt="" width={88} height={44} />{data && <Text>Version {data.version}</Text>}{data?.data && <Soft>Your data: {data.data}</Soft>}</Section>;
+  return <Section title={PRODUCT} icon={InfoRegular}><img src="/mark.png" alt="" width={88} height={44} /><Text>{BRAND.tagline}</Text>{data && <Text>Version {data.version}</Text>}{data?.data && <Soft>Your data: {data.data}</Soft>}{BRAND.publisher && <Soft>{BRAND.publisher}</Soft>}
+    {[['Website', BRAND.website], ['Support', BRAND.support]].map(([name, at]) => at && <Link key={name} href={at} target="_blank" rel="noreferrer">{name}</Link>)}</Section>;
 }
 interface Known { id: number; name: string; value: string; created: number }
 /** Everything the assistant remembers about a person. Only they see it. */

@@ -17,7 +17,7 @@ SCOPES = {'user': 'person', 'workspace': 'workspace', 'device': 'computer'}
 
 
 def settings() -> str:
-    from autopilot_next.domain.preferences import BY_KEY, PREFERENCES
+    from infinexa.domain.preferences import BY_KEY, PREFERENCES
 
     lines = [
         '# Settings', '', MADE, '', 'Source: `domain/preferences.py`. Order of values: person, then workspace, then computer or default. A test fails when nothing uses one.', '',

@@ -1,6 +1,6 @@
 ---
 paths:
-  - "src/autopilot_next/engine/n8n/**"
+  - "src/infinexa/engine/n8n/**"
   - "scripts/dev_n8n.py"
   - "tests/test_n8n_live.py"
 ---

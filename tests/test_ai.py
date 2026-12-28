@@ -9,14 +9,14 @@ from pathlib import Path
 
 import pytest
 
-from autopilot_next.ai import guide
-from autopilot_next.ai.planner import Planner, instructions, read, visible
-from autopilot_next.ai.providers import Billing, ClaudeApi, ClaudeCode, ConsentNeeded, Ollama, OpenAi, ProviderError, Stop, Turn, _said_failure
-from autopilot_next.app.assistant import Assistant, attachment
-from autopilot_next.domain.validation import problems
-from autopilot_next.domain.workflow import Owner, Workflow
-from autopilot_next.kernel.vault import MemoryVault
-from autopilot_next.persistence.conversations import Conversations
+from infinexa.ai import guide
+from infinexa.ai.planner import Planner, instructions, read, visible
+from infinexa.ai.providers import Billing, ClaudeApi, ClaudeCode, ConsentNeeded, Ollama, OpenAi, ProviderError, Stop, Turn, _said_failure
+from infinexa.app.assistant import Assistant, attachment
+from infinexa.domain.validation import problems
+from infinexa.domain.workflow import Owner, Workflow
+from infinexa.kernel.vault import MemoryVault
+from infinexa.persistence.conversations import Conversations
 
 
 class Scripted:

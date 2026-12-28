@@ -7,14 +7,14 @@ from pathlib import Path
 
 import pytest
 
-from autopilot_next.agent.executor import Executor, NotAllowed
-from autopilot_next.agent.operations.backup import MARKER, complete_copies
-from autopilot_next.domain.validation import problems
-from autopilot_next.domain.workflow import FileTrigger, Owner, Step, Workflow
-from autopilot_next.engine.local import LocalEngine
-from autopilot_next.kernel.status import Status
-from autopilot_next.persistence.runs import AlreadyStarted, RunState
 from helpers import approved, commit, finished, git, merge_step, repository, wait_for
+from infinexa.agent.executor import Executor, NotAllowed
+from infinexa.agent.operations.backup import MARKER, complete_copies
+from infinexa.domain.validation import problems
+from infinexa.domain.workflow import FileTrigger, Owner, Step, Workflow
+from infinexa.engine.local import LocalEngine
+from infinexa.kernel.status import Status
+from infinexa.persistence.runs import AlreadyStarted, RunState
 
 
 @pytest.fixture
@@ -248,4 +248,4 @@ def test_secrets_are_taken_out_of_results(executor, engine, tmp_path):
     run = engine.start(saved, 'test', 'k', [])
     finished(executor, run)
     assert 'abc123secret' not in executor.runs.step(run, 'go').detail
-    assert b'abc123secret' not in b''.join(p.read_bytes() for p in Path(executor._database.path.parent).glob('studio-next.sqlite*'))
+    assert b'abc123secret' not in b''.join(p.read_bytes() for p in Path(executor._database.path.parent).glob('infinexa.sqlite*'))

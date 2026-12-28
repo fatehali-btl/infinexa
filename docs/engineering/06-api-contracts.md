@@ -1,7 +1,7 @@
 ---
 covers: 06 API contracts
 paths:
-  - "src/autopilot_next/server/api.py"
+  - "src/infinexa/server/api.py"
   - "web/src/types.ts"
   - "web/src/api.ts"
 checks:

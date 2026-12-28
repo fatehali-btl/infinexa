@@ -1,8 +1,8 @@
 ---
 paths:
-  - "src/autopilot_next/app/suggestions.py"
-  - "src/autopilot_next/app/conversation.py"
-  - "src/autopilot_next/persistence/**"
+  - "src/infinexa/app/suggestions.py"
+  - "src/infinexa/app/conversation.py"
+  - "src/infinexa/persistence/**"
   - "web/src/pages/Settings.tsx"
   - "web/src/pages/Home.tsx"
 ---

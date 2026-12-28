@@ -1,0 +1,17 @@
+{
+  "name": "Infinexa",
+  "tagline": "Describe it. Build it. Automate it.",
+  "description": "Automate daily work on your own computer by describing it in ordinary language.",
+  "identifier": "infinexa",
+  "publisher": null,
+  "website": null,
+  "support": null,
+  "repository": "https://github.com/fatehali-btl/infinexa",
+  "executable": "Infinexa",
+  "installer": "Infinexa-Setup",
+  "storage": "Infinexa",
+  "taskbar": "Infinexa.Desktop",
+  "agent": "Infinexa Agent",
+  "logo": "mark.png",
+  "icon": "infinexa.ico"
+}

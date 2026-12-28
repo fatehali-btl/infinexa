@@ -1,5 +1,6 @@
 /** One app: its own interface in the normal view, its steps, versions and definition in the technical view. Both are the same version. */
 import { Button, Card, Field, Input, makeStyles, MessageBar, MessageBarBody, Select, SpinButton, Spinner, Switch, Tab, TabList, Text, Textarea, tokens, Tooltip } from '@fluentui/react-components';
+import { PRODUCT } from '../brand';
 import { ArrowRedoRegular, ArrowUndoRegular, HistoryRegular, InfoRegular, KeyRegular, PlayRegular, SaveRegular, SparkleRegular, StopRegular, TextboxRegular } from '@fluentui/react-icons';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { get, patch, post, put } from '../api';
@@ -86,7 +87,7 @@ function Technical({ app, at, onChange, run, again }: { app: AppDetail; at: Plac
       {tab === 'exact' && <Card><Soft>These are the steps with your settings filled in, exactly as they are approved and run.</Soft>
         {steps?.lines.length ? steps.lines.map((l) => <div key={l.id}><Text weight="semibold">{l.title}</Text><br /><Soft>{l.settings}</Soft></div>) : <Soft>The steps appear here as soon as nothing is missing.</Soft>}</Card>}
       {tab === 'code' && <Card>
-        <Soft>This definition describes the whole app. It can use only steps and interface parts that AutoPilot Studio knows, and contains no code.</Soft>
+        <Soft>This definition describes the whole app. It can use only steps and interface parts that {PRODUCT} knows, and contains no code.</Soft>
         <Textarea className={s.code} value={code} readOnly={!edit} onChange={(_, d) => setCode(d.value)} aria-label="Definition" resize="vertical" />
         {problem && <MessageBar intent="error" layout="multiline"><MessageBarBody>{problem}</MessageBarBody></MessageBar>}
         {edit && <div><Button onClick={use}>Check and use</Button></div>}

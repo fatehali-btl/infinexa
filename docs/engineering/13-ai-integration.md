@@ -1,9 +1,9 @@
 ---
 covers: 13 AI integration
 paths:
-  - "src/autopilot_next/ai/**"
-  - "src/autopilot_next/app/conversation.py"
-  - "src/autopilot_next/app/assistant.py"
+  - "src/infinexa/ai/**"
+  - "src/infinexa/app/conversation.py"
+  - "src/infinexa/app/assistant.py"
   - "web/src/pages/Chat.tsx"
 checks:
   - python scripts/quiet.py python -m pytest tests/test_ai.py tests/test_apps.py -n 6 -q

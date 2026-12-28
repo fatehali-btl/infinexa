@@ -1,4 +1,5 @@
 import { Button, Text } from '@fluentui/react-components';
+import { PRODUCT } from '../brand';
 import { AppsRegular, ArrowRepeatAllRegular, CalendarClockRegular, CheckmarkCircleRegular, EditRegular, KeyboardRegular, PuzzlePieceRegular, ShieldRegular } from '@fluentui/react-icons';
 import type { ComponentType } from 'react';
 import { Columns, Page, Section } from '../layout';
@@ -16,7 +17,7 @@ const TOPICS: [string, string, ComponentType][] = [
 export default function Help() {
   const { go } = useStudio();
   return (
-    <Page title="Help" text="How AutoPilot Studio works, in short." actions={<Button icon={<KeyboardRegular />} onClick={() => go('/settings?group=Shortcuts')}>Keyboard shortcuts</Button>}>
+    <Page title="Help" text={`How ${PRODUCT} works, in short.`} actions={<Button icon={<KeyboardRegular />} onClick={() => go('/settings?group=Shortcuts')}>Keyboard shortcuts</Button>}>
       <Columns>{TOPICS.map(([q, a, icon]) => <Section key={q} title={q} icon={icon}><Text>{a}</Text></Section>)}</Columns>
     </Page>
   );

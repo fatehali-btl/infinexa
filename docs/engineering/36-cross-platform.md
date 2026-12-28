@@ -1,8 +1,8 @@
 ---
 covers: 36 cross-platform
 paths:
-  - "src/autopilot_next/kernel/**"
-  - "src/autopilot_next/agent/**"
+  - "src/infinexa/kernel/**"
+  - "src/infinexa/agent/**"
   - "packaging/**"
 checks:
   - python scripts/quiet.py python -m pytest tests/test_architecture.py -q

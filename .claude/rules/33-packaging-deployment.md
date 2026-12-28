@@ -3,9 +3,9 @@ paths:
   - "packaging/**"
   - "scripts/package.py"
   - "scripts/check_install.py"
-  - "src/autopilot_next/self_check.py"
-  - "src/autopilot_next/__init__.py"
-  - "src/autopilot_next/__main__.py"
+  - "src/infinexa/self_check.py"
+  - "src/infinexa/__init__.py"
+  - "src/infinexa/__main__.py"
 ---
 <!-- Made by scripts/rules.py from docs/engineering. Change the rule, then run: python scripts/rules.py write -->
 

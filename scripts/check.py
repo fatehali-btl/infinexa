@@ -7,7 +7,7 @@
   package       build, install, update, roll back, remove, and open the window of the built program where nobody sees it
   interactive   what only a person at a real desktop can judge. It is listed and never run
 
---live adds the tests with a real n8n. --jobs, or AUTOPILOT_NEXT_JOBS, limits how much runs at the same time.
+--live adds the tests with a real n8n. --jobs, or INFINEXA_JOBS, limits how much runs at the same time.
 Everything runs through scripts/quiet.py: a desktop and clipboard of its own, a low priority, and no window.
 """
 
@@ -97,7 +97,7 @@ def main() -> int:
     given = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     given.add_argument('mode', nargs='?', default='all', choices=('all', 'unit', 'integration', 'ui', 'package', 'interactive'))
     given.add_argument('--live', action='store_true')
-    given.add_argument('--jobs', type=int, default=int(os.environ.get('AUTOPILOT_NEXT_JOBS', '0')))
+    given.add_argument('--jobs', type=int, default=int(os.environ.get('INFINEXA_JOBS', '0')))
     args = given.parse_args()
     if args.mode == 'interactive':
         print((ROOT / 'docs/testing/INTERACTIVE.md').read_text(encoding='utf-8'))

@@ -1,10 +1,10 @@
 ---
 covers: 20 desktop agent
 paths:
-  - "src/autopilot_next/agent/**"
-  - "src/autopilot_next/kernel/**"
-  - "src/autopilot_next/app/agent_client.py"
-  - "src/autopilot_next/server/computer.py"
+  - "src/infinexa/agent/**"
+  - "src/infinexa/kernel/**"
+  - "src/infinexa/app/agent_client.py"
+  - "src/infinexa/server/computer.py"
 checks:
   - python scripts/quiet.py python -m pytest tests/test_process.py tests/test_engine.py -n 6 -q
 ---

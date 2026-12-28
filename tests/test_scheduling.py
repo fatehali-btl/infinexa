@@ -5,12 +5,12 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
-from autopilot_next.domain.workflow import FileTrigger, Owner, ScheduleTrigger, Step, Workflow
-from autopilot_next.engine.local import LocalEngine
-from autopilot_next.persistence.runs import RunState
-from autopilot_next.scheduling import calendar
-from autopilot_next.scheduling.scheduler import Scheduler
 from helpers import approved, finished
+from infinexa.domain.workflow import FileTrigger, Owner, ScheduleTrigger, Step, Workflow
+from infinexa.engine.local import LocalEngine
+from infinexa.persistence.runs import RunState
+from infinexa.scheduling import calendar
+from infinexa.scheduling.scheduler import Scheduler
 
 LONDON = ZoneInfo('Europe/London')
 
@@ -145,8 +145,8 @@ def test_a_watched_folder_that_disappears_is_reported_and_recovers(world, tmp_pa
 
 def test_a_file_counts_from_the_moment_of_approval(root, tmp_path, executor):
     """The scheduler looks a moment later, or much later when the computer is busy."""
-    from autopilot_next.app.services import Services
-    from autopilot_next.kernel.vault import MemoryVault
+    from infinexa.app.services import Services
+    from infinexa.kernel.vault import MemoryVault
 
     services = Services(root, MemoryVault())
     inbox, out = tmp_path / 'in', tmp_path / 'out'

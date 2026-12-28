@@ -1,8 +1,8 @@
 ---
 paths:
-  - "src/autopilot_next/extensions/**"
+  - "src/infinexa/extensions/**"
   - "scripts/service_desk.py"
-  - "src/autopilot_next/kernel/mcp.py"
+  - "src/infinexa/kernel/mcp.py"
   - "tests/test_extensions.py"
   - "tests/test_mcp.py"
 ---

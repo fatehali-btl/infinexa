@@ -11,7 +11,7 @@ const [leave, halfDays, stock] = JSON.parse(execFileSync(python, ['-c', 'import 
   { cwd: project, encoding: 'utf8', windowsHide: true })) as [object, object, object];
 
 const send = (app: Page, method: string, path: string, body: object) => app.evaluate(async ([m, p, b]) => {
-  const answer = await fetch(`/api/${p}`, { method: m as string, headers: { 'X-AutoPilot': '1', 'Content-Type': 'application/json' }, body: JSON.stringify(b) });
+  const answer = await fetch(`/api/${p}`, { method: m as string, headers: { 'X-Infinexa': '1', 'Content-Type': 'application/json' }, body: JSON.stringify(b) });
   return { status: answer.status, body: (await answer.json()) as { id: string; message?: string } };
 }, [method, path, body] as const);
 

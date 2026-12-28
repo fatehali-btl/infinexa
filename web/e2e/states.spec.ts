@@ -13,7 +13,7 @@ async function look(app: Page, name: string) {
 }
 for (const theme of ['light', 'dark']) {
   test(`dialogs, menus and an answered chat, ${theme}`, async ({ app }) => {
-    await app.evaluate(async (v) => fetch('/api/preferences/appearance.theme', { method: 'PUT', headers: { 'X-AutoPilot': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ value: v }) }).then((r) => r.status), theme);
+    await app.evaluate(async (v) => fetch('/api/preferences/appearance.theme', { method: 'PUT', headers: { 'X-Infinexa': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ value: v }) }).then((r) => r.status), theme);
     await app.goto(new URL('/chat', app.url()).href);
     const box = app.getByRole('textbox', { name: 'Message' });
     await box.fill('Check my websites every 5 minutes and tell me when one is slow.');

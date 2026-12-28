@@ -1,9 +1,9 @@
 ---
 paths:
-  - "src/autopilot_next/kernel/vault.py"
-  - "src/autopilot_next/kernel/redaction.py"
-  - "src/autopilot_next/extensions/**"
-  - "src/autopilot_next/ai/providers.py"
+  - "src/infinexa/kernel/vault.py"
+  - "src/infinexa/kernel/redaction.py"
+  - "src/infinexa/extensions/**"
+  - "src/infinexa/ai/providers.py"
 ---
 <!-- Made by scripts/rules.py from docs/engineering. Change the rule, then run: python scripts/rules.py write -->
 

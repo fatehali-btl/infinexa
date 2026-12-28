@@ -1,8 +1,8 @@
 ---
 paths:
-  - "src/autopilot_next/ai/**"
-  - "src/autopilot_next/app/conversation.py"
-  - "src/autopilot_next/app/assistant.py"
+  - "src/infinexa/ai/**"
+  - "src/infinexa/app/conversation.py"
+  - "src/infinexa/app/assistant.py"
   - "web/src/pages/Chat.tsx"
 ---
 <!-- Made by scripts/rules.py from docs/engineering. Change the rule, then run: python scripts/rules.py write -->

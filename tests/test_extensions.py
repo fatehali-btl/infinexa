@@ -10,16 +10,16 @@ from pathlib import Path
 
 import pytest
 
-from autopilot_next.ai.composer import compose
-from autopilot_next.app.services import Services
-from autopilot_next.app.studio import Studio
-from autopilot_next.domain.capabilities import BUILT_IN, CATALOGUE, UNAVAILABLE
-from autopilot_next.engine.local import LocalEngine
-from autopilot_next.extensions import kit, manifest
-from autopilot_next.extensions.manifest import BadPackage
-from autopilot_next.extensions.registry import SAMPLES, NeedsReview, Registry, pack, unpack
-from autopilot_next.kernel.vault import MemoryVault
 from helpers import wait_for
+from infinexa.ai.composer import compose
+from infinexa.app.services import Services
+from infinexa.app.studio import Studio
+from infinexa.domain.capabilities import BUILT_IN, CATALOGUE, UNAVAILABLE
+from infinexa.engine.local import LocalEngine
+from infinexa.extensions import kit, manifest
+from infinexa.extensions.manifest import BadPackage
+from infinexa.extensions.registry import SAMPLES, NeedsReview, Registry, pack, unpack
+from infinexa.kernel.vault import MemoryVault
 
 sys.path.insert(0, str(Path(__file__).parents[1] / 'scripts'))
 
@@ -234,7 +234,7 @@ def desk():
 
 def test_a_rest_service_is_used_with_its_key_and_the_key_shows_nowhere(studio, desk):
     """The server is simulated. The request, the sign-in and the answer are real HTTP."""
-    from autopilot_next.agent.executor import Executor
+    from infinexa.agent.executor import Executor
 
     services = studio.services
     ident = _desk(studio, desk)
@@ -302,7 +302,7 @@ def test_a_mail_becomes_a_ticket_only_once_and_only_with_a_yes(studio, tmp_path)
     """Jira is a simulated server on this computer. Its real service was never reached."""
     from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-    from autopilot_next.agent.executor import Executor
+    from infinexa.agent.executor import Executor
 
     got = []
 

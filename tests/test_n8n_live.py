@@ -14,17 +14,18 @@ from pathlib import Path
 import httpx
 import pytest
 
-from autopilot_next.agent.process import Agent
-from autopilot_next.domain.capabilities import N8N
-from autopilot_next.domain.validation import owner_for, validate
-from autopilot_next.domain.workflow import FileTrigger, ScheduleTrigger, Step, Workflow
-from autopilot_next.engine.n8n.adapter import GATEWAY, WEBHOOK
-from autopilot_next.engine.port import EngineUnavailable
-from autopilot_next.kernel.link import N8N_KEY as KEY
-from autopilot_next.kernel.status import Status
-from autopilot_next.kernel.vault import MemoryVault
-from autopilot_next.persistence.runs import RunState
 from helpers import approved, finished, git, merge_step, repository, wait_for
+from infinexa.agent.process import Agent
+from infinexa.domain.capabilities import N8N
+from infinexa.domain.validation import owner_for, validate
+from infinexa.domain.workflow import FileTrigger, ScheduleTrigger, Step, Workflow
+from infinexa.engine.n8n.adapter import GATEWAY, WEBHOOK
+from infinexa.engine.port import EngineUnavailable
+from infinexa.kernel.link import HEADER
+from infinexa.kernel.link import N8N_KEY as KEY
+from infinexa.kernel.status import Status
+from infinexa.kernel.vault import MemoryVault
+from infinexa.persistence.runs import RunState
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 from dev_n8n import PROJECT, RUNTIME, DevN8n, free_ports, installed
@@ -39,7 +40,9 @@ def n8n():
     instance = DevN8n(PROJECT / '.work' / f'n8n-tests-{number}', free_ports(15790 + 200 * number))
     instance.start()
     yield instance
+    ended = instance.process.poll()
     instance.stop()
+    assert ended is None, f'n8n ended by itself with {ended}, so the tests after that say nothing about our side.'
 
 
 @pytest.fixture
@@ -247,7 +250,7 @@ def test_a_repeated_webhook_has_no_second_effect(agent, n8n, tmp_path):
     run = agent.n8n.start(saved, 'test', 'k', [])
     finished(agent.executor, run)
     path = agent.executor.workflows.link(saved.id)['path']
-    agent.n8n.client().webhook(path, 'X-AutoPilot-Token', agent.vault.get(WEBHOOK), {'run': run})
+    agent.n8n.client().webhook(path, HEADER, agent.vault.get(WEBHOOK), {'run': run})
     external = agent.executor.workflows.link(saved.id)['external']
     wait_for(lambda: [e for e in agent.n8n.client().executions(external) if e['status'] == 'error'], 15, 'the refused execution')
     assert (tmp_path / 'n.txt').read_text() == 'x'
@@ -259,7 +262,7 @@ def test_a_stranger_cannot_start_or_call(agent, n8n, tmp_path):
     path = agent.executor.workflows.link(saved.id)['path']
     assert httpx.post(f'{n8n.address}/webhook/{path}', json={'run': ''}).status_code == 403
     gate = agent.server.address
-    good = {'X-AutoPilot-Token': agent.vault.get(GATEWAY)}
+    good = {HEADER: agent.vault.get(GATEWAY)}
     assert httpx.post(f'{gate}/gateway/step', json={}).status_code == 401
     assert httpx.post(f'{gate}/control/quit', json={}, headers=good).status_code == 401
     assert httpx.post(f'{gate}/gateway/step', json={}, headers={**good, 'Origin': 'https://evil.example'}).status_code == 403

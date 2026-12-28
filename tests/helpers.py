@@ -4,9 +4,9 @@ import subprocess
 import time
 from pathlib import Path
 
-from autopilot_next.agent import bindings
-from autopilot_next.domain.workflow import Step, Workflow
-from autopilot_next.persistence.workflows import Saved
+from infinexa.agent import bindings
+from infinexa.domain.workflow import Step, Workflow
+from infinexa.persistence.workflows import Saved
 
 
 def git(folder: Path, *args: str) -> str:

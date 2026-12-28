@@ -1,7 +1,7 @@
 ---
 covers: 08 migrations
 paths:
-  - "src/autopilot_next/persistence/**"
+  - "src/infinexa/persistence/**"
 checks:
   - python scripts/quiet.py python -m pytest tests/test_product.py tests/test_apps.py -n 6 -q
 ---

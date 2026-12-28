@@ -1,9 +1,9 @@
 ---
 covers: 19 extension development
 paths:
-  - "src/autopilot_next/extensions/**"
+  - "src/infinexa/extensions/**"
   - "scripts/service_desk.py"
-  - "src/autopilot_next/kernel/mcp.py"
+  - "src/infinexa/kernel/mcp.py"
   - "tests/test_extensions.py"
   - "tests/test_mcp.py"
 checks:
@@ -18,7 +18,7 @@ New abilities without a new version of the program and without trusting the auth
 
 ## Mandatory
 
-- An extension is a description, format `autopilot-extension/1`: capabilities with an HTTP, Git, table or MCP action. It contains no program.
+- An extension is a description, format `infinexa-extension/1`: capabilities with an HTTP, Git, table or MCP action. It contains no program.
 - An MCP server is reached over HTTP only; no program is started for it. Its own words about a tool are not believed, and a tool that changed is not called.
 - Permissions are worked out from the actions, never from what the package says about itself.
 - New permissions are shown and accepted before installing or updating. Changed behaviour also asks for a new approval of the apps that use it.

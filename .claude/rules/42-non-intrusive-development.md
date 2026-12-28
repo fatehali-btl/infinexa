@@ -4,7 +4,7 @@ paths:
   - "dev.ps1"
   - "tests/**"
   - "web/e2e/**"
-  - "src/autopilot_next/kernel/desktop.py"
+  - "src/infinexa/kernel/desktop.py"
 ---
 <!-- Made by scripts/rules.py from docs/engineering. Change the rule, then run: python scripts/rules.py write -->
 

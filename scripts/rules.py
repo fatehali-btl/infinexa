@@ -104,13 +104,13 @@ def outputs(rules: list[Rule]) -> dict[Path, str]:
 
 EXAMPLES = {
     'A button': 'web/src/pages/Home.tsx',
-    'A new address of the API': 'src/autopilot_next/server/api.py',
-    'A table': 'src/autopilot_next/persistence/database.py',
-    'An AI provider': 'src/autopilot_next/ai/providers.py',
-    'A new action on the computer': 'src/autopilot_next/agent/operations/control.py',
+    'A new address of the API': 'src/infinexa/server/api.py',
+    'A table': 'src/infinexa/persistence/database.py',
+    'An AI provider': 'src/infinexa/ai/providers.py',
+    'A new action on the computer': 'src/infinexa/agent/operations/control.py',
     'A block of the generated interface': 'web/src/view/AppView.tsx',
-    'A setting': 'src/autopilot_next/domain/preferences.py',
-    'An extension': 'src/autopilot_next/extensions/manifest.py',
+    'A setting': 'src/infinexa/domain/preferences.py',
+    'An extension': 'src/infinexa/extensions/manifest.py',
 }
 
 

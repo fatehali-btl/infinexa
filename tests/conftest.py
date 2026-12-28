@@ -10,7 +10,7 @@ WORK.mkdir(parents=True, exist_ok=True)
 tempfile.tempdir = str(WORK)
 # Never on the desktop of the person who works here, whatever the shell says. See scripts/quiet.py.
 os.environ['QT_QPA_PLATFORM'] = 'offscreen'
-os.environ['AUTOPILOT_NEXT_QUIET'] = '1'
+os.environ['INFINEXA_QUIET'] = '1'
 # The real fonts of Windows, because widths depend on them.
 if Path('C:/Windows/Fonts').is_dir():
     os.environ.setdefault('QT_QPA_FONTDIR', 'C:/Windows/Fonts')
@@ -20,13 +20,13 @@ if Path('C:/Windows/Fonts').is_dir():
 def root(tmp_path, monkeypatch) -> Path:
     home = tmp_path / 'home'
     home.mkdir()
-    monkeypatch.setenv('AUTOPILOT_NEXT_HOME', str(home))
+    monkeypatch.setenv('INFINEXA_HOME', str(home))
     return home
 
 
 @pytest.fixture
 def executor(root):
-    from autopilot_next.agent.executor import Executor
-    from autopilot_next.persistence.database import Database
+    from infinexa.agent.executor import Executor
+    from infinexa.persistence.database import FILE, Database
 
-    return Executor(Database(root / 'studio-next.sqlite'))
+    return Executor(Database(root / FILE))

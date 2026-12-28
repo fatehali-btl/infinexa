@@ -1,7 +1,8 @@
 # Instructions for every development session
 
-AutoPilot Studio Next turns a description in ordinary language into an automation app with its own interface. It runs on the user's own computer,
-in the browser or a window. It is a new product beside `D:\Utilities\AutoPilotStudio`, which is only a reference.
+Infinexa turns a description in ordinary language into an automation app with its own interface. It runs on the user's own computer,
+in the browser or a window. Up to version 0.4 it was called AutoPilot Studio Next ([ADR-012](docs/decisions/ADR-012-infinexa.md)).
+The product in `D:\Utilities\AutoPilotStudio` is another one and only a reference.
 
 ## Start of a session
 
@@ -22,9 +23,10 @@ Go on with the next executable task without restarting finished phases.
 - Never run a script that an AI wrote without a person having approved it, and never code, HTML or handlers from a model or an extension. Never store secrets outside the vault of the operating system.
 - Never repeat an operation whose earlier outcome is unknown.
 - Never disturb the person at this computer: run tests, builds and browsers only through `dev.ps1`, `scripts/check.py` or `scripts/quiet.py`. See [the rule](docs/engineering/42-non-intrusive-development.md).
+- Never write the name, tagline, publisher or address of the product anywhere but in `src/infinexa/brand.json`. Earlier names only in `kernel/legacy.py`. See [the rule](docs/engineering/35-compatibility.md).
 - Never add a page or a branch for one use case. Apps are made from capabilities ([ADR-009](docs/decisions/ADR-009-apps-as-data.md)).
 - Never call simulated results live, report an untested system as verified, or weaken a test to make it pass.
-- Tests use temporary folders and `AUTOPILOT_NEXT_HOME`, never real repositories or data.
+- Tests use temporary folders and `INFINEXA_HOME`, never real repositories or data.
 
 ## Work
 

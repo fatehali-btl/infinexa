@@ -1,5 +1,5 @@
 [project]
-name = "autopilot-studio-next"
+name = "infinexa"
 description = "Automate daily work on your own computer by describing it in ordinary language."
 requires-python = ">=3.12,<3.13"
 dynamic = ["version"]
@@ -24,10 +24,13 @@ requires = ["setuptools"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools.dynamic]
-version = { attr = "autopilot_next.__version__" }
+version = { attr = "infinexa.__version__" }
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+infinexa = ["brand.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -56,8 +59,8 @@ ignore = [
 "tests/*" = ["S", "N", "PLW1510", "BLE001"]
 "scripts/*" = ["S", "PLW1510", "E402", "E501"]
 "poc/*" = ["S", "PLW1510", "E402"]
-"src/autopilot_next/ui/toolkit/design.py" = ["E501"] # One rule of the style sheet on each line.
-"src/autopilot_next/ui/*" = ["N802", "N803", "N815"] # Names that Qt calls.
+"src/infinexa/ui/toolkit/design.py" = ["E501"] # One rule of the style sheet on each line.
+"src/infinexa/ui/*" = ["N802", "N803", "N815"] # Names that Qt calls.
 
 [tool.ruff.format]
 quote-style = "single"

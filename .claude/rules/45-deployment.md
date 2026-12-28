@@ -2,7 +2,7 @@
 paths:
   - "scripts/check_install.py"
   - "packaging/**"
-  - "src/autopilot_next/__main__.py"
+  - "src/infinexa/__main__.py"
 ---
 <!-- Made by scripts/rules.py from docs/engineering. Change the rule, then run: python scripts/rules.py write -->
 

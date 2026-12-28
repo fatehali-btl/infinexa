@@ -1,7 +1,7 @@
 ---
 paths:
-  - "src/autopilot_next/kernel/**"
-  - "src/autopilot_next/agent/**"
+  - "src/infinexa/kernel/**"
+  - "src/infinexa/agent/**"
   - "packaging/**"
 ---
 <!-- Made by scripts/rules.py from docs/engineering. Change the rule, then run: python scripts/rules.py write -->

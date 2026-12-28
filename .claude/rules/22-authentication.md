@@ -1,8 +1,8 @@
 ---
 paths:
-  - "src/autopilot_next/server/sessions.py"
-  - "src/autopilot_next/server/api.py"
-  - "src/autopilot_next/persistence/people.py"
+  - "src/infinexa/server/sessions.py"
+  - "src/infinexa/server/api.py"
+  - "src/infinexa/persistence/people.py"
   - "web/src/pages/Login.tsx"
 ---
 <!-- Made by scripts/rules.py from docs/engineering. Change the rule, then run: python scripts/rules.py write -->

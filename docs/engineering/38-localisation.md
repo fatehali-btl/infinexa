@@ -2,7 +2,7 @@
 covers: 38 localisation
 paths:
   - "web/src/**"
-  - "src/autopilot_next/ai/composer.py"
+  - "src/infinexa/ai/composer.py"
 checks:
   - npm --prefix web test
   - python scripts/quiet.py python -m pytest tests/test_domain.py tests/test_starts.py -n 6 -q

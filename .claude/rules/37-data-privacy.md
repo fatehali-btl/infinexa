@@ -1,8 +1,8 @@
 ---
 paths:
-  - "src/autopilot_next/persistence/**"
-  - "src/autopilot_next/app/**"
-  - "src/autopilot_next/server/main.py"
+  - "src/infinexa/persistence/**"
+  - "src/infinexa/app/**"
+  - "src/infinexa/server/main.py"
 ---
 <!-- Made by scripts/rules.py from docs/engineering. Change the rule, then run: python scripts/rules.py write -->
 

@@ -1,6 +1,6 @@
 ---
 description: LangChain
-globs: src/autopilot_next/ai/**
+globs: src/infinexa/ai/**
 alwaysApply: false
 ---
 Before you change these files, read and follow `docs/engineering/40-langchain.md`. It is the only place where the rules are written.

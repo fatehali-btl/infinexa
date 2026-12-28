@@ -1,6 +1,6 @@
 ---
 paths:
-  - "src/autopilot_next/ai/**"
+  - "src/infinexa/ai/**"
 ---
 <!-- Made by scripts/rules.py from docs/engineering. Change the rule, then run: python scripts/rules.py write -->
 

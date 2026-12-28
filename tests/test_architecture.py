@@ -9,7 +9,7 @@ from pathlib import Path
 
 import pytest
 
-SOURCE = Path(__file__).resolve().parents[1] / 'src/autopilot_next'
+SOURCE = Path(__file__).resolve().parents[1] / 'src/infinexa'
 NOT_BELOW = {
     'server': 'PySide6 ui engine',
     'extensions': 'PySide6 ui app ai agent engine server',
@@ -22,9 +22,9 @@ NOT_BELOW = {
     'ui': 'agent engine',
 }
 # The start of the program may open the earlier window when somebody asks for it with --classic.
-ALLOWED = {'main.py: autopilot_next.ui.main'}
+ALLOWED = {'main.py: infinexa.ui.main'}
 OUTSIDE = {'PySide6', 'sqlite3', 'httpx'}
-FORBIDDEN = {part: tuple(n if n in OUTSIDE else f'autopilot_next.{n}' for n in names.split()) for part, names in NOT_BELOW.items()}
+FORBIDDEN = {part: tuple(n if n in OUTSIDE else f'infinexa.{n}' for n in names.split()) for part, names in NOT_BELOW.items()}
 
 
 @pytest.mark.parametrize('part', FORBIDDEN)
@@ -68,8 +68,8 @@ def test_browser_tests_start_nothing_visible():
 
 
 def test_quiet_means_that_nothing_opens(tmp_path, monkeypatch):
-    from autopilot_next.kernel import desktop
-    from autopilot_next.server import main
+    from infinexa.kernel import desktop
+    from infinexa.server import main
 
     def never(*a, **k):
         raise AssertionError(f'This would have opened {a}')
@@ -83,7 +83,7 @@ def test_quiet_means_that_nothing_opens(tmp_path, monkeypatch):
 
 def test_the_window_starts_without_heavy_libraries():
     code = """
-import sys, autopilot_next.ui.main, autopilot_next.ui.window
+import sys, infinexa.ui.main, infinexa.ui.window
 print([m for m in ("httpx", "langgraph", "anthropic", "langchain_core") if m in sys.modules])
 """
     env = {**os.environ, 'PYTHONPATH': str(SOURCE.parent)}

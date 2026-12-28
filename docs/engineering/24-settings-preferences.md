@@ -1,7 +1,7 @@
 ---
 covers: 24 settings and preferences
 paths:
-  - "src/autopilot_next/domain/preferences.py"
+  - "src/infinexa/domain/preferences.py"
   - "web/src/pages/Settings.tsx"
   - "web/src/commands.ts"
   - "web/src/pages/Palette.tsx"

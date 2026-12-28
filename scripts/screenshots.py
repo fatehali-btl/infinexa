@@ -14,19 +14,19 @@ target = Path(sys.argv[1]).resolve()
 scale = sys.argv[2] if len(sys.argv) > 2 else '1'
 os.environ['QT_SCALE_FACTOR'] = scale
 home = Path(tempfile.mkdtemp(prefix='pictures-', dir=ROOT / '.work'))
-os.environ['AUTOPILOT_NEXT_HOME'] = str(home / 'data')
+os.environ['INFINEXA_HOME'] = str(home / 'data')
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication
 
-from autopilot_next.ai.providers import Stop
-from autopilot_next.app.services import Services
-from autopilot_next.domain.workflow import FileTrigger, ScheduleTrigger, Step, Workflow
-from autopilot_next.engine.local import LocalEngine
-from autopilot_next.kernel.vault import MemoryVault
-from autopilot_next.ui.toolkit.design import apply_theme
-from autopilot_next.ui.window import Window
 from helpers import approved, finished, repository
+from infinexa.ai.providers import Stop
+from infinexa.app.services import Services
+from infinexa.domain.workflow import FileTrigger, ScheduleTrigger, Step, Workflow
+from infinexa.engine.local import LocalEngine
+from infinexa.kernel.vault import MemoryVault
+from infinexa.ui.toolkit.design import apply_theme
+from infinexa.ui.window import Window
 
 
 def example(services: Services) -> dict[str, str]:

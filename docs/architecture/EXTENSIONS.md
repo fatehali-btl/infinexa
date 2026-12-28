@@ -5,16 +5,16 @@ Why they are like this: [ADR-010](../decisions/ADR-010-extensions.md). Rules: [1
 ## Make one
 
 ```powershell
-python -m autopilot_next --extensions new my-service
+python -m infinexa --extensions new my-service
 ```
 ```powershell
-python -m autopilot_next --extensions openapi openapi.json my-service
+python -m infinexa --extensions openapi openapi.json my-service
 ```
 ```powershell
-python -m autopilot_next --extensions check my-service
+python -m infinexa --extensions check my-service
 ```
 ```powershell
-python -m autopilot_next --extensions pack my-service
+python -m infinexa --extensions pack my-service
 ```
 
 `new` makes a small working example. `openapi` turns a description of a REST service into capabilities and names what it left out.

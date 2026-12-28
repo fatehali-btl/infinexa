@@ -1,0 +1,205 @@
+{
+  "format": "infinexa-extension/1",
+  "id": "autopilot.table-tools",
+  "name": "Excel and CSV tools",
+  "description": "Remove duplicate rows, split a table into one file for each value, filter and sort. The original files stay as they are.",
+  "publisher": "Infinexa",
+  "version": "1.0.0",
+  "api": 1,
+  "capabilities": [
+    {
+      "id": "remove_duplicates",
+      "title": "Remove duplicate rows",
+      "icon": "filter",
+      "category": "Tables",
+      "summary": "Write a copy without rows that are there twice.",
+      "risk": "Changes files",
+      "verbs": "remove delete clean",
+      "objects": "duplicates duplicate",
+      "words": "excel csv spreadsheet rows records",
+      "params": [
+        {
+          "name": "folder",
+          "label": "Folder for the results",
+          "kind": "folder",
+          "required": true
+        },
+        {
+          "name": "columns",
+          "label": "Compare only these columns",
+          "kind": "text",
+          "advanced": true
+        }
+      ],
+      "outputs": [
+        {
+          "name": "rows",
+          "label": "Rows kept",
+          "kind": "number"
+        },
+        {
+          "name": "removed",
+          "label": "Rows removed",
+          "kind": "number"
+        }
+      ],
+      "action": {
+        "kind": "table",
+        "ops": [
+          {
+            "op": "dedupe",
+            "by": "{{columns}}"
+          }
+        ]
+      }
+    },
+    {
+      "id": "split",
+      "title": "Split a table",
+      "icon": "folder",
+      "category": "Tables",
+      "summary": "Write one file for each value of a column.",
+      "risk": "Changes files",
+      "verbs": "split separate divide",
+      "objects": "records rows table excel csv spreadsheet file data",
+      "words": "by department column",
+      "params": [
+        {
+          "name": "folder",
+          "label": "Folder for the results",
+          "kind": "folder",
+          "required": true
+        },
+        {
+          "name": "column",
+          "label": "Column to split by",
+          "kind": "text",
+          "required": true,
+          "follows": [
+            "by"
+          ]
+        }
+      ],
+      "outputs": [
+        {
+          "name": "files",
+          "label": "Files written",
+          "kind": "number"
+        },
+        {
+          "name": "rows",
+          "label": "Rows",
+          "kind": "number"
+        }
+      ],
+      "action": {
+        "kind": "table",
+        "ops": [
+          {
+            "op": "split",
+            "by": "{{column}}"
+          }
+        ]
+      }
+    },
+    {
+      "id": "filter",
+      "title": "Keep matching rows",
+      "icon": "filter",
+      "category": "Tables",
+      "summary": "Write a copy with only the rows whose column has a value.",
+      "risk": "Changes files",
+      "verbs": "filter keep",
+      "objects": "rows records",
+      "words": "where column equals",
+      "params": [
+        {
+          "name": "folder",
+          "label": "Folder for the results",
+          "kind": "folder",
+          "required": true
+        },
+        {
+          "name": "column",
+          "label": "Column",
+          "kind": "text",
+          "required": true,
+          "follows": [
+            "where"
+          ]
+        },
+        {
+          "name": "value",
+          "label": "Value",
+          "kind": "text",
+          "required": true,
+          "follows": [
+            "is",
+            "equals"
+          ]
+        }
+      ],
+      "outputs": [
+        {
+          "name": "rows",
+          "label": "Rows kept",
+          "kind": "number"
+        }
+      ],
+      "action": {
+        "kind": "table",
+        "ops": [
+          {
+            "op": "filter",
+            "by": "{{column}}",
+            "equals": "{{value}}"
+          }
+        ]
+      }
+    },
+    {
+      "id": "sort",
+      "title": "Sort a table",
+      "icon": "template",
+      "category": "Tables",
+      "summary": "Write a copy that is sorted by a column.",
+      "risk": "Changes files",
+      "verbs": "sort order",
+      "objects": "rows records table excel csv",
+      "words": "by column",
+      "params": [
+        {
+          "name": "folder",
+          "label": "Folder for the results",
+          "kind": "folder",
+          "required": true
+        },
+        {
+          "name": "column",
+          "label": "Column",
+          "kind": "text",
+          "required": true,
+          "follows": [
+            "by"
+          ]
+        }
+      ],
+      "outputs": [
+        {
+          "name": "rows",
+          "label": "Rows",
+          "kind": "number"
+        }
+      ],
+      "action": {
+        "kind": "table",
+        "ops": [
+          {
+            "op": "sort",
+            "by": "{{column}}"
+          }
+        ]
+      }
+    }
+  ]
+}

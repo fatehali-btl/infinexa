@@ -14,12 +14,12 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / p) for p in ('src', 'scripts', 'tests')]
-from autopilot_next.agent.process import Agent
-from autopilot_next.domain.workflow import Step, Workflow
-from autopilot_next.engine.n8n.adapter import KEY
-from autopilot_next.kernel.vault import MemoryVault
 from dev_n8n import DevN8n, free_ports
 from helpers import approved, wait_for
+from infinexa.agent.process import Agent
+from infinexa.domain.workflow import Step, Workflow
+from infinexa.engine.n8n.adapter import KEY
+from infinexa.kernel.vault import MemoryVault
 
 COUNT = 20
 

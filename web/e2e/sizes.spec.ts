@@ -11,7 +11,7 @@ test.describe.configure({ mode: 'parallel' });
 // More than 30 pages in each test. A recording of all of them takes longer than the test itself, and the text of a failure names the page.
 test.use({ trace: 'off' });
 const send = (app: Page, method: string, path: string, body: object) => app.evaluate(async ([m, p, b]) => {
-  const answer = await fetch(`/api/${p}`, { method: m as string, headers: { 'X-AutoPilot': '1', 'Content-Type': 'application/json' }, body: JSON.stringify(b) });
+  const answer = await fetch(`/api/${p}`, { method: m as string, headers: { 'X-Infinexa': '1', 'Content-Type': 'application/json' }, body: JSON.stringify(b) });
   return (await answer.json()) as { id: string };
 }, [method, path, body] as const);
 
@@ -59,6 +59,8 @@ const judge = (app: Page) => app.evaluate(() => {
     const cut = getComputedStyle(x);
     if (x.scrollWidth > x.clientWidth + 1 && x.clientWidth && cut.overflowX !== 'visible' && !x.closest('[title]') && !x.closest('[aria-label="Chats"]') && !(x.matches('h1') && cut.textOverflow === 'ellipsis')) faults.push(`Cut off: ${x.textContent}`);
   }
+  const days = [...main.querySelectorAll('[role=group][aria-label="Days"] button')].map((x) => Math.round(x.getBoundingClientRect().top));
+  if (new Set(days).size > 1) faults.push('The days of the week are not on one line.');
   const [area, side, page] = [main.getBoundingClientRect(), box('main nav'), box('main [data-layout]:not([data-layout=split])')];
   const items = [...document.querySelectorAll('nav[aria-label="Settings"] button')];
   return { faults, area: { left: area.left, right: area.right }, side: side && { left: side.left, right: side.right, height: side.height }, page: page && { left: page.left, right: page.right }, layout: document.querySelector('main [data-layout]')?.getAttribute('data-layout'),
@@ -81,6 +83,7 @@ for (const [size, width, height] of SIZES) for (const theme of ['light', 'dark']
       if (name === 'app-steps') { await app.getByRole('button', { name: 'Technical view' }).click(); await app.locator('.react-flow__node').first().waitFor(); }
       await app.waitForLoadState('networkidle').catch(() => undefined);
       if (shot) await app.screenshot({ path: join(shot, `${name}-${size}-${theme}.png`) });
+      expect.soft(await app.evaluate(() => document.title + document.body.innerText), name).not.toMatch(/auto.?pilot|studio next/i);
       const seen = await judge(app);
       expect.soft(seen.faults, name).toEqual([]);
       if (name.startsWith('chat')) continue;

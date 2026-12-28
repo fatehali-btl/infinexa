@@ -11,7 +11,7 @@ import { AppView } from '../view/AppView';
 
 /** A run looks the same for every app, so it is drawn by the same blocks that apps use. */
 const REPORT: Definition = {
-  format: 'autopilot-app/1', name: '', description: '', icon: 'list', inputs: [], trigger: { kind: 'manual', schedule: '', folder: '', pattern: '' }, steps: [], on_failure: 'stop', parallel: 1, extensions: {},
+  format: 'infinexa-app/1', name: '', description: '', icon: 'list', inputs: [], trigger: { kind: 'manual', schedule: '', folder: '', pattern: '' }, steps: [], on_failure: 'stop', parallel: 1, extensions: {},
   view: [{ title: 'Report', blocks: [{ component: 'summary', title: '', show_if: null }, { component: 'results', title: 'Steps', order: 'failed_first', filter: true, values: ['status', 'ms', 'free'], show_if: null }, { component: 'files', title: 'Files', show_if: null }] }],
 };
 const useStyles = makeStyles({

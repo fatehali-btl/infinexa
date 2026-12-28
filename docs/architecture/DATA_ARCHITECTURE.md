@@ -1,7 +1,7 @@
 # Data
 
-`%LOCALAPPDATA%\AutoPilotStudioNext` (or `AUTOPILOT_NEXT_HOME`): `studio-next.sqlite`, `logs/`, `work/`, `agent.json`, `web.json`, `extensions/`, lock files.
-Nothing is shared with the earlier product.
+`%LOCALAPPDATA%\Infinexa` (or `INFINEXA_HOME`): `infinexa.sqlite`, `logs/`, `work/`, `agent.json`, `web.json`, `extensions/`, lock files.
+Nothing is shared with AutoPilotStudio.
 
 | Table | Holds |
 |---|---|
@@ -22,5 +22,18 @@ Nothing is shared with the earlier product.
 - WAL mode with full synchronisation. The server reads while the agent writes. Each process keeps one idle connection open, which makes small reads several times faster.
 - Migrations run once, all or nothing. A database of a newer version is refused with an explanation.
 - A run ends as Completed, Needs attention, Cancelled or **Unknown**. Unknown is never repeated by itself.
-- Secrets are in the Windows Credential Manager under `AutoPilotStudioNext/<profile>/`.
+- Secrets are in the Windows Credential Manager under `Infinexa/<profile>/`. In a folder whose data were taken over, a key that is not there is read under `AutoPilotStudioNext/<profile>/`.
 - History grows without limit so far ([TASK-103](../sdlc/BACKLOG.md)).
+
+## Data of the earlier name
+
+`persistence/older.py` runs before server, agent or window opens the data, and acts only when there is no `infinexa.sqlite` yet and a `studio-next.sqlite` exists.
+
+1. One start at a time (`moving.lock`). The others wait.
+2. "Pause all" is set in the earlier data. The earlier server and agent are asked to end; their locks are held until the move is done.
+   An automation that is running, an open window or a program that does not end stops the move, and the earlier data are resumed.
+3. The database is copied with the backup function of SQLite into `moving/` and checked: integrity, relations, and number and content of the rows of every table.
+4. A second copy goes to `backups/`, extensions are copied and compared, `taken-over.json` says what came from where.
+5. The checked database is renamed to `infinexa.sqlite`. Only this makes it count. Whatever breaks off before is done again by the next start.
+
+The earlier folder stays complete, with its automations paused, so that nothing starts twice. A folder chosen with `AUTOPILOT_NEXT_HOME` is still used and is converted in place.

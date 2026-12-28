@@ -7,6 +7,7 @@ screens or a screen reader behave. Those are in docs/testing/INTERACTIVE.md.
 import json
 import os
 import subprocess
+import sys
 import tempfile
 import time
 from pathlib import Path
@@ -14,6 +15,8 @@ from pathlib import Path
 import quiet
 
 ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / 'src'))
+from infinexa import brand
 
 
 def main() -> None:
@@ -22,12 +25,12 @@ def main() -> None:
 
     program = Path(json.loads((ROOT / 'dist/build.json').read_text(encoding='utf-8'))['program'])
     with tempfile.TemporaryDirectory(prefix='window-', dir=ROOT / '.work', ignore_cleanup_errors=True) as folder:
-        env = {**os.environ, 'AUTOPILOT_NEXT_HOME': folder}
+        env = {**os.environ, 'INFINEXA_HOME': folder}
         began, found = time.monotonic(), {}
 
         def look(window: int, _: object) -> None:
             title = win32gui.GetWindowText(window)
-            if win32gui.GetWindowLong(window, win32con.GWL_STYLE) & win32con.WS_VISIBLE and 'AutoPilot Studio Next' in title:
+            if win32gui.GetWindowLong(window, win32con.GWL_STYLE) & win32con.WS_VISIBLE and brand.NAME in title:
                 found[window] = title
 
         process = subprocess.Popen([str(program)], env=env)

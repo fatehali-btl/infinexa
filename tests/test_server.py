@@ -5,26 +5,28 @@ import os
 import subprocess
 import sys
 import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from autopilot_next.ai.providers import Ready
-from autopilot_next.app.agent_client import command
-from autopilot_next.app.conversation import Conversation
-from autopilot_next.app.services import Services
-from autopilot_next.domain import preferences
-from autopilot_next.domain.roles import Role
-from autopilot_next.kernel.vault import MemoryVault
-from autopilot_next.persistence.people import People
-from autopilot_next.server.api import Host, create
-from autopilot_next.server.sessions import Sessions
 from helpers import repository, wait_for
+from infinexa.ai.providers import Ready
+from infinexa.app.agent_client import command
+from infinexa.app.conversation import Conversation
+from infinexa.app.services import Services
+from infinexa.domain import preferences
+from infinexa.domain.roles import Role
+from infinexa.kernel.vault import MemoryVault
+from infinexa.persistence.people import People
+from infinexa.server.api import Host, create
+from infinexa.server.sessions import Sessions
 
 BASE = 'http://127.0.0.1:8765'
-OWN = {'Origin': BASE, 'X-AutoPilot': '1'}
+OWN = {'Origin': BASE, 'X-Infinexa': '1'}
 FIVE = 'I have five repositories. Every morning at 9 AM, reverse merge them, skip dirty repositories and show me a consolidated report.'
 
 
@@ -91,7 +93,7 @@ def test_a_ticket_works_once(server):
 
 @pytest.mark.parametrize(
     'headers, status',
-    [({'Origin': 'https://evil.example', 'X-AutoPilot': '1'}, 403), ({'Origin': BASE, 'X-AutoPilot': ''}, 403), ({'Host': 'evil.example', **OWN}, 421)],
+    [({'Origin': 'https://evil.example', 'X-Infinexa': '1'}, 403), ({'Origin': BASE, 'X-Infinexa': ''}, 403), ({'Host': 'evil.example', **OWN}, 421)],
 )
 def test_other_pages_cannot_use_the_session(owner, headers, status):
     assert owner.post('/api/chats', headers=headers).status_code == status
@@ -106,7 +108,7 @@ def test_pages_cannot_bring_in_foreign_code(owner):
 
 
 def test_files_outside_the_interface_are_not_served(server, owner):
-    for path in ('/../studio-next.sqlite', '/%2e%2e/studio-next.sqlite', '/..%5cstudio-next.sqlite'):
+    for path in ('/../infinexa.sqlite', '/%2e%2e/infinexa.sqlite', '/..%5cinfinexa.sqlite'):
         assert 'SQLite' not in owner.get(path).text
 
 
@@ -198,6 +200,30 @@ def test_the_order_of_preferences_is_fixed(server, owner):
     assert theme(owner)['value'] == 'dark'
 
 
+def test_the_later_change_of_a_page_stays_when_the_earlier_one_arrives_last(owner):
+    def change(value, page, turn):
+        answer = owner.put('/api/preferences/chat.list_width', json={'value': value, 'page': page, 'turn': turn})
+        return answer.json()['chat.list_width']['value']
+
+    assert change(300, 'one', 2) == 300
+    assert change(280, 'one', 1) == 300
+    assert change(320, 'one', 3) == 320
+    assert change(200, 'two', 1) == 200, 'another page counts for itself'
+
+
+def test_changes_at_the_same_time_do_not_undo_each_other(owner, monkeypatch):
+    from infinexa.persistence.settings import Settings
+
+    write = Settings.set
+    # Between reading and writing there is always some time. Here it is long enough for the others.
+    monkeypatch.setattr(Settings, 'set', lambda *a: (time.sleep(0.05), write(*a)))
+    wanted = {'chat.list_width': 300, 'appearance.theme': 'dark', 'chat.memory': False, 'navigation.labels': False}
+    with ThreadPoolExecutor(4) as pool:
+        list(pool.map(lambda k: owner.put(f'/api/preferences/{k}', json={'value': wanted[k]}).raise_for_status(), wanted))
+    found = owner.get('/api/me').json()['preferences']
+    assert {k: found[k]['value'] for k in wanted} == wanted
+
+
 def test_values_that_do_not_fit_are_refused(owner):
     for key, value in (('appearance.zoom', 500), ('appearance.theme', 'pink'), ('nothing', 1), ('navigation.labels', 'yes')):
         assert owner.put(f'/api/preferences/{key}', json={'value': value}).status_code == 400
@@ -207,7 +233,7 @@ def test_every_preference_has_an_effect():
     """A setting that nothing reads must not be shown."""
     project = Path(__file__).parents[1]
     page = '\n'.join(p.read_text(encoding='utf-8') for p in (project / 'web/src').rglob('*.ts*'))
-    server = '\n'.join((project / f'src/autopilot_next/{n}.py').read_text(encoding='utf-8') for n in ('server/main', 'server/api', 'app/conversation'))
+    server = '\n'.join((project / f'src/infinexa/{n}.py').read_text(encoding='utf-8') for n in ('server/main', 'server/api', 'app/conversation'))
     for p in preferences.PREFERENCES:
         assert f"'{p.key}'" in (server if 'device' in p.scopes or p.key in ('automation.minutes', 'chat.memory') else page), p.key
 
@@ -394,7 +420,7 @@ class Running:
         self.process = subprocess.Popen(command('--no-window'), stdout=subprocess.PIPE, text=True, env=env)
         address = self.process.stdout.readline().strip()
         base = address.split('/open')[0]
-        self.http = httpx.Client(base_url=base, headers={'Origin': base, 'X-AutoPilot': '1'}, timeout=30, trust_env=False)
+        self.http = httpx.Client(base_url=base, headers={'Origin': base, 'X-Infinexa': '1'}, timeout=30, trust_env=False)
         self.http.get(address, follow_redirects=False)
         wait_for(lambda: self.http.get('/api/state').json()['agent']['ready'], 40, 'the background process')
 

@@ -26,6 +26,8 @@ schedule of n8n. Results are read from our ledger and the executions of n8n.
 | Slack, Teams | `slack` 2.3, `microsoftTeams` 2 |
 | Gmail, Outlook | `gmail` 2.1, `microsoftOutlook` 2 |
 
+Workflows and credentials that were made under the earlier name stay valid: the agent accepts both headers, and an existing credential keeps its name and header.
+
 ## What was measured (2.49.9, npm, this computer)
 
 | | |

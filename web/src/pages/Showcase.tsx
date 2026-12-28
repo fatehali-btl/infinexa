@@ -19,7 +19,7 @@ const inputs = [
 ];
 const block = (b: object): Block => ({ title: '', show_if: null, ...b }) as Block;
 const definition: Definition = {
-  format: 'autopilot-app/1', name: 'Sample', description: '', icon: 'bolt', inputs, trigger: { kind: 'manual', schedule: '', folder: '', pattern: '' }, steps: [], on_failure: 'stop', parallel: 1, extensions: {},
+  format: 'infinexa-app/1', name: 'Sample', description: '', icon: 'bolt', inputs, trigger: { kind: 'manual', schedule: '', folder: '', pattern: '' }, steps: [], on_failure: 'stop', parallel: 1, extensions: {},
   view: [{ title: 'Form', blocks: [block({ component: 'form', title: 'Settings', inputs: inputs.map((i) => i.name) })] }, { title: 'Result', blocks: [block({ component: 'summary' }), block({ component: 'text', title: 'Text', text: 'A text of the app.' }), block({ component: 'results', title: 'Results', order: 'failed_first', filter: true, values: ['ms'] }), block({ component: 'files', title: 'Files' }), block({ component: 'history', title: 'History', only: 'all' })] }],
 };
 const states: [string, Group][] = [['Completed', 'good'], ['Failed', 'bad'], ['Running', 'busy'], ['Waiting', 'waiting'], ['Conflict', 'warning'], ['Skipped', 'neutral']];
