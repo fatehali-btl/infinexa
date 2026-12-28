@@ -53,7 +53,7 @@ def merge_step(ident: str, folder: Path, **more) -> Step:
 
 def approved(executor, workflow: Workflow, ident: str = '') -> Saved:
     saved = executor.workflows.save(workflow, ident)
-    executor.workflows.approve(saved.id, saved.version, workflow.behaviour(), bindings.of_workflow(workflow), [])
+    executor.workflows.approve(saved.id, saved.version, workflow.behaviour(), bindings.of_workflow(workflow, executor.workflows), [])
     return executor.workflows.get(saved.id)
 
 

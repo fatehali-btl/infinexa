@@ -23,6 +23,10 @@ class RunState(StrEnum):
     UNKNOWN = 'Unknown'
 
 
+class StillRunning(ValueError):
+    """An app does one run at a time."""
+
+
 class AlreadyStarted(ValueError):
     """This start was handled before. run is the one that did."""
 
@@ -60,6 +64,11 @@ class RunStep:
     data: dict[str, Any] = field(default_factory=dict)
 
 
+def step_key(run: str, step: str) -> str:
+    """The start key of the run that a step of another run began. It ties the two together, also after a crash."""
+    return f'step:{run}:{step}'
+
+
 _RUN = """select r.id,r.workflow,r.version,w.name,r.owner,r.reason,r.external,r.state,r.started,r.finished,r.files,r.problem,r.seen
     from runs r join workflows w on w.id=r.workflow"""
 
@@ -87,7 +96,7 @@ class Runs:
             if used := c.execute('select id from runs where start_key=?', (start_key,)).fetchone():
                 raise AlreadyStarted(used[0])
             if c.execute('select 1 from runs where workflow=? and finished is null', (ident,)).fetchone():
-                raise ValueError('This automation is still running.')
+                raise StillRunning('This automation is still running.')
             c.execute(
                 'insert into runs(id,workflow,version,owner,reason,start_key,external,state,started,files) values(?,?,?,?,?,?,?,?,?,?)',
                 (run, ident, version, workflow.owner, clean(reason)[:200], start_key, external, RunState.RUNNING, time.time(), json.dumps(files or [])),
@@ -160,20 +169,37 @@ class Runs:
 
     def settle(self, run: str, step: str, worked: bool, who: str) -> None:
         """A person looked and says what became of a step whose result nobody knew. Only then may the rest be done again."""
+        other = self.inner(run, step)
+        if other and (other.finished is None or other.state is RunState.UNKNOWN):
+            raise ValueError(f'Open the run of “{other.name}” and say there what became of its steps. This step follows from it.')
         with self._database.write() as c:
-            state = Status.COMPLETED if worked else Status.FAILED
             said = f'\n{who} checked it: it {"took effect" if worked else "did not take effect"}.'
-            done = c.execute(
-                """update run_steps set state=?,detail=detail||? where run=? and step=? and state=?
-                and exists(select 1 from runs where id=? and finished is not null)""",
-                (state, said, run, step, Status.UNKNOWN, run),
-            )
-            if not done.rowcount:
+            if not self._answer(c, run, step, worked, said):
                 raise ValueError('The result of this step is known already.')
-            states = {Status(r[0]) for r in c.execute('select state from run_steps where run=?', (run,))}
-            if Status.UNKNOWN not in states:
-                left = RunState.COMPLETED if states <= SUCCESS | {Status.KNOWN} else RunState.ATTENTION
-                c.execute('update runs set state=? where id=?', (left, run))
+
+    def _answer(self, c: sqlite3.Connection, run: str, step: str, worked: bool, said: str) -> bool:
+        """What was unknown is known now. A run that this one was a step of learns it as well."""
+        done = c.execute(
+            """update run_steps set state=?,detail=detail||? where run=? and step=? and state=?
+            and exists(select 1 from runs where id=? and finished is not null)""",
+            (Status.COMPLETED if worked else Status.FAILED, said, run, step, Status.UNKNOWN, run),
+        )
+        if not done.rowcount:
+            return False
+        states = {Status(r[0]) for r in c.execute('select state from run_steps where run=?', (run,))}
+        if Status.UNKNOWN not in states:
+            left = RunState.COMPLETED if states <= SUCCESS | {Status.KNOWN} else RunState.ATTENTION
+            c.execute('update runs set state=? where id=?', (left, run))
+            kind, _, place = c.execute('select start_key from runs where id=?', (run,)).fetchone()[0].partition(':')
+            if kind == 'step':
+                outer, _, step = place.partition(':')
+                self._answer(c, outer, step, left is RunState.COMPLETED, f'\nThe run of the other app was cleared up: {left}.')
+        return True
+
+    def inner(self, run: str, step: str) -> Run | None:
+        """The run of another app that a step began."""
+        rows = self._database.read(_RUN + ' where r.start_key=?', step_key(run, step))
+        return _run(rows[0]) if rows else None
 
     def get(self, run: str) -> Run:
         rows = self._database.read(_RUN + ' where r.id=?', run)
@@ -219,4 +245,11 @@ class Runs:
         left = [r.id for r in self.open() if r.owner == owner]
         for run in left:
             self.finish(run, 'The application was closed or stopped during this run.')
+        for run in left:
+            for step in self.steps(run):
+                other = self.inner(run, step.step) if step.state is Status.UNKNOWN else None
+                if other and other.finished and other.state is not RunState.UNKNOWN:
+                    # Only the last word was lost. The run of the other app says what happened.
+                    with self._database.write() as c:
+                        self._answer(c, run, step.step, other.state is RunState.COMPLETED, f'\nThe run of the other app ended before: {other.state}.')
         return left

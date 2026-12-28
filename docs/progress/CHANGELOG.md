@@ -2,6 +2,8 @@
 
 ## 0.6, being made
 
+- **An app can run another one as a step.** The approval shows everything both do and asks again when either changes. Stop, failures and unknown results go through, and trying again goes on inside the other app.
+- An approval shows the text of a notification or question. Names under the pointer can be read better in the dark theme.
 - **Answers appear while they are written**, up to 60 times a second instead of 6, and the first words come a second earlier. The chat shows what is really being done, stops at once, and keeps what came when an answer breaks off.
 - Messages appear at once, can be changed and sent again, and unsent text stays, also after closing the page. Proposals for the next message, folders and files with a look inside, long messages folded.
 - An app can be approved, started and followed inside its chat. On a phone the chat has the whole window.

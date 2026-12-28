@@ -5,7 +5,8 @@ import time
 import uuid
 from dataclasses import dataclass
 
-from infinexa.domain.workflow import Owner, Workflow
+from infinexa.domain.workflow import FROM_TRIGGER, Owner, Workflow
+from infinexa.kernel.encoding import digest, encode
 from infinexa.persistence.database import Database
 
 
@@ -123,6 +124,16 @@ class Workflows:
             version,
         )
         return Approval(rows[0][0], json.loads(rows[0][1]), rows[0][2]) if rows else None
+
+    def covered(self, saved: Saved) -> str:
+        """Fingerprint of what the approval of an app allows, with everything it is tied to. Another app that runs it is approved for exactly this.
+
+        An app inside this one is part of what it is tied to, so a change at any depth is noticed.
+        """
+        approval = self.approval(saved.id, saved.version)
+        if approval is None or approval.behaviour != saved.workflow.behaviour():
+            raise ValueError(f'“{saved.workflow.name}” has to be approved first.')
+        return digest(encode([saved.workflow.as_step(), {k: v for k, v in approval.bindings.items() if k != FROM_TRIGGER}]))
 
     def reject(self, ident: str, version: int) -> None:
         with self._database.write() as c:

@@ -17,7 +17,7 @@ from infinexa.app import suggestions
 from infinexa.app.services import Services
 from infinexa.app.studio import Studio
 from infinexa.domain import apps, validation
-from infinexa.domain.apps import BadApp
+from infinexa.domain.apps import App, AppStep, BadApp
 from infinexa.domain.workflow import FileTrigger, GitTrigger, HookTrigger, Owner, RunTrigger, ScheduleTrigger, Step, SystemTrigger, Workflow
 from infinexa.engine.local import LocalEngine
 from infinexa.kernel.encoding import digest, encode
@@ -379,3 +379,13 @@ def test_a_followed_app_must_be_chosen(tmp_path):
 ])  # fmt: skip
 def test_everyday_words_for_a_folder_and_an_address(text, capability):
     assert composer.compose(text).app.steps[0].capability == capability
+
+
+def test_a_shared_app_takes_no_folder_along_that_is_written_into_a_step(studio, tmp_path):
+    team = People(studio.services.database).add_workspace('Team', 'owner')
+    step = AppStep(id='s', capability='system.disk_space', params={'folder': str(tmp_path), 'minimumGB': 1})
+    saved = studio.save('personal', App(name='Look', steps=(step,)), {}, 'Mia')
+    studio.share('personal', saved.id, team, 'Mia')
+    (copy,) = studio.store.all(team)
+    assert tmp_path.name not in copy.app.model_dump_json() + json.dumps(copy.values)
+    assert studio.status(copy)[0] == 'incomplete'

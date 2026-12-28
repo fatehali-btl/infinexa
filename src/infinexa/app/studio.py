@@ -9,10 +9,10 @@ from typing import Any
 
 from infinexa import brand
 from infinexa.app.data import DataApps
-from infinexa.app.services import Review, Services, describe, when
+from infinexa.app.services import Review, Services, when
 from infinexa.domain import apps, validation
 from infinexa.domain.apps import App, BadApp
-from infinexa.domain.capabilities import CATALOGUE, UNAVAILABLE
+from infinexa.domain.capabilities import CATALOGUE, OTHER_APP, UNAVAILABLE
 from infinexa.domain.validation import MENTION
 from infinexa.domain.workflow import ManualTrigger
 from infinexa.kernel.status import SUCCESS, Status
@@ -54,7 +54,11 @@ class Studio:
             if old and old.workflow_version is not None:
                 raise ValueError(f'Fill in “{missing[0].label}” first. The app keeps its earlier settings until then.')
         else:
-            made = self.services.save(apps.build(app, values), workflow, origin='app')
+            flow = apps.build(app, values)
+            if any(s.capability == OTHER_APP and self.store.of_workflow(workspace, s.params['app']) is None for s in flow.steps):
+                raise ValueError('The app to run does not exist in this workspace.')
+            self.services.no_circle(flow, workflow)
+            made = self.services.save(flow, workflow, origin='app')
             workflow, version = made.id, made.version
         return self.store.save(workspace, app, values, author, note, ident=ident, workflow=workflow, workflow_version=version, project=project, also=also)
 
@@ -78,18 +82,26 @@ class Studio:
         return self.save(workspace, app, values, author, f'Restored version {version}', ident)
 
     def compare(self, workspace: str, ident: str, old: int, new: int) -> list[str]:
-        return apps.differences(self.store.version(workspace, ident, old), self.store.version(workspace, ident, new))
+        found = apps.differences(self.store.version(workspace, ident, old), self.store.version(workspace, ident, new))
+        names = {s.id: s.workflow.name for s in self.services.workflows.all()}
+        return [re.sub(r'\b[0-9a-f]{32}\b', lambda m: names.get(m[0], 'an app that was removed'), line) for line in found]
 
     def archive(self, workspace: str, ident: str, archived: bool) -> None:
         """An archived application does not run. After it is taken out again, somebody has to switch it on."""
         saved = self.store.get(workspace, ident)
         if archived and saved.workflow:
+            self._unused(saved)
             self.services.switch(saved.workflow, False)
         self.store.mark(workspace, ident, archived=archived)
+
+    def _unused(self, saved: SavedApp) -> None:
+        if users := self.services.users(saved.workflow):
+            raise ValueError(f'“{users[0]}” runs this app as a step. Take that step out first.')
 
     def remove(self, workspace: str, ident: str) -> None:
         saved = self.store.get(workspace, ident)
         if saved.workflow:
+            self._unused(saved)
             self.services.remove(saved.workflow)
         self.store.remove(workspace, ident)
 
@@ -113,7 +125,7 @@ class Studio:
         """A copy for another workspace. Settings name folders and people, so they stay here, and the copy needs its own approval."""
         if target == workspace:
             raise ValueError('Choose another workspace.')
-        return self.save(target, self.store.get(workspace, ident).app, {}, author, 'Shared from another workspace')
+        return self.save(target, apps.without_settings(self.store.get(workspace, ident).app), {}, author, 'Shared from another workspace')
 
     # Changing a draft in the technical view. Nothing is saved.
 
@@ -206,25 +218,13 @@ class Studio:
             return 'rejected', 'It was not approved.'
         if not flow.approved:
             return 'review', 'Needs your approval before it can run.'
-        if self.changed(saved):
-            return 'review', 'An extension that it uses has changed. Approve it again.'
+        if self.services.changed(flow):
+            return 'review', 'Something that it uses has changed, an extension or another app. Approve it again.'
         if problem := self.services.workflows.problem(flow.id):
             return 'problem', problem
         if flow.workflow.trigger.kind == 'manual':
             return 'ready', 'Runs when you start it.'
         return ('on', when(flow.workflow)) if flow.active else ('off', 'Switched off.')
-
-    def changed(self, saved: SavedApp) -> bool:
-        """Whether an extension now does something else than what was approved."""
-        flow = self.services.workflows.get(saved.workflow)
-        approval = self.services.workflows.approval(flow.id, flow.version)
-        if approval is None:
-            return False
-        for step in flow.workflow.steps:
-            capability = CATALOGUE.get(step.capability)
-            if capability and capability.fingerprint and approval.bindings.get(step.id, {}).get('definition') != capability.fingerprint.partition(' ')[2]:
-                return True
-        return False
 
     def card(self, saved: SavedApp) -> dict[str, Any]:
         """What a list shows."""
@@ -255,9 +255,11 @@ class Studio:
 
     @staticmethod
     def review(review: Review) -> dict[str, Any]:
+        ids = [s.id for s in review.saved.workflow.steps if s.capability in CATALOGUE]
+        lines = [(*x, n > 0) for i, own in zip(ids, review.lines, strict=True) for n, x in enumerate((own, *review.inside.get(i, [])))]
         return {
             'version': review.saved.version, 'when': review.when, 'risks': [str(r) for r in review.risks],
-            'lines': [{'title': t, 'settings': s, 'access': a} for t, s, a in review.lines], 'problems': [asdict(p) for p in review.problems],
+            'lines': [{'title': t, 'settings': s, 'access': a, 'inside': i} for t, s, a, i in lines], 'problems': [asdict(p) for p in review.problems],
         }  # fmt: skip
 
     def draft_steps(self, app: App, values: dict[str, Any]) -> dict[str, Any]:
@@ -271,8 +273,8 @@ class Studio:
             flow = self.services.with_owner(apps.build(app, values))
         except (BadApp, ValueError) as error:
             return {'workflow': None, 'gaps': missing, 'problems': [] if missing else [str(error)], 'lines': []}
-        lines = [{'id': s.id, 'title': s.title, 'settings': describe(flow, s.id)} for s in flow.steps if s.capability in CATALOGUE]
-        found = [] if missing else [p.text for p in validation.problems(flow)]
+        lines = [{'id': s.id, 'title': s.title, 'settings': self.services.settings_of(flow, s.id)} for s in flow.steps if s.capability in CATALOGUE]
+        found = [] if missing else [p.text for p in self.services.problems(flow)]
         return {'workflow': flow.model_dump(mode='json'), 'gaps': missing, 'problems': found, 'lines': lines, 'when': when(flow)}
 
     # Approval and runs.
@@ -326,6 +328,10 @@ class Studio:
         flow = self.services.workflows.version(run.workflow, run.version)
         steps = self.services.runs.steps(run.id)
         titles = {s.id: (s.title or s.capability, s.capability) for s in flow.steps}
+        others = {s.id: self.services.runs.inner(run.id, s.id) for s in flow.steps if s.capability == OTHER_APP}
+        for i, o in others.items():
+            if o and titles[i][0] == CATALOGUE[OTHER_APP].title:
+                titles[i] = f'{titles[i][0]}: {o.name}', OTHER_APP
         can_retry = run.finished is not None and run.state is RunState.ATTENTION and run.owner == 'local' and any(s.state in SUCCESS for s in steps)
         current = self.services.workflows.get(run.workflow).version if can_retry else 0
         return run_card(run) | {
@@ -335,6 +341,7 @@ class Studio:
                 {
                     'id': s.step, 'title': titles.get(s.step, (s.step, ''))[0], 'capability': titles.get(s.step, ('', ''))[1], 'state': str(s.state),
                     'group': group(s.state), 'detail': s.detail, 'files': s.files, 'data': s.data, 'started': s.started, 'finished': s.finished,
+                    'other': {'run': o.id, 'name': o.name, 'state': str(o.state)} if (o := others.get(s.step)) else None,
                 }
                 for s in steps
             ],

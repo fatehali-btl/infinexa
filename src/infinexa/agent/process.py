@@ -49,6 +49,7 @@ class Agent:
         self.local = LocalEngine(self.executor)
         self.n8n = N8nEngine(self.executor, self.vault, lambda: self.server.address)
         self.engines: dict[Owner, Engine] = {Owner.LOCAL: self.local, Owner.N8N: self.n8n}
+        self.executor.engines = self.engines
         self.scheduler = Scheduler(self.executor.workflows, self.executor.settings, self.engines, head=head, signed_in=desktop.signed_in_at)
         self.ending = threading.Event()
         self.control = secrets.token_urlsafe(32)
@@ -186,7 +187,7 @@ class Agent:
         workflow = self.executor.workflows.version(run.workflow, run.version)
         step = workflow.step(str(body['step']))
         states = {s.step: s.state for s in self.executor.runs.steps(run.id)}
-        if workflow.on_failure == 'stop' and step.when == 'success' and any(s in ('Failed', 'Conflict') for s in states.values()):
+        if workflow.on_failure == 'stop' and step.when == 'success' and any(s in ('Failed', 'Conflict', 'Unknown') for s in states.values()):
             from infinexa.kernel.status import Status
 
             self.executor.runs.close_step(run.id, step.id, Status.CANCELLED, 'Not started, because an earlier step failed.')

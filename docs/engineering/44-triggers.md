@@ -17,7 +17,7 @@ One event starts one run, and only of an approved app.
 
 - A new kind is one model in `domain/workflow.py`, one watcher or caller, and one line in the start chooser.
 - Every start has a key that is unique for good, so that the same event cannot start twice.
-- Circles of apps that start each other are refused when saving.
+- Circles of apps that start each other, by following or as a step, are refused when saving.
 - What happened while the computer was off follows the choice of the person, and is never made up for silently.
 
 ## Recommended

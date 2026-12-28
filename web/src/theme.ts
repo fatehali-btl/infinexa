@@ -26,13 +26,19 @@ export const ACCENTS: Record<string, BrandVariants> = {
 /** Small text one step larger than Fluent has it, softer corners, and lines that part areas without standing out. For every page alike. */
 const SHAPE: Partial<Theme> = { fontSizeBase200: '13px', lineHeightBase200: '18px', borderRadiusMedium: '6px', borderRadiusLarge: '8px', borderRadiusXLarge: '12px' };
 const LINES = { day: { colorNeutralStroke1: '#d6d6d6', colorNeutralStroke2: '#e8e8e8' }, night: { colorNeutralStroke1: '#575757', colorNeutralStroke2: '#3d3d3d' } };
+/** Fluent darkens the brand colour of a name under the pointer, which is too weak on a dark row. */
+const pointed = (brand: BrandVariants): Partial<Theme> => ({
+  colorNeutralForeground2BrandHover: brand[130], colorNeutralForeground2BrandPressed: brand[140], colorNeutralForeground2BrandSelected: brand[130],
+  colorNeutralForeground3BrandHover: brand[130], colorNeutralForeground3BrandPressed: brand[140], colorNeutralForeground3BrandSelected: brand[130],
+  colorBrandForegroundLink: brand[120], colorBrandForegroundLinkHover: brand[130], colorBrandForegroundLinkPressed: brand[140],
+});
 const made = new Map<string, Theme>();
 function themeOf(accent: string, night: boolean): Theme {
   const key = `${accent} ${night}`;
   const found = made.get(key);
   if (found) return found;
   const brand = ACCENTS[accent] ?? (ACCENTS.violet as BrandVariants);
-  const theme = night ? { ...createDarkTheme(brand), ...SHAPE, ...LINES.night, colorBrandForeground1: brand[120], colorBrandForeground2: brand[130] } : { ...createLightTheme(brand), ...SHAPE, ...LINES.day };
+  const theme = night ? { ...createDarkTheme(brand), ...SHAPE, ...LINES.night, ...pointed(brand), colorBrandForeground1: brand[120], colorBrandForeground2: brand[130] } : { ...createLightTheme(brand), ...SHAPE, ...LINES.day };
   made.set(key, theme);
   return theme;
 }

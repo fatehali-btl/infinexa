@@ -123,7 +123,9 @@ class N8nEngine:
             self.client().unpublish(link['external'])
             self._executor.workflows.set_link(ident, link['version'], link['external'], link['path'], False)
 
-    def start(self, saved: Saved, reason: str, start_key: str, files: list[str]) -> str:
+    def start(self, saved: Saved, reason: str, start_key: str, files: list[str], retry: str = '') -> str:
+        if retry:
+            raise ValueError('n8n cannot go on with an earlier run. Run the automation as a whole.')
         workflow = self._executor.check_approval(saved.id, saved.version)
         client = self.client()
         link = self._executor.workflows.link(saved.id)

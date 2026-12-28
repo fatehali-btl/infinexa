@@ -31,8 +31,8 @@ class Engine(Protocol):
         """Take care that nothing starts by itself any more."""
         ...
 
-    def start(self, saved: Saved, reason: str, start_key: str, files: list[str]) -> str:
-        """Start an approved workflow and return its run."""
+    def start(self, saved: Saved, reason: str, start_key: str, files: list[str], retry: str = '') -> str:
+        """Start an approved workflow and return its run. retry is an earlier run whose good results are taken over."""
         ...
 
     def cancel(self, run: str) -> None: ...

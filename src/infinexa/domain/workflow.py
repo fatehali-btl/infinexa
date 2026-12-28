@@ -132,6 +132,10 @@ class Workflow(_Strict):
             del body['trigger']['event']
         return digest(encode(body))
 
+    def as_step(self) -> str:
+        """Fingerprint of what it does when another app starts it. When it starts by itself does not matter then."""
+        return self.model_copy(update={'trigger': ManualTrigger()}).behaviour()
+
     def ordered(self) -> list[Step]:
         """Steps with every one after those it depends on. Raises when they form a circle."""
         done: dict[str, Step] = {}

@@ -129,6 +129,10 @@ All are fixed and have a test unless noted.
 | BUG-064 | In the panel beside a chat, a list of rows hid its last columns and the button that removes a row. Below 430 pixels a row is a small form now. `states.spec.ts` |
 | BUG-065 | A new chat was called “New chat” in the list until its answer was complete, and the notice “Checking the assistant” was cut to “Ch” |
 | BUG-066 | `check_install.py` without `--before` made an earlier build whose list of files was wrong, and the setup rightly refused it. Only the check was wrong |
+| TASK-302 | Done: an app as a step of another one. `test_other_app.py`, `nested.spec.ts`, one test with a real n8n |
+| BUG-067 | In the dark theme the name of a table row under the pointer was too weak to read (3 to 1). Links had the same colour. Found by the check of `nested.spec.ts`; `units.test.ts` measures it now for every accent |
+| BUG-068 | An approval showed an empty line instead of the text of a notification or question |
+| BUG-069 | An app shared with another workspace took along folders that were written into a step instead of asked for. They are asked again now, as in exported files |
 
 ## Open defects
 
@@ -142,7 +146,6 @@ The phases and their state are in the [roadmap](ROADMAP.md). What can be done ne
 
 | ID | Task | Accepted when |
 |---|---|---|
-| TASK-302 | An app as a step of another one | A circle is refused, approval covers both versions, stop and unknown results go through |
 | TASK-303 | A step for each row that an earlier step found, bounded | A limit is needed, each row has its own result, trying again repeats only failed rows |
 | TASK-305 | A proposed correction for a failed run | It is a draft with a comparison and needs approval like any change |
 | TASK-306 | Backup and restore by a person | Restored in an empty data folder, keys are asked for again |

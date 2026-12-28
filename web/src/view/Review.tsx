@@ -1,5 +1,5 @@
 /** Exactly what an approval allows. The same card everywhere, so that no page can ask for less. */
-import { Badge, Button, Card, MessageBar, MessageBarBody, Text } from '@fluentui/react-components';
+import { Badge, Button, Card, MessageBar, MessageBarBody, Text, tokens } from '@fluentui/react-components';
 import { useState } from 'react';
 import { post } from '../api';
 import { Soft, StateMark } from '../parts';
@@ -32,7 +32,7 @@ export function Review({ app, again }: { app: AppDetail; again: () => void }) {
       <Text as="h2" size={400} weight="semibold" style={{ margin: 0 }}>{app.name}: approve what it may do</Text>
       <Text>{review.when}</Text>
       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>{review.risks.map((r) => <Badge key={r} appearance="tint" color={r === 'Read only' ? 'success' : r === 'Can delete' || r === 'Runs a script' ? 'danger' : 'warning'}>{r}</Badge>)}</div>
-      <div style={{ maxHeight: 320, overflowY: 'auto' }}>{review.lines.map((l, n) => <div key={n} style={{ padding: '6px 0' }}><Text weight="semibold">{l.title}</Text><br /><Soft>{l.settings}</Soft><br /><Soft>{l.access}</Soft></div>)}</div>
+      <div style={{ maxHeight: 320, overflowY: 'auto' }}>{review.lines.map((l, n) => <div key={n} style={l.inside ? { margin: '6px 0 6px 4px', paddingLeft: 14, borderLeft: `2px solid ${tokens.colorNeutralStroke1}` } : { padding: '6px 0' }}><Text weight="semibold">{l.title}</Text><br />{l.settings && <><Soft>{l.settings}</Soft><br /></>}<Soft>{l.access}</Soft></div>)}</div>
       {review.problems.map((p) => <MessageBar key={p.text} intent="error"><MessageBarBody>{p.text}</MessageBarBody></MessageBar>)}
       {may('approve') ? (
         <div style={{ display: 'flex', gap: 8 }}>

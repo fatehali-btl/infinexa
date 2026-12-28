@@ -15,14 +15,15 @@ from infinexa.agent import bindings
 from infinexa.agent.operations import operation
 from infinexa.agent.review import parameters, preview
 from infinexa.agent.task import Task
-from infinexa.domain.capabilities import CATALOGUE, UNAVAILABLE
+from infinexa.domain.capabilities import CATALOGUE, OTHER_APP, UNAVAILABLE
 from infinexa.domain.validation import MENTION
-from infinexa.domain.workflow import FROM_TRIGGER, FileTrigger, Step, Workflow
+from infinexa.domain.workflow import FROM_TRIGGER, FileTrigger, Owner, Step, Workflow
+from infinexa.engine.port import Engine
 from infinexa.kernel.outcomes import Outcome, Skip
 from infinexa.kernel.status import SUCCESS, Status
 from infinexa.kernel.vault import Vault
 from infinexa.persistence.database import Database
-from infinexa.persistence.runs import Runs, RunStep
+from infinexa.persistence.runs import Run, Runs, RunState, RunStep, step_key
 from infinexa.persistence.settings import Settings
 from infinexa.persistence.workflows import Workflows
 
@@ -30,7 +31,7 @@ log = logging.getLogger(__name__)
 # Ordinary ways to fail: a missing file, no network, a program that ends with an error. Anything else is a fault.
 EXPECTED = (Outcome, ValueError, OSError, RuntimeError)
 # Capabilities that change nothing in the folders they name, so they need not wait for each other.
-_SHARING = {'apps.open', 'web.check', 'notify.show', 'person.approve', 'control.check', 'history.first_time', 'system.disk_space'}
+_SHARING = {'apps.open', 'web.check', 'notify.show', 'person.approve', 'control.check', 'history.first_time', 'system.disk_space', OTHER_APP}
 
 
 def _why(error: Exception) -> str:
@@ -63,6 +64,10 @@ class Executor:
         self._stops: dict[tuple[str, str], threading.Event] = {}
         self._cancelled: set[str] = set()
         self._busy: set[Path] = set()
+        # Every engine adds itself, so that a step can run an app of either.
+        self.engines: dict[Owner, Engine] = {}
+        # A run that repeats what did not work in an earlier one, and that one.
+        self.repeats: dict[str, str] = {}
 
     # Permission.
 
@@ -78,14 +83,15 @@ class Executor:
             self._check_step(step, approval.bindings)
         return workflow
 
-    @staticmethod
-    def _check_step(step: Step, approved: dict[str, dict[str, str]]) -> None:
+    def _check_step(self, step: Step, approved: dict[str, dict[str, str]]) -> None:
         if CATALOGUE[step.capability].runs_on != 'desktop':
             return
         try:
-            now = bindings.of_step(step)
+            now = bindings.of_step(step, self.workflows)
         except (OSError, RuntimeError) as error:
             raise NotAllowed(f'{CATALOGUE[step.capability].title}: a folder or program cannot be reached. {_why(error)}') from error
+        if now != approved.get(step.id) and step.capability == OTHER_APP:
+            raise NotAllowed('The app that a step runs was changed since you approved this one. Review this app again.')
         if now != approved.get(step.id):
             raise NotAllowed(f'{CATALOGUE[step.capability].title}: a folder, program or Git address changed since you approved it.')
 
@@ -146,6 +152,8 @@ class Executor:
             task.database, task.workflow = self._database, record.workflow
             task.secrets = self._secret
             task.capture = True
+            task.begin = lambda: self._begin_other(task, record, step, approval.bindings)
+            task.halt = self._halt_other
             task.check()
             self._give_files(task, workflow, record.files, run, step)
             held = self._reserve(task, step, action)
@@ -166,6 +174,37 @@ class Executor:
         return Result(state, self.runs.step(run, ident).detail, files)
 
     preview = staticmethod(preview)
+
+    # Another app as a step.
+
+    def _begin_other(self, task: Task, record: Run, step: Step, approved: dict[str, dict[str, str]]) -> str:
+        """Start the approved content of the other app, never another one: what was compared here is the version that starts."""
+        saved = self.workflows.get(step.params['app'])
+        if self.workflows.covered(saved) != approved[step.id]['content']:
+            raise NotAllowed(f'“{saved.workflow.name}” was changed since you approved this app. Review this app again.')
+        engine = self.engines.get(saved.workflow.owner)
+        if engine is None:
+            raise NotAllowed(f'“{saved.workflow.name}” cannot run here.')
+        key, reason = step_key(record.id, step.id), f'Step of {record.name}'
+        if before := self._before(task, record.id, step.id):
+            task.data['before'] = before.id
+            if before.state is RunState.UNKNOWN or before.finished is None:
+                raise ValueError(f'Say first in the earlier run of “{before.name}” what became of it.')
+            if before.workflow == saved.id and before.version == saved.version and before.state is not RunState.COMPLETED and before.owner == Owner.LOCAL:
+                return engine.start(saved, f'{reason}, only what did not work', key, before.files, before.id)
+        return engine.start(saved, reason, key, [])
+
+    def _before(self, task: Task, run: str, step: str) -> Run | None:
+        """The run of the other app that this one repeats. An attempt that never got to it hands the earlier one on."""
+        if not (earlier := self.repeats.get(run)):
+            return None
+        if found := self.runs.inner(earlier, step):
+            return found
+        known = self.runs.step(earlier, step).data.get('before')
+        return self.runs.get(known) if known else None
+
+    def _halt_other(self, run: str) -> None:
+        self.engines[Owner(self.runs.get(run).owner)].cancel(run)
 
     def _secret(self, extension: str, name: str) -> str:
         return self._vault.get(f'extension:{extension}:{name}') if self._vault else ''

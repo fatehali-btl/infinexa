@@ -22,6 +22,8 @@ A step takes effect once, only when approved, and its result is known or said to
 - An outcome that is not known is “Unknown” and never repeated by itself.
 - Repeating a run takes over what worked. Only failed and skipped steps run again.
 - A step may retry by itself only when its capability is `repeatable`.
+- An app that is a step has a run of its own, tied to that step by its start key. What became of it is what became of the step, also after a crash.
+- The approval of an app covers what the apps do that it runs (`Workflows.covered`). A change at any depth asks again.
 - One owner for each workflow, `local` or `n8n`. Only the owner keeps its schedule.
 - A preview changes nothing and says what it could not check.
 

@@ -4,9 +4,9 @@ from collections.abc import Callable
 from functools import partial
 from typing import Any
 
-from infinexa.agent.operations import apps, backup, control, declared, files, git, monitoring, programs, tables
+from infinexa.agent.operations import apps, backup, control, declared, files, git, monitoring, other_app, programs, tables
 from infinexa.agent.task import Task
-from infinexa.domain.capabilities import CATALOGUE
+from infinexa.domain.capabilities import CATALOGUE, OTHER_APP
 from infinexa.kernel.status import Status
 
 type Operation = Callable[[Task, dict[str, Any], bool], Status | None]
@@ -30,6 +30,7 @@ OPERATIONS: dict[str, Operation] = {
     'history.first_time': control.first_time,
     'control.check': control.check,
     'person.approve': control.ask,
+    OTHER_APP: other_app.run_app,
 }
 
 

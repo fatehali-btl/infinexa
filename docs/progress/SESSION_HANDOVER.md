@@ -4,9 +4,9 @@
 
 **State.** Everything is on `main` and pushed. The owner allowed on 2026-12-28 that finished and tested work is committed and pushed without asking again. Since `18c727d` (0.5.0): the workspace evolution, phases 1 to 5, a part of 8, and 10 of the [roadmap](../sdlc/ROADMAP.md).
 The live conversation and the pictures of every change ([sprint](../sdlc/CURRENT_SPRINT.md)). Projects, scoped memory, the assistant beside every page, finding what is there, own templates, unknown results, the way back for data. All checks passed, see [TEST_RESULTS](../testing/TEST_RESULTS.md#workspace-evolution-2026-12-28).
-`dist` holds the checked build `28c156e73935`. The owner's computer still has `5de145be0521`; a copy is in `.work/builds`.
+`dist` holds the checked build `28c156e73935`, which is older than TASK-302. The owner's computer still has `5de145be0521`; a copy is in `.work/builds`.
 
-**To continue.** `git status`, then TASK-302 in the [backlog](../sdlc/BACKLOG.md). Migration 6 may still be changed until a build with it is given to somebody; afterwards add number 7. The open question is whether a real model can design good apps ([ADR-011](../decisions/ADR-011-records.md)).
+**To continue.** `git status`, then TASK-303 in the [backlog](../sdlc/BACKLOG.md). Migration 6 may still be changed until a build with it is given to somebody; afterwards add number 7. The open question is whether a real model can design good apps ([ADR-011](../decisions/ADR-011-records.md)).
 
 **Worth knowing**
 

@@ -65,13 +65,15 @@ export interface RunCard {
 export interface RunStep {
   id: string; title: string; capability: string; state: string; group: Group; detail: string; files: string[]; data: Record<string, Json>;
   started: number | null; finished: number | null;
+  /** The run of another app that this step began. */
+  other?: { run: string; name: string; state: string } | null;
 }
 export interface Run extends RunCard { app: string; explanation: string; retry: boolean; steps: RunStep[] }
 
 export interface FlowStep { id: string; capability: string; title: string; params: Record<string, Json>; after: string[]; when: string; files_from: string }
 export interface Flow { name: string; owner: string; trigger: Record<string, Json>; steps: FlowStep[]; version?: number; active?: boolean; approved?: boolean }
 export interface Review {
-  version: number; when: string; risks: string[]; lines: { title: string; settings: string; access: string }[]; problems: { text: string }[];
+  version: number; when: string; risks: string[]; lines: { title: string; settings: string; access: string; inside: boolean }[]; problems: { text: string }[];
 }
 export interface AppCard {
   id: string; name: string; description: string; icon: string; version: number; pinned: boolean; archived: boolean; updated: number; state: string;

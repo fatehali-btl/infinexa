@@ -78,6 +78,9 @@ class Task:
         self.database: Database | None = None
         # Reads a key that the user entered for an extension: (extension, name) -> value.
         self.secrets: Callable[[str, str], str] | None = None
+        # Start another approved app for this step and return its run, and stop such a run.
+        self.begin: Callable[[], str] | None = None
+        self.halt: Callable[[str], None] | None = None
         # The new folder that a backup made.
         self.made: Path | None = None
 

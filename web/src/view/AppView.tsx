@@ -2,12 +2,12 @@
 import {
   Button, Card, makeStyles, mergeClasses, MessageBar, MessageBarBody, Tab, Table, TableBody, TableCell, TableHeader, TableHeaderCell, TableRow, TabList, Text, tokens,
 } from '@fluentui/react-components';
-import { ArrowDownloadRegular } from '@fluentui/react-icons';
+import { ArrowDownloadRegular, OpenRegular } from '@fluentui/react-icons';
 import { Fragment, useState } from 'react';
 import { ago, lasted, Soft, StateMark } from '../parts';
 import { Find } from '../layout';
 import { useData, useStudio } from '../studio';
-import type { Block, Definition, Gap, Group, Json, Run, RunCard, Values } from '../types';
+import type { Block, Definition, Gap, Group, Json, Run, RunCard, RunStep, Values } from '../types';
 import { Chart, type Series } from './Chart';
 import { FormFields } from './fields';
 
@@ -23,6 +23,12 @@ const useStyles = makeStyles({
 });
 const RANK: Record<Group, number> = { bad: 0, warning: 1, busy: 2, waiting: 3, good: 4, neutral: 5 };
 export const LABELS: Record<string, [string, string]> = { ms: ['Response time', 'ms'], free: ['Free space', 'GB'], duration: ['Duration', 's'] };
+
+/** From a step that ran another app to what happened there. */
+export function OtherRun({ step }: { step: RunStep }) {
+  const { go } = useStudio();
+  return step.other ? <Button size="small" icon={<OpenRegular />} style={{ margin: '8px 0' }} onClick={() => go(`/activity/${step.other?.run}`)}>Open the run of {step.other.name}</Button> : null;
+}
 
 function Results({ block, run }: { block: Extract<Block, { component: 'results' }>; run: Run | null }) {
   const s = useStyles();
@@ -53,7 +59,7 @@ function Results({ block, run }: { block: Extract<Block, { component: 'results' 
                   {values.map((v) => <TableCell key={v}>{show(x.data[v])}{x.data[v] !== undefined && LABELS[v]?.[1] ? ` ${LABELS[v][1]}` : ''}</TableCell>)}
                   <TableCell>{x.started && x.finished ? lasted(x.finished - x.started) : ''}</TableCell>
                 </TableRow>
-                {open === x.id && <TableRow><TableCell colSpan={3 + values.length}><pre className={s.detail}>{x.detail || 'Nothing was reported.'}</pre></TableCell></TableRow>}
+                {open === x.id && <TableRow><TableCell colSpan={3 + values.length}><pre className={s.detail}>{x.detail || 'Nothing was reported.'}</pre>{x.other && <OtherRun step={x} />}</TableCell></TableRow>}
               </Fragment>
             ))}
           </TableBody>

@@ -7,7 +7,7 @@ import { Find, Page, Sidebar, SideItem, Split } from '../layout';
 import { PHONE, useMedia } from '../media';
 import { useData, useStudio } from '../studio';
 import type { Definition, Run, RunCard } from '../types';
-import { AppView } from '../view/AppView';
+import { AppView, OtherRun } from '../view/AppView';
 
 /** A run looks the same for every app, so it is drawn by the same blocks that apps use. */
 const REPORT: Definition = {
@@ -41,6 +41,7 @@ function One({ id }: { id: string }) {
   const { data: run, problem, again } = useData<Run>(`runs/${id}`);
   const unseen = !!run && run.finished !== null && !run.seen;
   useEffect(() => { if (unseen) void post(`runs/${id}/seen`).catch(() => undefined); }, [unseen, id]);
+  const inside = run?.steps.some((x) => x.state === 'Unknown' && x.other?.state === 'Unknown');
   const back = { label: 'Back to Activity', go: () => go('/activity') };
   const side = narrow ? null : (
     <Sidebar title="Activity" label="Runs" tools={tools}>
@@ -56,9 +57,10 @@ function One({ id }: { id: string }) {
           {run.retry && may('run') && <Button appearance="primary" onClick={() => void act(async () => { const made = await post<{ run: string }>(`apps/${run.app}/run?retry=${id}`); go(`/activity/${made.run}`); })}>Try again what did not work</Button>}
         </>}>
           <StateMark group={run.group} text={run.state} />
-          {run.explanation && <MessageBar intent="error" layout="multiline"><MessageBarBody><span style={{ whiteSpace: 'pre-wrap' }}>{run.explanation}</span></MessageBarBody></MessageBar>}
-          {may('run') && run.finished !== null && run.steps.filter((x) => x.state === 'Unknown').map((x) => <MessageBar key={x.id} intent="warning" layout="multiline"><MessageBarBody>Did “{x.title}” take effect? Look at the folder, repository or service first. A step that took effect is not repeated.</MessageBarBody>
-            <MessageBarActions>{[true, false].map((on) => <Button key={String(on)} size="small" onClick={() => void act(() => post(`runs/${id}/steps/${x.id}/settle`, { on }), 'Noted in the history.').then(again)}>{on ? 'Yes, it did' : 'No, it did not'}</Button>)}</MessageBarActions></MessageBar>)}
+          {/* With an app inside, the message below says the same and opens its run. */}
+          {run.explanation && !(may('run') && inside) && <MessageBar intent="error" layout="multiline"><MessageBarBody><span style={{ whiteSpace: 'pre-wrap' }}>{run.explanation}</span></MessageBarBody></MessageBar>}
+          {may('run') && run.finished !== null && run.steps.filter((x) => x.state === 'Unknown').map((x) => <MessageBar key={x.id} intent="warning" layout="multiline"><MessageBarBody>{x.other?.state === 'Unknown' ? run.explanation : `Did “${x.title}” take effect? Look at the folder, repository or service first. A step that took effect is not repeated.`}</MessageBarBody>
+            <MessageBarActions>{x.other?.state === 'Unknown' ? <OtherRun step={x} /> : [true, false].map((on) => <Button key={String(on)} size="small" onClick={() => void act(() => post(`runs/${id}/steps/${x.id}/settle`, { on }), 'Noted in the history.').then(again)}>{on ? 'Yes, it did' : 'No, it did not'}</Button>)}</MessageBarActions></MessageBar>)}
           <AppView definition={REPORT} values={{}} onValues={() => undefined} app="" run={run} runs={[]} gaps={[]} onOpenRun={() => undefined} tab="Report" onTab={() => undefined} />
         </Page>
       )}

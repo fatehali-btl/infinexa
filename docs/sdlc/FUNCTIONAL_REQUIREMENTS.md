@@ -44,3 +44,4 @@ State: V verified, S verified with simulated services only, P partly, – not bu
 | REQ-138 | Save an app as a template, without what is personal | REQ-001 | V |
 | REQ-139 | Answers appear while the provider writes them, with the real steps, stop at once, and are kept when they break off | REQ-001 | V. Claude Code for real, the others against a simulated server |
 | REQ-140 | Approve, start and follow an app inside its chat, and go on talking meanwhile | REQ-005 | V with the built-in guide |
+| REQ-141 | Run an approved app as a step of another one, with one approval that shows both | REQ-006 | V |

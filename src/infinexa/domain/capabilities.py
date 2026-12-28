@@ -15,6 +15,8 @@ from infinexa import brand
 class Risk(StrEnum):
     READ = 'Read only'
     FILES = 'Changes files'
+    # What that means is said by the steps of the other app, which the approval shows as well.
+    OTHER_APP = 'Runs another app'
     DESTRUCTIVE = 'Can delete'
     REPOSITORY = 'Changes a repository'
     EXTERNAL = 'Sends to other services'
@@ -22,9 +24,9 @@ class Risk(StrEnum):
 
 
 # The most serious first. An approval is described by the first that applies.
-SEVERITY = (Risk.SCRIPT, Risk.DESTRUCTIVE, Risk.EXTERNAL, Risk.REPOSITORY, Risk.FILES, Risk.READ)
+SEVERITY = (Risk.SCRIPT, Risk.DESTRUCTIVE, Risk.EXTERNAL, Risk.REPOSITORY, Risk.FILES, Risk.OTHER_APP, Risk.READ)
 
-type Kind = Literal['text', 'long_text', 'code', 'folder', 'app', 'program', 'files', 'pattern', 'branch', 'number', 'flag', 'choice', 'url']
+type Kind = Literal['text', 'long_text', 'code', 'folder', 'app', 'program', 'files', 'pattern', 'branch', 'number', 'flag', 'choice', 'url', 'automation']
 
 
 @dataclass(frozen=True)
@@ -108,6 +110,11 @@ class Capability:
 FOLDER = Param('folder', 'Folder', 'folder', required=True)
 REPOSITORY = Param('folder', 'Repository', 'folder', required=True)
 SCOPE = Param('scope', 'Where to look', 'choice', 'This folder', options=('This folder', 'Include subfolders'))
+
+# Runs an approved app as a step of another one.
+OTHER_APP = 'app.run'
+# Steps that may wait for a person get as long as the longest limit allows.
+WAITING = frozenset({'person.approve', OTHER_APP})
 
 DESKTOP = (
     Capability(
@@ -253,6 +260,12 @@ DESKTOP = (
         'Waits. Nothing after it happens without a yes.', Risk.READ,
         (Param('text', 'What to decide', 'long_text', required=True),),
         verbs='prepare ask approve confirm', objects='approval me ticket first', words='approve approval ask confirm review prepare',
+    ),
+    Capability(
+        OTHER_APP, 'Run another app', 'grid', 'Control', 'Run one of your apps as a step and wait for its result.',
+        'Does everything that the other app does. When that changes, this app has to be approved again.', Risk.OTHER_APP,
+        (Param('app', 'App to run', 'automation', required=True, assistant=False),),
+        words='app apps another run call reuse step',
     ),
 )  # fmt: skip
 

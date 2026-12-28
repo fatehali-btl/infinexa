@@ -4,7 +4,7 @@ import secrets
 import threading
 import time
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from infinexa.agent.review import head, of_workflow
@@ -12,8 +12,8 @@ from infinexa.agent.review import preview as preview_step
 from infinexa.app.agent_client import AgentClient
 from infinexa.app.assistant import Assistant
 from infinexa.domain import validation
-from infinexa.domain.capabilities import CATALOGUE, Risk
-from infinexa.domain.workflow import FileTrigger, GitTrigger, HookTrigger, Owner, RunTrigger, ScheduleTrigger, SystemTrigger, Workflow
+from infinexa.domain.capabilities import CATALOGUE, OTHER_APP, SEVERITY, Risk
+from infinexa.domain.workflow import FROM_TRIGGER, FileTrigger, GitTrigger, HookTrigger, Owner, RunTrigger, ScheduleTrigger, Step, SystemTrigger, Workflow
 from infinexa.extensions.registry import Registry
 from infinexa.kernel import places
 from infinexa.kernel.link import HEADER, HOST, N8N_KEY, hook_key
@@ -37,6 +37,8 @@ class Review:
     lines: list[tuple[str, str, str]]
     when: str
     problems: list[validation.Problem]
+    # What the apps do that steps run, by the step: title, settings and access of each of their steps.
+    inside: dict[str, list[tuple[str, str, str]]] = field(default_factory=dict)
 
 
 def _there(workflow: Workflow) -> dict | None:
@@ -90,20 +92,109 @@ class Services:
 
     def review(self, ident: str) -> Review:
         saved = self.workflows.get(ident)
-        found = validation.problems(saved.workflow)
         lines = []
         for step in saved.workflow.steps:
             capability = CATALOGUE.get(step.capability)
             if capability:
-                lines.append((step.title or capability.title, describe(saved.workflow, step.id), capability.access))
-        return Review(saved, validation.risks(saved.workflow), lines, when(saved.workflow), found)
+                lines.append((step.title or capability.title, self.settings_of(saved.workflow, step.id), capability.access))
+        inside = {s.id: self._inside(s) for s in saved.workflow.steps if s.capability == OTHER_APP}
+        return Review(saved, self.risks(saved.workflow), lines, when(saved.workflow), self.problems(saved.workflow), inside)
+
+    # Apps that run other apps.
+
+    def _other(self, step: Step) -> Saved | None:
+        """The app that a step runs. None when it is not chosen or no longer there."""
+        try:
+            return self.workflows.get(step.params.get('app') or '')
+        except ValueError:
+            return None
+
+    def _inside(self, step: Step, seen: frozenset[str] = frozenset()) -> list[tuple[str, str, str]]:
+        other = self._other(step)
+        if other is None or other.id in seen:
+            return []
+        found = []
+        for s in other.workflow.steps:
+            capability = CATALOGUE.get(s.capability)
+            if capability:
+                found.append((f'{other.workflow.name}: {s.title or capability.title}', self.settings_of(other.workflow, s.id), capability.access))
+            if s.capability == OTHER_APP:
+                found += self._inside(s, seen | {other.id})
+        return found
+
+    def settings_of(self, workflow: Workflow, ident: str) -> str:
+        """One line about the settings of a step, with the name of the app that it runs."""
+        step = workflow.step(ident)
+        if step.capability != OTHER_APP:
+            return describe(workflow, ident)
+        other = self._other(step)
+        return other.workflow.name if other else 'An app that is not chosen yet'
+
+    def risks(self, workflow: Workflow) -> list[Risk]:
+        """What it can do, with everything that the apps can do that it runs."""
+        found, look, seen = set(validation.risks(workflow)), list(workflow.steps), set()
+        while look:
+            step = look.pop()
+            other = self._other(step) if step.capability == OTHER_APP else None
+            if other and other.id not in seen:
+                seen.add(other.id)
+                found |= set(validation.risks(other.workflow))
+                look += other.workflow.steps
+        return [r for r in SEVERITY if r in found]
+
+    def problems(self, workflow: Workflow) -> list[validation.Problem]:
+        """Everything that is wrong, also with the apps that its steps run."""
+        found = validation.problems(workflow)
+        for step in workflow.steps:
+            if step.capability != OTHER_APP or not step.params.get('app'):
+                continue
+            other = self._other(step)
+            if other is None:
+                found.append(validation.Problem('The app to run no longer exists.', step.id, 'app'))
+            elif any(s.files_from == FROM_TRIGGER for s in other.workflow.steps):
+                text = f'“{other.workflow.name}” works with the files that start it, so it cannot be a step.'
+                found.append(validation.Problem(text, step.id, 'app'))
+            elif self.changed(other):
+                found.append(validation.Problem(f'“{other.workflow.name}” has to be approved first.', step.id, 'app'))
+        return found
+
+    def _validate(self, workflow: Workflow) -> None:
+        if found := self.problems(workflow):
+            raise validation.Invalid(found)
+
+    def changed(self, saved: Saved) -> bool:
+        """Whether it has no approval, or something it uses does now something else than what was approved: an extension or another app."""
+        approval = self.workflows.approval(saved.id, saved.version)
+        if approval is None or approval.behaviour != saved.workflow.behaviour():
+            return True
+        for step in saved.workflow.steps:
+            capability, bound = CATALOGUE.get(step.capability), approval.bindings.get(step.id, {})
+            if capability and capability.fingerprint and bound.get('definition') != capability.fingerprint.partition(' ')[2]:
+                return True
+            if step.capability == OTHER_APP:
+                other = self._other(step)
+                if other is None or self.changed(other) or self.workflows.covered(other) != bound.get('content'):
+                    return True
+        return False
+
+    def users(self, ident: str) -> list[str]:
+        """The names of the apps that run this one as a step."""
+        return [s.workflow.name for s in self.workflows.all() if s.id != ident and any(self._runs(step, ident) for step in s.workflow.steps)]
+
+    @staticmethod
+    def _runs(step: Step, ident: str) -> bool:
+        return step.capability == OTHER_APP and step.params.get('app') == ident
 
     def preview(self, workflow: Workflow, report: Callable[[str, str], None], stop: threading.Event | None = None) -> bool:
         """Try every step without its effect. report gets the id of a step and a line. False when one would fail."""
-        validation.validate(self.with_owner(workflow))
+        self._validate(self.with_owner(workflow))
         good = True
         for step in workflow.ordered():
             try:
+                if (other := self._other(step) if step.capability == OTHER_APP else None) is not None:
+                    name = other.workflow.name
+                    good &= self.preview(other.workflow, lambda _, text, ident=step.id, name=name: report(ident, f'{name}: {text}'), stop)
+                    continue
                 preview_step(step, lambda text, ident=step.id: report(ident, str(text)), stop)
             except (ValueError, OSError, RuntimeError) as error:
                 good = False
@@ -116,9 +207,9 @@ class Services:
     def approve(self, review: Review) -> Saved:
         """Approve what was shown. Fails when it changed in the meantime."""
         saved = review.saved
-        validation.validate(saved.workflow)
-        self._no_circle(saved)
-        bound, risks = of_workflow(saved.workflow), [str(r) for r in review.risks]
+        self._validate(saved.workflow)
+        self.no_circle(saved.workflow, saved.id)
+        bound, risks = of_workflow(saved.workflow, self.workflows), [str(r) for r in review.risks]
         self.workflows.approve(saved.id, saved.version, saved.workflow.behaviour(), bound, risks, _there(saved.workflow))
         self._database.audit('Approved', f'{saved.workflow.name}, version {saved.version}')
         if saved.workflow.owner is Owner.N8N:
@@ -129,14 +220,25 @@ class Services:
                 raise
         return self.workflows.get(saved.id)
 
-    def _no_circle(self, saved: Saved) -> None:
-        """Apps that follow each other in a circle would never stop."""
-        trigger, seen = saved.workflow.trigger, {saved.id}
-        while isinstance(trigger, RunTrigger):
-            if trigger.workflow in seen:
-                raise ValueError('These apps would start each other for ever. Choose another app to follow.')
-            seen.add(trigger.workflow)
-            trigger = self.workflows.get(trigger.workflow).workflow.trigger
+    def no_circle(self, workflow: Workflow, ident: str) -> None:
+        """Apps that start each other in a circle would never stop, whether as a step or because one follows the other."""
+        flows = {s.id: s.workflow for s in self.workflows.all()} | {ident: workflow}
+        if isinstance(workflow.trigger, RunTrigger) and workflow.trigger.workflow not in flows:
+            raise ValueError('The app to follow no longer exists.')
+        if not ident:
+            return  # Nothing can start what is new.
+        starts: dict[str, set[str]] = {i: {s.params['app'] for s in f.steps if s.capability == OTHER_APP and s.params.get('app')} for i, f in flows.items()}
+        for i, f in flows.items():
+            if isinstance(f.trigger, RunTrigger) and f.trigger.workflow in starts:
+                starts[f.trigger.workflow].add(i)
+        look, seen = [ident], set()
+        while look:
+            for other in starts.get(look.pop(), set()):
+                if other == ident:
+                    raise ValueError('These apps would start each other for ever. Choose another app.')
+                if other not in seen:
+                    seen.add(other)
+                    look.append(other)
 
     def new_hook_key(self, ident: str) -> dict[str, str]:
         """A fresh key for the program that starts this app. The earlier one stops working. It is shown once."""
@@ -216,6 +318,10 @@ class Services:
         """A failure in plain words, with what to do next."""
         workflow = self.workflows.version(run.workflow, run.version)
         if run.state is RunState.UNKNOWN:
+            for step in steps:
+                other = self.runs.inner(run.id, step.step) if step.state == 'Unknown' else None
+                if other and other.state is RunState.UNKNOWN:
+                    return f'Nobody knows whether everything in “{other.name}” took effect. Open its run and say there what you found.'
             return 'It was cut off, so nobody knows whether the last step took effect. Look at the result yourself, then say below what you found.'
         bad = next((s for s in steps if s.state in ('Failed', 'Conflict')), None)
         if bad is None:
@@ -276,6 +382,8 @@ def describe(workflow: Workflow, ident: str) -> str:
     step = workflow.step(ident)
     p = {**CATALOGUE[step.capability].defaults(), **step.params}
     match step.capability:
+        case 'app.run':
+            return 'Another app'
         case 'files.backup':
             keep = f', keep the newest {p["keep"]}' if p['keep'] else ', keep all'
             return f'{p["folder"] or "(folder)"} → {p["destination"] or "(where?)"}{keep}'
@@ -290,4 +398,8 @@ def describe(workflow: Workflow, ident: str) -> str:
         case 'files.check_table':
             return f'Columns: {p["columns"]}' if p['columns'] else 'Opens and has a first row'
     shown = [str(p[x.name]) for x in CATALOGUE[step.capability].params if x.kind != 'long_text' and p[x.name] not in ('', None)]
+    if not shown:
+        # What a person agrees to is then only the text itself.
+        texts = [' '.join(str(p[x.name]).split()) for x in CATALOGUE[step.capability].params if x.kind == 'long_text' and p[x.name]]
+        shown = [t if len(t) <= 300 else t[:300] + '…' for t in texts]
     return ', '.join(shown[:3])

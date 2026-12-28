@@ -67,4 +67,6 @@ and Teams are a simulated site. `test_the_real_connector_creates_an_issue_in_a_s
 | TC-60 | The program is lost in the middle of an answer and started again: what had come is there, with the reason, and can be asked for again | `restart.spec.ts` | Real process, ended without a word |
 | TC-61 | The gallery filters, enlarges, fills the screen and renews itself | `gallery.spec.ts` | Real page, made-up pictures |
 | TC-58 | Two chats at once, a changed message, a message that could not be sent, marked text, scrolling, a phone | `streaming.spec.ts` | As TC-55 |
+| TC-62 | An app as a step: approval of both, a change two levels down or while it waits, circles, stop, time limit, repeating, a lost worker, one answer for both runs | `test_other_app.py`, `nested.spec.ts` | Real engine, database, browser and a worker that is really ended |
+| TC-63 | An app of either engine as a step of the other, and a stop across both | `test_n8n_live.py` | Real n8n |
 | TC-59 | Nothing there, loading, an error, hover, focus, tooltip, menu, a failed run | `moments.spec.ts` | Real failure of a website |

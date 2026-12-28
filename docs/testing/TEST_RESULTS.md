@@ -100,4 +100,14 @@ The tables above are of `18c727d`. This is what was run on the working tree afte
 | `check_window.py`, `check_lifecycle.py` with this build | Passed, all seven cases |
 | Finding actions for 10 requests of several parts, 28 needed actions | 28 found, before 27. 7.0 to 8.2 actions are sent for each |
 
+An app as a step of another one (TASK-302), on the working tree after `d4afd41`:
+
+| Check | Result |
+|---|---|
+| `check.py all` | Passed: 498 Python, 82 browser, the unit tests of the interface |
+| `test_n8n_live.py` with a real n8n | 17 of 17, with one app of each engine as a step of the other, and a stop across both |
+| `nested.spec.ts` | Failed at first on weak text in the dark theme (BUG-067). Fixed in the theme, not in the test |
+| After the full run | The mark for a shortened text in an approval and one test for sharing were added. `test_other_app.py`, `test_starts.py`, `test_ui.py` and `nested.spec.ts` ran again and passed |
+| Package | Not built with this |
+
 **Not tried:** a live AI with the changed prompt (memory and project), real business accounts, a second computer, and everything in [INTERACTIVE](INTERACTIVE.md).

@@ -13,7 +13,7 @@ from pydantic import BaseModel, BeforeValidator, ConfigDict
 from pydantic import Field as Entry
 
 from infinexa.domain import data as records
-from infinexa.domain.capabilities import CATALOGUE, UNAVAILABLE, Capability, Param
+from infinexa.domain.capabilities import CATALOGUE, UNAVAILABLE, WAITING, Capability, Param
 from infinexa.domain.validation import MENTION
 from infinexa.domain.workflow import (
     FROM_TRIGGER,
@@ -563,8 +563,7 @@ def design(plan: Plan) -> tuple[App, dict[str, Any]]:
             source = givers[-1] if givers else files
             if not source:
                 raise BadApp(f'{capability.title} needs files from an earlier step or from a file that arrives')
-        # A person gets as long as the longest limit allows.
-        limit = 14400 if capability.id == 'person.approve' else 600
+        limit = 14400 if capability.id in WAITING else 600
         steps.append(
             AppStep(
                 id=ident, capability=capability.id, version=capability.version, title=planned.title, params=params, each=table, after=after,
@@ -736,7 +735,7 @@ def with_step(app: App, values: dict[str, Any], capability: str, after: tuple[st
         source = givers[-1] if givers else FROM_TRIGGER if app.trigger.kind == 'file' and app.trigger.event != 'Deleted file' else ''
         if not source:
             raise BadApp(f'{c.title} needs files from the step before it or from a file that arrives.')
-    limit = 14400 if c.id == 'person.approve' else limit
+    limit = 14400 if c.id in WAITING else limit
     step = AppStep(id=ident, capability=c.id, version=c.version, params=params, after=after, files_from=source, timeout=limit)
     added = tuple(i.name for i in inputs[len(app.inputs) :])
     view = app.view

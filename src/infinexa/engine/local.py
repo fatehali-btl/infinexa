@@ -1,7 +1,8 @@
 """Runs the steps of one workflow in order on this computer.
 
 It decides only which step is next. Everything else is the task of the executor, which n8n uses as well. There are no
-expressions, loops or sub-workflows here on purpose: a workflow that needs more belongs in n8n.
+expressions or loops here on purpose: a workflow that needs more belongs in n8n. A step that runs another app is an
+ordinary step, and that app gets a run of its own.
 """
 
 import logging
@@ -10,7 +11,7 @@ from collections.abc import Callable
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 
 from infinexa.agent.executor import Executor
-from infinexa.domain.workflow import Step, Workflow
+from infinexa.domain.workflow import Owner, Step, Workflow
 from infinexa.engine.port import Health
 from infinexa.kernel.status import SUCCESS, Status
 from infinexa.persistence.runs import Run, RunState
@@ -33,6 +34,8 @@ class LocalEngine:
     def __init__(self, executor: Executor, finished: Callable[[Run], object] = lambda run: None):
         self._executor, self._finished = executor, finished
         self._threads: set[threading.Thread] = set()
+        self._lock = threading.Lock()
+        executor.engines[Owner.LOCAL] = self
 
     def health(self) -> Health:
         return Health(True, 'Ready')
@@ -56,8 +59,12 @@ class LocalEngine:
         workflow = self._executor.check_approval(saved.id, saved.version)
         run = self._executor.runs.begin(saved.id, saved.version, workflow, reason, start_key, files=files)
         thread = threading.Thread(target=self._work, args=(run, workflow, retry), name=f'run-{run[:8]}')
-        self._threads = {t for t in self._threads if t.is_alive()} | {thread}
-        thread.start()
+        if retry:
+            self._executor.repeats[run] = retry
+        # Steps start runs as well, so two may come at once.
+        with self._lock:
+            self._threads = {t for t in self._threads if t.is_alive()} | {thread}
+            thread.start()
         return run
 
     def _work(self, run: str, workflow: Workflow, retry: str = '') -> None:
@@ -69,6 +76,7 @@ class LocalEngine:
             problem = f'The run stopped because of a fault: {error}'
         state = RunState.CANCELLED if self._executor.cancelled(run) and not problem else None
         self._executor.runs.finish(run, problem, state if state and self._clean_stop(run) else None)
+        self._executor.repeats.pop(run, None)
         self._finished(self._executor.runs.get(run))
 
     def _clean_stop(self, run: str) -> bool:
@@ -109,7 +117,7 @@ class LocalEngine:
                     for future in done:
                         step = active.pop(future)
                         states[step.id] = future.result().state
-                        failed = failed or states[step.id] in (Status.FAILED, Status.CONFLICT)
+                        failed = failed or states[step.id] in (Status.FAILED, Status.CONFLICT, Status.UNKNOWN)
 
     def _leave_out(self, run: str, step: Step, why: str, state: Status, states: dict[str, Status]) -> None:
         self._executor.runs.close_step(run, step.id, state, why)

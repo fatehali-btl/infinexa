@@ -94,6 +94,10 @@ describe('colours', () => {
     expect(contrast(day.colorBrandForeground1, day.colorNeutralBackground1)).toBeGreaterThanOrEqual(4.5);
     expect(contrast(night.colorNeutralForegroundOnBrand, night.colorBrandBackground)).toBeGreaterThanOrEqual(4.5);
     expect(contrast(night.colorBrandForeground1, night.colorNeutralBackground1)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(night.colorBrandForegroundLink, night.colorNeutralBackground1)).toBeGreaterThanOrEqual(4.5);
+    // The name of a table row under the pointer.
+    expect(contrast(night.colorNeutralForeground2BrandHover, night.colorNeutralBackground1Hover)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(night.colorNeutralForeground2BrandPressed, night.colorNeutralBackground1Hover)).toBeGreaterThanOrEqual(4.5);
   });
 });
 

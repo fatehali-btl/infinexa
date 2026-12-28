@@ -71,7 +71,7 @@ class ReviewPage(Page):
         self.section('Steps')
         for n, (step, (title, detail, access)) in enumerate(zip(flow.steps, review.lines, strict=False), 1):
             capability = CATALOGUE[step.capability]
-            lines = [detail, access, self._order(flow, step)]
+            lines = [detail, access, self._order(flow, step), *(f'{t}. {s}. {a}' for t, s, a in review.inside.get(step.id, []))]
             card = Card(f'{n}. {title}', lines, capability.icon, [label(str(capability.risk), 'warning' if capability.risk in STRONG else 'muted')])
             for param in capability.params:
                 if param.kind in ('code', 'long_text') and step.params.get(param.name):

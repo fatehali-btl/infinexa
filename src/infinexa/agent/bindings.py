@@ -5,12 +5,14 @@ from hashlib import file_digest, sha256
 from pathlib import Path
 
 from infinexa.agent.task import Task
-from infinexa.domain.capabilities import CATALOGUE
+from infinexa.domain.capabilities import CATALOGUE, OTHER_APP
 from infinexa.domain.workflow import FileTrigger, GitTrigger, Step, Workflow
 from infinexa.kernel.encoding import encode
+from infinexa.persistence.workflows import Workflows
 
 
-def of_step(step: Step) -> dict[str, str]:
+def of_step(step: Step, workflows: Workflows | None = None) -> dict[str, str]:
+    """workflows knows the other apps. Only a step that runs one needs it."""
     capability = CATALOGUE[step.capability]
     found = {}
     for param in capability.params:
@@ -26,6 +28,10 @@ def of_step(step: Step) -> dict[str, str]:
     if capability.fingerprint:
         # The version stands in front. Only what the action does needs a new approval.
         found['definition'] = capability.fingerprint.partition(' ')[2]
+    if step.capability == OTHER_APP:
+        if workflows is None:
+            raise ValueError('The other app cannot be looked up here.')
+        found['content'] = workflows.covered(workflows.get(step.params['app']))
     if step.capability == 'git.reverse_merge':
         task = Task(step.params['folder'], threading.Event(), 15, lambda text: None)
         remote = step.params.get('remote', 'origin')
@@ -45,8 +51,8 @@ def head(folder: str, branch: str) -> str:
     return ''
 
 
-def of_workflow(workflow: Workflow) -> dict[str, dict[str, str]]:
-    found = {s.id: of_step(s) for s in workflow.steps if CATALOGUE[s.capability].runs_on == 'desktop'}
+def of_workflow(workflow: Workflow, workflows: Workflows | None = None) -> dict[str, dict[str, str]]:
+    found = {s.id: of_step(s, workflows) for s in workflow.steps if CATALOGUE[s.capability].runs_on == 'desktop'}
     if isinstance(workflow.trigger, FileTrigger | GitTrigger):
         found['trigger'] = {'folder': str(Path(workflow.trigger.folder).resolve(strict=True))}
     return found

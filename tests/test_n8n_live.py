@@ -317,3 +317,25 @@ def test_zz_n8n_goes_away_and_comes_back(agent, n8n, tmp_path):
     changed = approved(agent.executor, saved.workflow.model_copy(update={'steps': (second,)}), saved.id)
     again = agent.n8n.start(changed, 'test', 'k3', [])
     assert finished(agent.executor, again).state is RunState.COMPLETED
+
+
+def test_an_app_of_either_engine_can_be_a_step_of_the_other(agent, services, tmp_path):
+    """The run of the other app belongs to its own engine. What became of it, and a stop, go through."""
+    executor = agent.executor
+    send = Step(id='send', capability='http.request', params={'url': services.url + '/x', 'body': '{"a": 1}'})
+    there = approved(executor, Workflow(name='There', owner='n8n', steps=(send,)))
+    here = approved(executor, Workflow(name='Here', steps=(script(tmp_path, 'open("n.txt","a").write("x")'),)))
+    step = lambda other: Step(id='do', capability='app.run', params={'app': other.id})  # noqa: E731
+    from_here = approved(executor, Workflow(name='From here', steps=(step(there),)))
+    from_there = approved(executor, Workflow(name='From there', owner='n8n', steps=(step(here),)))
+    one, two = agent.local.start(from_here, 'test', 'a', []), agent.n8n.start(from_there, 'test', 'b', [])
+    assert finished(executor, one, 60).state is RunState.COMPLETED
+    assert finished(executor, two, 60).state is RunState.COMPLETED
+    assert services.received == [('/x', {'a': 1})]
+    assert (tmp_path / 'n.txt').read_text() == 'x'
+    slow = approved(executor, Workflow(name='Slow', owner='n8n', steps=(script(tmp_path, 'import time; open("on.txt","w"); time.sleep(60)'),)))
+    run = agent.local.start(approved(executor, Workflow(name='Stopped', steps=(step(slow),))), 'test', 'c', [])
+    wait_for((tmp_path / 'on.txt').exists, 30)
+    agent.local.cancel(run)
+    assert finished(executor, run, 40).state is RunState.CANCELLED
+    assert executor.runs.inner(run, 'do').state is RunState.CANCELLED
