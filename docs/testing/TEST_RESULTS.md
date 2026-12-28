@@ -119,4 +119,11 @@ A step for each found row (TASK-303), on the working tree after `c243b24`:
 | All Python tests again, at the same time as three n8n | 518 passed, 1 failed: `test_guard.py` waited more than 10 seconds for a new process. That code was not changed. Afterwards the file passed three times and all 94 tests with whole processes passed, without n8n beside them. The load is the likely cause, not a proven one |
 | Package, and a real model that plans such a step | Not tried |
 
+A proposed correction for a failed run (TASK-305), on the working tree after `73c7d53`:
+
+| Check | Result |
+|---|---|
+| `check.py all` | Passed: 529 Python, 87 browser, types, style, rules, web units |
+| A real n8n, the package, and a real model that proposes a correction | Not tried |
+
 **Not tried:** a live AI with the changed prompt (memory and project), real business accounts, a second computer, and everything in [INTERACTIVE](INTERACTIVE.md).

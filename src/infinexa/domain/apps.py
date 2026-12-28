@@ -861,8 +861,11 @@ def differences(old: tuple[App, dict], new: tuple[App, dict]) -> list[str]:
 
     found += [f'New step: {called(after[i])}' for i in after if i not in before]
     found += [f'Removed step: {called(before[i])}' for i in before if i not in after]
-    found += [f'Changed step: {called(after[i])}' for i in after if i in before and after[i] != before[i]]
     labels = {i.name: i.label for i in (*a.inputs, *b.inputs)}
+    for i in after:
+        if i in before and after[i] != before[i]:
+            what = '; '.join(_changed_in(before[i], after[i], labels))
+            found.append(f'Changed step: {called(after[i])}' + (f' ({what})' if what else ''))
     x, y = a.defaults() | old[1], b.defaults() | new[1]
     for name in dict.fromkeys((*x, *y)):
         if name in x and name in y and x[name] != y[name]:
@@ -916,6 +919,79 @@ def plan_from(workflow: Workflow) -> Plan:
             )
         )  # fmt: skip
     return Plan(name=workflow.name[:80], description=workflow.description[:2000], trigger=workflow.trigger, steps=tuple(steps))
+
+
+def patched(app: App, values: dict[str, Any], old: Workflow, new: Workflow) -> tuple[App, dict[str, Any]] | None:
+    """The app with the settings that differ between two forms of its workflow, and nothing else touched.
+
+    None when steps came, went or changed their kind, or when it starts otherwise. The app is then designed anew.
+    """
+    if any(s.each for s in app.steps) or [(s.id, s.capability) for s in old.steps] != [(s.id, s.capability) for s in new.steps]:
+        return None
+    if old.trigger != new.trigger:
+        return None
+    given = dict(values)
+    asked: dict[str, Any] = {}
+    steps = []
+    for step, before, after in zip(app.steps, old.steps, new.steps, strict=True):
+        params = dict(step.params)
+        for name, value in after.params.items():
+            if value == before.params.get(name):
+                continue
+            place = params.get(name)
+            if not isinstance(place, FromInput):
+                params[name] = value
+            elif asked.setdefault(place.input, value) != value:
+                return None  # Two steps share the field and would now need different values.
+            else:
+                given[place.input] = value
+        # Only what the new form says. What it leaves out stays as it was.
+        more = {k: getattr(after, k) for k in ('after', 'when', 'files_from', 'over', 'most', 'timeout', 'retries', 'title') if k in after.model_fields_set}
+        # The title in a workflow is filled in, so an unchanged one stays empty here.
+        if more.get('title') in ('', before.title):
+            more.pop('title', None)
+        steps.append(step.model_copy(update={'params': params, **more}))
+    # A shared field changes for every step that uses it, so each of them must have asked for the same.
+    for step, before, after in zip(app.steps, old.steps, new.steps, strict=True):
+        for name, place in step.params.items():
+            if isinstance(place, FromInput) and place.input in asked and after.params.get(name, before.params.get(name)) != asked[place.input]:
+                return None
+    how = {k: getattr(new, k) for k in ('name', 'description', 'on_failure', 'parallel') if k in new.model_fields_set}
+    made = app.model_copy(update={'steps': tuple(steps), **how})
+    check(made)
+    return made, clean_values(made, given)
+
+
+def _changed_in(old: AppStep, new: AppStep, labels: dict[str, str]) -> list[str]:
+    """Which settings of a step differ, with both values where they are short."""
+
+    def said(value: Any) -> str:
+        if isinstance(value, FromInput):
+            return f'“{labels.get(value.input, value.input)}”'
+        if isinstance(value, FromRow):
+            return f'column {value.row}'
+        text = 'nothing' if value in ('', None) else ' '.join(_short(value).split())
+        return text if len(text) <= 80 else text[:80] + '…'
+
+    found = []
+    if old.capability != new.capability:
+        return ['does something else']
+    if old.title != new.title:
+        found.append(f'name: {said(old.title)} → {said(new.title)}')
+    names = {p.name: p.label for p in CATALOGUE[new.capability].params} if new.capability in CATALOGUE else {}
+    for name in dict.fromkeys((*old.params, *new.params)):
+        x, y = old.params.get(name), new.params.get(name)
+        if x != y:
+            found.append(f'{names.get(name, name)}: {said(x)} → {said(y)}')
+    if old.timeout != new.timeout:
+        found.append(f'longest time: {old.timeout} → {new.timeout} seconds')
+    if old.retries != new.retries:
+        found.append(f'tries again: {old.retries} → {new.retries} times')
+    if old.over == new.over and old.most != new.most:
+        found.append(f'at most: {old.most} → {new.most} rows')
+    if (old.after, old.when, old.files_from, old.each, old.over) != (new.after, new.when, new.files_from, new.each, new.over):
+        found.append('when and for what it runs')
+    return found
 
 
 def _short(value: Any) -> str:

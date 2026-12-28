@@ -25,6 +25,7 @@ A step takes effect once, only when approved, and its result is known or said to
 - An app that is a step has a run of its own, tied to that step by its start key. What became of it is what became of the step, also after a crash.
 - A step for each found row needs a limit. More than that is refused before the first one, never cut off. Each row has its own result in `run_rows`, and all rows are written before the first one is done.
 - Only the row that was at work when the process ended is unknown. A person answers for each such row.
+- A proposed correction is a draft. It is never applied or approved by itself. Without AI only what the run recorded counts as a cause, and no other is guessed.
 - The approval of an app covers what the apps do that it runs (`Workflows.covered`). A change at any depth asks again.
 - One owner for each workflow, `local` or `n8n`. Only the owner keeps its schedule.
 - A preview changes nothing and says what it could not check.

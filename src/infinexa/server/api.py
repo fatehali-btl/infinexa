@@ -679,6 +679,13 @@ def create(host: Host) -> FastAPI:
         studio.settle(who.workspace, ident, step, body.on, who.name, row)
         return {}
 
+    @app.post('/api/runs/{ident}/correct')
+    def correct(ident: str, who: Member = edit) -> dict:
+        """A chat that proposes a change of the app. It is a draft: a person applies and approves it."""
+        chat = talk.correct(who.workspace, ident, who.user)
+        work(chat, who)
+        return {'id': chat}
+
     @app.post('/api/runs/{ident}/cancel')
     def cancel(ident: str, who: Member = run) -> dict:
         studio.run(who.workspace, ident)

@@ -345,6 +345,8 @@ class Studio:
         current = self.services.workflows.get(run.workflow).version if can_retry else 0
         return run_card(run) | {
             'app': app.id, 'explanation': self.services.explain(run, steps) if run.finished and run.state is not RunState.COMPLETED else '',
+            # Only when it is certain that something did not work. A merge conflict is solved in the files, and an unknown result by looking.
+            'correct': run.state is RunState.ATTENTION and not app.archived and any(s.state == 'Failed' for s in steps),
             'retry': can_retry and current == run.version, 'started_files': run.files,
             'steps': [
                 {

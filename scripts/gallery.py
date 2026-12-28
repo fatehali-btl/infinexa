@@ -27,7 +27,7 @@ WORK = ROOT / '.work'
 KEPT, FRESH, BEFORE = WORK / 'screenshots', WORK / 'screenshots-new', WORK / 'screenshots-before'
 WEB, LOG = ROOT / 'web', WORK / 'checks' / 'gallery.txt'
 PLACES = [f'{device}/{theme}' for device in ('desktop', 'tablet', 'mobile') for theme in ('light', 'dark')] + ['interactions']
-TESTS = ('sizes', 'moments', 'states', 'streaming', 'journey', 'records', 'looks', 'monitoring', 'nested', 'rows')
+TESTS = ('sizes', 'moments', 'states', 'streaming', 'journey', 'records', 'looks', 'monitoring', 'nested', 'rows', 'corrections')
 WIDTHS = {'desktop': (1360, 2560), 'tablet': (820, 820), 'mobile': (360, 400)}
 # Less than this is a clock or a cursor and no change of the screen.
 SAME = 0.0008

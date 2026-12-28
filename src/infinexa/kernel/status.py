@@ -36,3 +36,7 @@ def combined(states: Iterable[Status]) -> Status:
         if state in found or (state is Status.FAILED and Status.CONFLICT in found):
             return state
     return Status.COMPLETED if not found or found & SUCCESS else Status.KNOWN
+
+
+# Kept with the result of a step that one of its own limits stopped: the seconds it had, and how many rows were found.
+TIME, NUMBER = 'time_limit', 'found_too_many'

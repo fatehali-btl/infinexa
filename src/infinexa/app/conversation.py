@@ -17,7 +17,7 @@ from infinexa.ai import composer
 from infinexa.ai.composer import Composed
 from infinexa.ai.guide import paths
 from infinexa.ai.providers import Billing, ConsentNeeded, Turn, certificates
-from infinexa.app import discovery
+from infinexa.app import corrections, discovery
 from infinexa.app.answers import Answers, Live
 from infinexa.app.assistant import with_files
 from infinexa.app.context import Contexts, Known, branches
@@ -29,6 +29,7 @@ from infinexa.domain.capabilities import CATALOGUE
 from infinexa.persistence.memories import Scope
 
 QUOTES = '"“” '
+AGAIN = 'It needs your approval again. A changed app starts at its first step, so what had worked in the earlier run is done again.'
 _REMEMBER = re.compile(
     r'(?:please\s+)?(?:remember|note|yaad rakh\w*|याद रख\w*)(?:\s+that|\s+ki)?[\s:,]+(?:my\s+|the\s+|meri\s+|mera\s+|mere\s+)?'
     r'(.{2,60}?)\s+(?:is|are|means|=|hai)\s+(.+)', re.IGNORECASE | re.DOTALL)  # fmt: skip
@@ -91,6 +92,38 @@ class Conversation:
         self.services.conversations.add(ident, 'assistant', f'What would you like to change in **{saved.app.name}**?', {'by': brand.ASSISTANT})
         return ident
 
+    def correct(self, workspace: str, run: str, user: str) -> str:
+        """A conversation that begins with the wish to correct what went wrong in a run."""
+        found = self.studio.run(workspace, run)
+        if not found['correct']:
+            raise ValueError('There is nothing in this run that a change of the app could correct.')
+        saved = self.studio.store.get(workspace, found['app'])
+        ident = self.services.conversations.create(f'Correct {saved.app.name}'[:80], user, saved.project)
+        self.keep(ident, saved.app, saved.values, saved.id)
+        screen = {'page': 'Activity', 'app': saved.id, 'run': run}
+        text = f'Something did not work in this run of {saved.app.name}. Propose a correction of the app.'
+        self.services.conversations.add(ident, 'user', text, {'screen': screen, 'correct': True})
+        return ident
+
+    def _limits(self, workspace: str, run: str, draft: tuple[App, dict[str, Any], str]) -> tuple[str, Composed | None]:
+        """What the run itself says about its cause. This needs no AI and no guess."""
+        found = self.studio.run(workspace, run)
+        bad = [(s['id'], s['data']) for s in found['steps'] if s['state'] == 'Failed']
+        bad += [(s['id'], r['data']) for s in found['steps'] for r in s['rows'] if r['state'] == 'Failed']
+        app, why, not_possible = corrections.limits(draft[0], bad)
+        if not why:
+            return '\n\n'.join(not_possible), None
+        lines = [*why, *not_possible, 'Look at the change, then apply it to keep it. ' + AGAIN]
+        return '\n\n'.join(lines), Composed(app, draft[1], [])
+
+    def _no_correction(self, workspace: str, run: str) -> str:
+        found = self.studio.run(workspace, run)
+        return (
+            f'{found["explanation"]}\n\nThe run does not say which change of the app would help, and I work without AI at the moment, so I changed nothing. '
+            'Open the app to change it yourself, or connect an AI in Settings and ask again. If the cause is outside the app, for example a missing file, '
+            'correct it there and start the app again.'
+        )
+
     # Answers.
 
     def _ready_planner(self) -> Any:
@@ -126,6 +159,7 @@ class Conversation:
         if not messages or messages[-1].role != 'user':
             raise ValueError('Write a message first.')
         request, draft, user = messages[-1].text, self.draft(ident), store.owner(ident)
+        correcting = bool(messages[-1].extra.get('correct'))
         provider = self.services.assistant.provider
         extra: dict[str, Any] = {'by': provider.title}
         screen = messages[-1].extra.get('screen')
@@ -133,7 +167,7 @@ class Conversation:
         if learned := self._remember(user, request, known, may_edit):
             self._say(live, learned, {'by': brand.ASSISTANT})
             return
-        if screen and provider.name == 'guide' and (said := self._about_screen(workspace, screen, request)):
+        if screen and provider.name == 'guide' and not correcting and (said := self._about_screen(workspace, screen, request)):
             self._say(live, said, {'by': brand.ASSISTANT})
             return
         request = self.contexts.with_places(known, request)
@@ -148,8 +182,14 @@ class Conversation:
         made: Composed | None = None
         keep: tuple[App, dict[str, Any], str] | None = None
         text = ''
+        if correcting and draft and screen:
+            self.answers.step(live, 'Looking at what the run recorded')
+            text, made = self._limits(workspace, screen['run'], draft)
+            if made or text or provider.name == 'guide':
+                self._say_correction(live, text or self._no_correction(workspace, screen['run']), made, draft)
+                return
         # A change that is clear without AI costs nothing and gives the same result each time.
-        if draft and draft[0].steps and not draft[0].data:
+        elif draft and draft[0].steps and not draft[0].data:
             made = composer.change(draft[0], draft[1], request)
             # Part of the request that the rules do not understand is not dropped: the chosen assistant answers it.
             # Nothing that the rules change is a claim that the request was understood, so the assistant answers then as well.
@@ -166,7 +206,7 @@ class Conversation:
             extra |= {k: v for k, v in (('used', live.stop.used), ('whole', live.stop.whole), ('next', following)) if v}
         if made:
             self.answers.step(live, 'Preparing the draft')
-            new = draft is None or not self._same(draft[0], made.app)
+            new = draft is None or not (correcting or self._same(draft[0], made.app))
             changes = apps.differences((draft[0], draft[1]), (made.app, made.values)) if draft and not new else []
             saved = draft[2] if draft and not new else ''
             made.values = branches(known, made.values, messages[-1].text)
@@ -174,6 +214,8 @@ class Conversation:
                 extra['existing'] = there
             keep = (made.app, made.values, saved)
             text = text or (self._changed(changes) if draft and not new else self._made(made))
+            if correcting and changes:
+                text = f'{text}\n\n{AGAIN}'
             extra |= {'app': made.app.model_dump(mode='json'), 'changes': changes, 'questions': questions(made.app, made.values)}
             if made.unclear:
                 offered = composer.suggested(made.unclear, self.services.registry.offered())
@@ -183,6 +225,13 @@ class Conversation:
             offered = composer.suggested(composer.parts_of(request), self.services.registry.offered())
             extra['extensions'] = list(dict.fromkeys(c.extension for c in offered))
         self._say(live, text, extra, keep)
+
+    def _say_correction(self, live: Live, text: str, made: Composed | None, draft: tuple[App, dict[str, Any], str]) -> None:
+        extra: dict[str, Any] = {'by': brand.ASSISTANT}
+        if made:
+            changes = apps.differences((draft[0], draft[1]), (made.app, made.values))
+            extra |= {'app': made.app.model_dump(mode='json'), 'changes': changes, 'questions': None}
+        self._say(live, text, extra, (made.app, made.values, draft[2]) if made else None)
 
     def _about_screen(self, workspace: str, screen: dict[str, str], request: str) -> str:
         """What the program itself can say about the page: how a run went and what an app waits for. No AI is needed to read what was recorded."""
@@ -236,9 +285,13 @@ class Conversation:
         if answer.workflow is None:
             return answer.text, None, answer.next
         try:
+            if draft and flow and (same := apps.patched(draft[0], draft[1], flow, answer.workflow)):
+                return answer.text, Composed(*same, []), answer.next
             app, values = apps.design(apps.plan_from(answer.workflow))
         except (BadApp, ValueError) as error:
             return f'{answer.text}\n\nI could not make an app from this: {error}', None, []
+        if draft:
+            app = _keep_limits(draft[0], app)
         return answer.text, Composed(_keep_view(draft[0], app) if draft else app, values, []), answer.next
 
     def _lost(self, request: str) -> str:
@@ -295,6 +348,13 @@ def _last_line(text: str) -> str:
 def _filled(made: Composed) -> dict[str, Any]:
     """Values with a stand-in row, only to say when an application runs."""
     return made.values | {i.name: [{c.name: 'x' if c.kind != 'number' else 1 for c in i.columns}] for i in made.app.inputs if i.kind == 'table'}
+
+
+def _keep_limits(old: App, new: App) -> App:
+    """The longest time and the repeats of steps that stay. A plan does not hold them."""
+    there = {(s.id, s.capability): s for s in old.steps}
+    steps = (s.model_copy(update={'timeout': o.timeout, 'retries': o.retries}) if (o := there.get((s.id, s.capability))) else s for s in new.steps)
+    return new.model_copy(update={'steps': tuple(steps)})
 
 
 def _keep_view(old: App, new: App) -> App:

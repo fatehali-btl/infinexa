@@ -73,7 +73,7 @@ export interface RunStep {
   rows?: RunRow[];
 }
 export interface RunRow { n: number; title: string; state: string; group: Group; detail: string; data: Record<string, Json>; started: number | null; finished: number | null }
-export interface Run extends RunCard { app: string; explanation: string; retry: boolean; steps: RunStep[] }
+export interface Run extends RunCard { app: string; explanation: string; retry: boolean; correct?: boolean; steps: RunStep[] }
 
 export interface FlowStep { id: string; capability: string; title: string; params: Record<string, Json>; after: string[]; when: string; files_from: string }
 export interface Flow { name: string; owner: string; trigger: Record<string, Json>; steps: FlowStep[]; version?: number; active?: boolean; approved?: boolean }

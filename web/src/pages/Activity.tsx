@@ -1,5 +1,5 @@
 import { Button, Card, makeStyles, MessageBar, MessageBarActions, MessageBarBody, Tab, Table, TableBody, TableCell, TableHeader, TableHeaderCell, TableRow, TabList, tokens } from '@fluentui/react-components';
-import { StopRegular } from '@fluentui/react-icons';
+import { SparkleRegular, StopRegular } from '@fluentui/react-icons';
 import { useEffect, useState } from 'react';
 import { post } from '../api';
 import { ago, Empty, lasted, Loading, Soft, StateMark } from '../parts';
@@ -54,6 +54,7 @@ function One({ id }: { id: string }) {
         <Page title={run.name} text={`${run.reason}, ${ago(run.started)}`} back={back} actions={<>
           <Button onClick={() => go(`/apps/${run.app}?run=${run.id}`)}>Open app</Button>
           {run.group === 'busy' && may('run') && <Button icon={<StopRegular />} onClick={() => void act(() => post(`runs/${id}/cancel`), 'It stops after the current step.').then(again)}>Stop</Button>}
+          {run.correct && may('edit') && <Button icon={<SparkleRegular />} onClick={() => void act(async () => { go(`/chat/${(await post<{ id: string }>(`runs/${id}/correct`)).id}`); })}>Propose a correction</Button>}
           {run.retry && may('run') && <Button appearance="primary" onClick={() => void act(async () => { const made = await post<{ run: string }>(`apps/${run.app}/run?retry=${id}`); go(`/activity/${made.run}`); })}>Try again what did not work</Button>}
         </>}>
           <StateMark group={run.group} text={run.state} />

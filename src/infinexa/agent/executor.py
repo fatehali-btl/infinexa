@@ -7,6 +7,7 @@ so a repeated request gets the recorded result instead of a second effect.
 import logging
 import re
 import threading
+import time
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -22,7 +23,7 @@ from infinexa.domain.workflow import FROM_TRIGGER, FileTrigger, Owner, Step, Wor
 from infinexa.engine.port import Engine
 from infinexa.kernel.encoding import encode
 from infinexa.kernel.outcomes import Outcome, Skip
-from infinexa.kernel.status import DONE, SUCCESS, Status, combined
+from infinexa.kernel.status import DONE, NUMBER, SUCCESS, TIME, Status, combined
 from infinexa.kernel.vault import Vault
 from infinexa.persistence.database import Database
 from infinexa.persistence.runs import Run, RunRow, Runs, RunState, RunStep, cleaned, row_step, step_key
@@ -215,6 +216,8 @@ class Executor:
             if not isinstance(error, EXPECTED):
                 log.exception('Unexpected error in %s', step.capability)
             state = error.status if isinstance(error, Outcome) else Status.FAILED
+            if task and isinstance(error, TimeoutError) and time.monotonic() >= task.deadline:
+                task.data = {**task.data, TIME: step.timeout}
             note(str(error) or type(error).__name__)
         finally:
             with self._lock:
@@ -229,7 +232,7 @@ class Executor:
         found = self._found(job)
         if len(found) > step.most:
             note(f'{len(found)} were found, and this step may run for {step.most} at most. Nothing was done.')
-            return Status.FAILED, [], {}
+            return Status.FAILED, [], {NUMBER: len(found)}
         if not found:
             note('Nothing was found, so there was nothing to do.')
             return Status.COMPLETED, [], {}
