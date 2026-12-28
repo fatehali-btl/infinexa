@@ -8,7 +8,9 @@ import asyncio
 import contextlib
 import json
 import logging
+import shutil
 import sys
+import tempfile
 import threading
 import time
 from collections.abc import AsyncIterator, Callable
@@ -23,6 +25,8 @@ from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, StreamingResponse
 from pydantic import BaseModel, ConfigDict
 from pydantic import Field as Entry
+from starlette.background import BackgroundTask
+from starlette.concurrency import run_in_threadpool
 
 from infinexa import __version__, brand
 from infinexa.ai.providers import Billing, ConsentNeeded, ProviderError
@@ -45,6 +49,7 @@ from infinexa.kernel import desktop
 from infinexa.kernel.itself import build, command
 from infinexa.kernel.link import PAGE_HEADER
 from infinexa.kernel.redaction import clean
+from infinexa.persistence import backups
 from infinexa.persistence.conversations import Message
 from infinexa.persistence.people import Member, People
 from infinexa.server import computer, data_api, projects_api
@@ -193,6 +198,10 @@ class Person(_Body):
     role: Role
 
 
+class Password(_Body):
+    password: str = Entry(max_length=200)
+
+
 class RoleChange(_Body):
     role: Role | None
 
@@ -273,7 +282,9 @@ def create(host: Host) -> FastAPI:
             origin = request.headers.get('origin', '')
             if urlsplit(origin).netloc not in allowed or request.headers.get(PAGE_HEADER) != '1':
                 return JSONResponse({'message': 'This request did not come from the interface.'}, 403)
-            if int(request.headers.get('content-length') or LARGEST_BODY + 1) > LARGEST_BODY:
+            # A backup is read piece by piece, and only after the route has looked who sends it.
+            largest = backups.LARGEST if request.url.path == '/api/backup/file' else LARGEST_BODY
+            if int(request.headers.get('content-length') or largest + 1) > largest:
                 return JSONResponse({'message': 'This is too large.'}, 413)
         answer = await call_next(request)
         answer.headers.update(
@@ -1156,6 +1167,82 @@ def create(host: Host) -> FastAPI:
         if who.role is not Role.OWNER and Role.OWNER in (body.role, target.role):
             raise PermissionError('Only an owner changes who is an owner.')
         people.set_role(who.workspace, user, body.role)
+        return {}
+
+    @app.put('/api/people/{user}/password')
+    def set_password(user: str, body: Password, who: Member = manage) -> dict:
+        owner_only(who)
+        people.member(user, who.workspace)
+        people.set_password(user, body.password)
+        sessions.end(user)
+        return {}
+
+    # A backup holds everything of everybody, so only the owner of this computer makes one or puts one back.
+
+    def owner_only(who: Member) -> None:
+        if who.user != 'owner':
+            raise PermissionError('Only the owner of this computer may do this.')
+
+    def room_for_file() -> str:
+        # The background process empties this folder of what a crash left behind.
+        work = services.root / 'work'
+        work.mkdir(exist_ok=True)
+        return tempfile.mkdtemp(prefix='studio-', dir=work)
+
+    @app.get('/api/backup')
+    def backup_state(who: Member = manage) -> dict:
+        owner_only(who)
+        root = services.root
+        return {
+            'empty': backups.empty(services.database.path),
+            'waiting': backups.waiting(root),
+            'agreed': backups.agreed(root),
+            'problem': backups.problem(root),
+        }
+
+    @app.post('/api/backup')
+    def make_backup(who: Member = manage) -> FileResponse:
+        owner_only(who)
+        folder = Path(room_for_file())
+        try:
+            backups.make(services.root, folder / 'backup.zip')
+        except BaseException:
+            shutil.rmtree(folder, ignore_errors=True)
+            raise
+        services.database.audit('Backup made', who.name)
+        name = f'{brand.NAME}-backup-{time.strftime("%Y-%m-%d")}.zip'
+        gone = BackgroundTask(shutil.rmtree, folder, ignore_errors=True)
+        return FileResponse(folder / 'backup.zip', filename=name, media_type='application/zip', background=gone)
+
+    @app.post('/api/backup/file')
+    async def read_backup(request: Request, who: Member = manage) -> dict:
+        """Look at a backup and keep it. Nothing changes before the person agrees and the program starts again."""
+        owner_only(who)
+        folder = Path(room_for_file())
+        try:
+            size = 0
+            with (folder / 'backup.zip').open('wb') as out:
+                async for part in request.stream():
+                    size += len(part)
+                    if size > backups.LARGEST:
+                        raise ValueError('This is too large.')
+                    out.write(part)
+            return await run_in_threadpool(backups.check, services.root, folder / 'backup.zip')
+        finally:
+            shutil.rmtree(folder, ignore_errors=True)
+
+    @app.delete('/api/backup/file')
+    def drop_backup(who: Member = manage) -> dict:
+        owner_only(who)
+        backups.drop(services.root)
+        return {}
+
+    @app.post('/api/backup/restore')
+    def restore(who: Member = manage) -> dict:
+        """Put it back at the next start, and end this one."""
+        owner_only(who)
+        backups.agree(services.root)
+        host.end()
         return {}
 
     @app.post('/api/workspaces')

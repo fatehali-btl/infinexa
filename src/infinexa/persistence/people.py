@@ -6,6 +6,7 @@ import secrets
 import time
 import uuid
 from dataclasses import dataclass
+from typing import Any
 
 from infinexa.domain.roles import ALLOWED, May, Role
 from infinexa.persistence.database import Database
@@ -65,9 +66,12 @@ class People:
         rows = self._database.read('select w.id,w.name,m.role from workspaces w join members m on m.workspace=w.id where m.user=? order by w.created', user)
         return [dict(r) for r in rows]
 
-    def members(self, workspace: str) -> list[dict[str, str]]:
-        rows = self._database.read('select u.id,u.name,m.role from members m join users u on u.id=m.user where m.workspace=? order by u.created', workspace)
-        return [dict(r) for r in rows]
+    def members(self, workspace: str) -> list[dict[str, Any]]:
+        rows = self._database.read(
+            'select u.id,u.name,m.role,u.password is not null as password from members m join users u on u.id=m.user where m.workspace=? order by u.created',
+            workspace,
+        )
+        return [dict(r) | {'password': bool(r['password'])} for r in rows]
 
     def add_workspace(self, name: str, owner: str) -> str:
         if not name.strip():
@@ -91,6 +95,17 @@ class People:
             c.execute('insert into members values(?,?,?)', (workspace, ident, role))
         self._database.audit('Member added', f'{name.strip()} as {role}')
         return ident
+
+    def set_password(self, user: str, password: str) -> None:
+        """For somebody whose password is lost, or was not in a backup."""
+        if len(password) < 10:
+            raise ValueError('Enter a password with at least 10 characters.')
+        salt = secrets.token_bytes(16)
+        with self._database.write() as c:
+            if not c.execute("update users set password=? where id=? and id<>'owner'", (f'{salt.hex()}${_hash(password, salt)}', user)).rowcount:
+                raise ValueError('This person has no password here.')
+            name = c.execute('select name from users where id=?', (user,)).fetchone()[0]
+        self._database.audit('Password set', name)
 
     def set_role(self, workspace: str, user: str, role: Role | None) -> None:
         """None takes the person out of the workspace. The last owner stays."""

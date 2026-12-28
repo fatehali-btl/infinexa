@@ -14,7 +14,7 @@ import { Empty, Soft } from '../parts';
 import { useStudio } from '../studio';
 import type { Json, PreferenceSpec } from '../types';
 import { Choices, PICTURED, pictureOf } from '../view/Choices';
-import { About, Assistant, Common, Memory, Navigation, People, Records, Shortcuts, SignIns, System } from './SettingsParts';
+import { About, Assistant, Backup, Common, Memory, Navigation, People, Records, Shortcuts, SignIns, System } from './SettingsParts';
 
 /** The categories in their order, each with its symbol and what is found there. A category of the server that is missing here comes after them. */
 const GROUPS: Record<string, [ComponentType, string]> = {
@@ -85,6 +85,7 @@ const MORE: { group: string; words: string; part: () => ReactNode; manage?: bool
   { group: 'People', words: 'memory remember workspace shared names', part: () => <Common /> },
   { group: 'Records', words: 'records audit log history', part: () => <Records />, manage: true },
   { group: 'System', words: 'background process end quit', part: () => <System /> },
+  { group: 'System', words: 'backup restore copy export move computer data', part: () => <Backup />, manage: true },
   { group: 'About', words: 'version about data folder', part: () => <About /> },
 ];
 /** These have sections of their own side by side, so they take the whole width. */

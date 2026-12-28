@@ -1,6 +1,6 @@
 # Next steps
 
-Without waiting for anybody: TASK-306 (backup and restore by a person), then TASK-307, in the [backlog](../sdlc/BACKLOG.md).
+Without waiting for anybody: TASK-307 (summaries of long chats) in the [backlog](../sdlc/BACKLOG.md).
 The order of everything is in the [ROADMAP](../sdlc/ROADMAP.md). These wait for a person or a decision:
 
 0. The owner names publisher, website and support for `brand.json`, if there are any.

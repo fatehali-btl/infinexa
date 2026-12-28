@@ -126,4 +126,11 @@ A proposed correction for a failed run (TASK-305), on the working tree after `73
 | `check.py all` | Passed: 529 Python, 87 browser, types, style, rules, web units |
 | A real n8n, the package, and a real model that proposes a correction | Not tried |
 
+Backup and restore (TASK-306), on the working tree after `44dca8b`:
+
+| Check | Result |
+|---|---|
+| `check.py all` | Passed: 554 Python, 88 browser, types, style, rules, web units |
+| The package, a backup of the size of years of use, and a second computer | Not tried |
+
 **Not tried:** a live AI with the changed prompt (memory and project), real business accounts, a second computer, and everything in [INTERACTIVE](INTERACTIVE.md).

@@ -10,6 +10,7 @@
 | A person does more than allowed | Six roles, checked on the server for each request, and each question about data names the workspace |
 | Something of one project turns up in another | The condition stands where rows are read (`persistence/people.visible`), not in each route. The assistant gets only the project of its chat |
 | An extension does more than it says | It has no code. Permissions are computed from its actions. Checksum, fixed hosts and fixed Git commands. New permissions and changed behaviour ask again |
+| A backup from somebody else starts something or sends a key elsewhere | Its approvals, starts, provider and addresses are dropped, extensions are off and their permissions computed again. Rows only, in a database of our own ([data](DATA_ARCHITECTURE.md)). The texts in it are as trustworthy as whoever gave the file |
 | A generated interface carries code | It is a definition with fixed blocks. Text is shown as text |
 | Another program or web page calls the agent | Loopback only, random key for each start (sealed with DPAPI in `agent.json`), `Origin` and `Host` checked, one key for the window and another for n8n, only fixed routes with small bodies |
 | n8n is changed or taken over | It can only name a step of a running, approved run. Editing the workflow in n8n does not change what happens here |

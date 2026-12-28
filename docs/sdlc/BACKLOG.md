@@ -135,6 +135,8 @@ All are fixed and have a test unless noted.
 | BUG-069 | An app shared with another workspace took along folders that were written into a step instead of asked for. They are asked again now, as in exported files |
 | TASK-303 | Done: a step for each found row or file, and reading rows of a spreadsheet. `test_found_rows.py`, `rows.spec.ts`. Not in workflows of n8n, which refuse it in words |
 | TASK-305 | Done: a proposed correction for a failed run, as a draft with a comparison. `test_corrections.py`, `corrections.spec.ts`. Not tried with a real model |
+| TASK-306 | Done: a person makes a backup and puts it back into an empty data folder. Keys and passwords are not in it, and nothing counts as approved afterwards. `test_backups.py`, `backup.spec.ts` |
+| BUG-073 | After “End this interface” the page loaded itself again while the server was ending, and a page that ended with an open question stayed hidden from screen readers. `backup.spec.ts` |
 | BUG-072 | A change by an assistant designed the whole app anew, so longest times, repeats and labels set by hand were lost. `test_a_change_in_words_touches_only_what_differs` |
 | BUG-070 | Trying again took over a step that had been left out because an earlier one failed as if it had worked, so it never ran. `test_trying_again_repeats_only_the_rows_that_failed` |
 | BUG-071 | After trying again, an app that keeps records added a second record for each step that had worked the first time |
@@ -151,5 +153,4 @@ The phases and their state are in the [roadmap](ROADMAP.md). What can be done ne
 
 | ID | Task | Accepted when |
 |---|---|---|
-| TASK-306 | Backup and restore by a person | Restored in an empty data folder, keys are asked for again |
 | TASK-307 | Summaries of long chats | Measured first: what is lost by leaving out old turns |

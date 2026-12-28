@@ -21,6 +21,8 @@ interface Studio {
   /** Do something and show why when it is refused. True when it worked. */
   act: (work: () => Promise<unknown>, done?: string) => Promise<boolean>;
   setDirty: (key: string, dirty: boolean) => void;
+  /** The program was asked to end. The page says so, instead of loading itself again from a server that is on its way out. */
+  off: () => void;
 }
 /** Pages with changes that are not saved. There is one page, so there is one set. */
 const unsaved = new Set<string>();
@@ -56,6 +58,17 @@ export function StudioProvider({ children, out }: { children: ReactNode; out: (g
   }, []);
   useEffect(() => { void Promise.resolve().then(reload); }, [reload]);
 
+  const off = useCallback(() => { unsaved.clear(); setGone('off'); }, []);
+  // An open question hides the rest from screen readers. When everything goes away together with it, nobody takes that back.
+  useEffect(() => {
+    if (!gone) return;
+    const root = document.getElementById('root');
+    const show = () => { if (root?.hasAttribute('aria-hidden')) root.removeAttribute('aria-hidden'); };
+    show();
+    const watch = new MutationObserver(show);
+    if (root) watch.observe(root, { attributes: true, attributeFilter: ['aria-hidden'] });
+    return () => watch.disconnect();
+  }, [gone]);
   const dismiss = useCallback((id: number) => setToasts((all) => all.filter((t) => t.id !== id)), []);
   const tell = useCallback((text: string, kind: Toast['kind'] = 'info', to?: string) => {
     const id = ++toastNumber;
@@ -127,7 +140,7 @@ export function StudioProvider({ children, out }: { children: ReactNode; out: (g
   }, [signedIn, tick]);
 
   const value = useMemo<Studio | null>(() => me && {
-    me, state, tick, toasts, dismiss, tell, act, go, reload, setDirty, canGo: { back: trail.at > 0, forward: trail.at < trail.last },
+    me, state, tick, toasts, dismiss, tell, act, go, reload, setDirty, off, canGo: { back: trail.at > 0, forward: trail.at < trail.last },
     path: place.split('?')[0] ?? '/', query: new URLSearchParams(place.split('?')[1] ?? ''),
     pref: <T extends Json>(key: string) => me.preferences[key]?.value as T,
     setPref: async (key, wanted, scope = 'user') => {
@@ -136,7 +149,7 @@ export function StudioProvider({ children, out }: { children: ReactNode; out: (g
       setMe((old) => old && { ...old, preferences });
     },
     may: (what) => me.may.includes(what),
-  }, [me, state, tick, toasts, dismiss, tell, act, go, reload, setDirty, place]);
+  }, [me, state, tick, toasts, dismiss, tell, act, go, reload, setDirty, off, place]);
 
   if (gone) return out(gone === 'off');
   return value ? <Context.Provider value={value}>{children}</Context.Provider> : null;

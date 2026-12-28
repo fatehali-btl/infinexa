@@ -14,17 +14,20 @@ import webbrowser
 from pathlib import Path
 from typing import Any
 
+from infinexa.app.agent_client import AgentClient
 from infinexa.app.services import Services
 from infinexa.domain import preferences
 from infinexa.kernel import places
 from infinexa.kernel.desktop import QUIET, take_over_sign_in, tell
 from infinexa.kernel.itself import command, start_apart
 from infinexa.kernel.link import HOST, PAGE_HEADER
+from infinexa.kernel.link import LOCK as AGENT_LOCK
 from infinexa.kernel.losses import pause
 from infinexa.kernel.programs import opened_by_windows
 from infinexa.kernel.sealed import seal, unseal
 from infinexa.kernel.single import Lock
-from infinexa.persistence.older import NotNow, take_over
+from infinexa.persistence import backups
+from infinexa.persistence.older import WINDOW_LOCK, NotNow, take_over
 from infinexa.server.sessions import Sessions
 
 log = logging.getLogger(__name__)
@@ -114,6 +117,7 @@ def run(root: Path, how: str = 'window', port: int = 0, ready: threading.Event |
 
     from infinexa.server.api import Host, create
 
+    _put_back(root)
     services = Services(root)
     sessions, key = Sessions(lambda: 3600 * _device(services, 'security.hours')), secrets.token_urlsafe(32)
     threading.Thread(target=_tidy, args=(services,), name='tidy', daemon=True).start()
@@ -163,6 +167,24 @@ def run(root: Path, how: str = 'window', port: int = 0, ready: threading.Event |
         (root / NOTE).unlink(missing_ok=True)
         lock.release()
     return 0
+
+
+def _put_back(root: Path) -> None:
+    """A backup that a person chose before the last end. The background process has the data open, so it ends first and is started again afterwards."""
+    if not backups.agreed(root):
+        return
+    if Lock(root / WINDOW_LOCK).held_elsewhere():
+        backups.failed(root, 'The first interface is open. Close it, then choose the backup again.')
+        return
+    ended, works = AgentClient(root).quit(), Lock(root / AGENT_LOCK)
+    if not ended or not works.take_soon():
+        works.release()
+        backups.failed(root, 'The background process did not end in time. Try it again when no automation is running.')
+        return
+    try:
+        backups.apply(root)
+    finally:
+        works.release()
 
 
 def _sign_in() -> None:
@@ -216,8 +238,6 @@ def _agent(services: Services, ending: threading.Event) -> None:
 
 def finish(root: Path) -> int:
     """End the web server and the background process."""
-    from infinexa.app.agent_client import AgentClient
-
     lock = Lock(root / LOCK)
     if lock.held_elsewhere():
         _ask(root, 'finish')

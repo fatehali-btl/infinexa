@@ -5,7 +5,7 @@ paths:
   - "src/infinexa/app/**"
   - "src/infinexa/server/main.py"
 checks:
-  - python scripts/quiet.py python -m pytest tests/test_server.py tests/test_starts.py -n 6 -q
+  - python scripts/quiet.py python -m pytest tests/test_server.py tests/test_starts.py tests/test_backups.py -n 6 -q
 ---
 # Data and privacy
 
@@ -17,6 +17,7 @@ People know what is stored, and can delete it.
 
 - What leaves the computer is shown before: provider, address, content.
 - What is stored about a person is theirs: shown, changed and deleted in Settings.
+- A backup holds no key, password or address of a service. What comes from one is untrusted: rows go into a database of our own, approvals are withdrawn, nothing starts by itself (`persistence/backups.py`). A new table or setting that starts, allows or addresses something is handled there too.
 - Old runs and chats are deleted after the time that was chosen. Runs with an unknown result stay.
 
 ## Recommended

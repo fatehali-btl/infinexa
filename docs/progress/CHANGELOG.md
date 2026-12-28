@@ -2,6 +2,9 @@
 
 ## 0.6, being made
 
+- **Make a backup** under Settings, System: one file with apps, chats, projects, records, extensions and history. It is put back into a data folder where nothing was made yet. Keys, passwords and addresses are asked for again, automations are off, and each app needs approval again. The file is not encrypted.
+- The owner of the computer can set a new password for another person.
+- After the interface ended, the page says so at once (BUG-073).
 - **Propose a correction** on the page of a failed run. Where the run recorded that a limit stopped it, the draft needs no AI. Otherwise the chosen assistant is asked. You see what changes, apply it and approve it again.
 - A change in words touches only what differs. Labels, limits and the interface that you set by hand stay (BUG-072).
 - **A step can run for each file or row that an earlier one found**, up to a number you set. Each has its own result, and trying again does only what did not work. “Ask me first” can ask about each, and only what you agree to goes on.

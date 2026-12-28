@@ -28,6 +28,17 @@ Nothing is shared with AutoPilotStudio.
 - Secrets are in the Windows Credential Manager under `Infinexa/<profile>/`. In a folder whose data were taken over, a key that is not there is read under `AutoPilotStudioNext/<profile>/`.
 - History grows without limit so far ([TASK-103](../sdlc/BACKLOG.md)).
 
+## A backup by a person
+
+`persistence/backups.py`. The file is a zip with `about.json`, `data.sqlite` and the descriptions of extensions. Passwords, addresses of services and what belongs to one computer are taken out, and the
+copy is written anew so that nothing deleted stays in it. Keys are in the vault and never in the data. The file is not encrypted.
+
+1. Only an empty data folder takes one. Only the owner of the computer makes one or puts one back.
+2. The file is read at once: known names, sizes, checksum, integrity. Its rows go into a database that our own migrations made, so triggers and views of the file have no effect. The result waits in `restore/`.
+3. Approvals are withdrawn, automations and extensions are off, links to n8n are gone, open runs end as Unknown.
+4. After the person agreed, the interface ends. The next start ends the background process, checks again that the folder is empty, keeps a copy in `backups/` and puts everything back in one transaction.
+   When that does not work, nothing changed and the page says why. When it breaks off, the next start does it again.
+
 ## Data of the earlier name
 
 `persistence/older.py` runs before server, agent or window opens the data, and acts only when there is no `infinexa.sqlite` yet and a `studio-next.sqlite` exists.

@@ -1,11 +1,11 @@
 /** Parts of the settings that are more than one value. Settings.tsx decides where each is shown. */
-import { Avatar, Badge, Button, Field, Input, Link, makeStyles, mergeClasses, MessageBar, MessageBarBody, Select, Switch, Text, tokens, Tooltip } from '@fluentui/react-components';
+import { Avatar, Badge, Button, Field, Input, Link, makeStyles, mergeClasses, MessageBar, MessageBarBody, Select, Spinner, Switch, Text, tokens, Tooltip } from '@fluentui/react-components';
 import { BRAND, PRODUCT } from '../brand';
 import {
-  ArrowDownRegular, ArrowResetRegular, ArrowUpRegular, BotRegular, BuildingRegular, DesktopRegular, HistoryRegular, InfoRegular, KeyboardRegular, NavigationRegular, PeopleRegular, PersonAddRegular, PowerRegular, ShieldKeyholeRegular,
+  ArchiveRegular, ArrowDownloadRegular, ArrowDownRegular, ArrowResetRegular, ArrowUploadRegular, ArrowUpRegular, BotRegular, BuildingRegular, DesktopRegular, HistoryRegular, InfoRegular, KeyboardRegular, NavigationRegular, PeopleRegular, PersonAddRegular, PowerRegular, ShieldKeyholeRegular,
 } from '@fluentui/react-icons';
-import { useState } from 'react';
-import { post, put, remove } from '../api';
+import { useRef, useState } from 'react';
+import { download, post, put, remove } from '../api';
 import { COMMANDS, keysOf, problemWith, shortcutOf, shown } from '../commands';
 import { Columns, Section } from '../layout';
 import { ago, Ask, Loading, Soft, StateMark } from '../parts';
@@ -81,11 +81,13 @@ const ROLES = ['owner', 'administrator', 'developer', 'reviewer', 'operator', 'v
 export function People() {
   const s = useStyles();
   const { act, may, me, reload } = useStudio();
-  const { data, problem, again } = useData<{ id: string; name: string; role: string }[]>(may('manage') ? 'people' : null);
+  const { data, problem, again } = useData<{ id: string; name: string; role: string; password: boolean }[]>(may('manage') ? 'people' : null);
   const [name, setName] = useState(''); const [password, setPassword] = useState(''); const [role, setRole] = useState('operator'); const [space, setSpace] = useState('');
+  const [fresh, setFresh] = useState<{ id: string; name: string; text: string } | null>(null);
   if (!may('manage')) return <Text>You are {me.role} in this workspace. An owner manages the people.</Text>;
   return <><MessageBar layout="multiline"><MessageBarBody>People sign in at this computer's address. {PRODUCT} is reachable only from this computer.</MessageBarBody></MessageBar>{problem && <Text role="alert">{problem}</Text>}
-    <Columns><Section title="People" icon={PeopleRegular}><div>{data?.map((p) => <div key={p.id} className={s.line}><Avatar name={p.name} size={28} color="colorful" /><Text className={s.wide}>{p.name}</Text><Select aria-label={`Role of ${p.name}`} value={p.role} onChange={(_, d) => void act(() => put(`people/${p.id}`, { role: d.value })).then(again)}>{ROLES.map((r) => <option key={r}>{r}</option>)}</Select>{p.id !== me.user && <Button size="small" onClick={() => void act(() => put(`people/${p.id}`, { role: null })).then(again)}>Remove</Button>}</div>)}</div></Section>
+    <Columns><Section title="People" icon={PeopleRegular}><div>{data?.map((p) => <div key={p.id} className={s.line}><Avatar name={p.name} size={28} color="colorful" /><div className={s.wide}><Text>{p.name}</Text>{p.id !== 'owner' && !p.password && <><br /><Soft>Has no password, so cannot sign in</Soft></>}</div><Select aria-label={`Role of ${p.name}`} value={p.role} onChange={(_, d) => void act(() => put(`people/${p.id}`, { role: d.value })).then(again)}>{ROLES.map((r) => <option key={r}>{r}</option>)}</Select>{me.user === 'owner' && p.id !== 'owner' && <Button size="small" onClick={() => setFresh({ id: p.id, name: p.name, text: '' })}>New password</Button>}{p.id !== me.user && <Button size="small" onClick={() => void act(() => put(`people/${p.id}`, { role: null })).then(again)}>Remove</Button>}</div>)}</div>
+      <Ask open={!!fresh} title={`New password for ${fresh?.name ?? ''}`} text="The one before stops working, and this person is signed out everywhere." yes="Set it" blocked={(fresh?.text.length ?? 0) < 10} onNo={() => setFresh(null)} onYes={() => { const f = fresh; setFresh(null); if (f) void act(() => put(`people/${f.id}/password`, { password: f.text }), 'The password is set.').then(again); }}><Field label="Password" hint="At least 10 characters"><Input type="password" autoComplete="new-password" value={fresh?.text ?? ''} onChange={(_, d) => setFresh(fresh && { ...fresh, text: d.value })} /></Field></Ask></Section>
     <Section title="Add a person" icon={PersonAddRegular}><form style={{ display: 'grid', gap: 10 }} onSubmit={(e) => { e.preventDefault(); void act(() => post('people', { name, password, role }), 'Added.').then((ok) => { if (ok) { setName(''); setPassword(''); } again(); }); }}>
       <Field label="Name"><Input value={name} onChange={(_, d) => setName(d.value)} /></Field><Field label="Password" hint="At least 10 characters"><Input type="password" autoComplete="new-password" value={password} onChange={(_, d) => setPassword(d.value)} /></Field><Field label="Role"><Select value={role} onChange={(_, d) => setRole(d.value)}>{ROLES.map((r) => <option key={r}>{r}</option>)}</Select></Field><div><Button type="submit" disabled={!name || password.length < 10}>Add</Button></div></form></Section>
     <Section title="New workspace" icon={BuildingRegular} text="Apps and people of one workspace are not visible in another."><form style={{ display: 'flex', gap: 8 }} onSubmit={(e) => { e.preventDefault(); void act(() => post('workspaces', { name: space }), 'Made. Switch to it in the profile menu.').then(() => { setSpace(''); return reload(); }); }}><Input style={{ flex: 1, minWidth: 0 }} value={space} aria-label="Name of the workspace" onChange={(_, d) => setSpace(d.value)} /><Button type="submit" disabled={!space.trim()}>Create</Button></form></Section></Columns></>;
@@ -96,16 +98,40 @@ export function Records() {
   return <Section title="What was changed" icon={HistoryRegular} text="Decisions, changes of rights and settings, newest first."><div>{data?.length === 0 && <Soft>Nothing yet.</Soft>}{data?.map((a, n) => <div key={n} className={s.line}><span className={s.wide}><Text weight="semibold">{a.event}</Text><br /><Soft>{a.detail}</Soft></span><Soft>{ago(a.at)}</Soft></div>)}</div></Section>;
 }
 export function System() {
-  const { act, may, go } = useStudio();
+  const { act, may, go, off } = useStudio();
   const [end, setEnd] = useState(false);
   return <><Section title="Background process" icon={DesktopRegular} text="It runs your automations, also when this page is closed."><div><Button onClick={() => go('/devices')}>Open Devices</Button></div></Section>
     {may('manage') && <Section title="This interface" icon={PowerRegular} text="Your automations go on in the background after you end it."><div><Button onClick={() => setEnd(true)}>End this interface</Button></div></Section>}
-    <Ask open={end} title="End the interface?" text={`Your automations go on in the background. Start ${PRODUCT} again to open this page.`} yes="End" onNo={() => setEnd(false)} onYes={() => { setEnd(false); void act(() => post('quit')).then(() => location.reload()); }} /></>;
+    <Ask open={end} title="End the interface?" text={`Your automations go on in the background. Start ${PRODUCT} again to open this page.`} yes="End" onNo={() => setEnd(false)} onYes={() => { setEnd(false); void act(() => post('quit')).then((ok) => { if (ok) off(); }); }} /></>;
 }
 export function About() {
   const { data } = useData<{ version: string; build: string; data: string }>('about');
   return <Section title={PRODUCT} icon={InfoRegular}><img src="/mark.png" alt="" width={88} height={44} /><Text>{BRAND.tagline}</Text>{data && <Text>Version {data.version}{data.build && `, build ${data.build}`}</Text>}{data?.data && <Soft>Your data: {data.data}</Soft>}{BRAND.publisher && <Soft>{BRAND.publisher}</Soft>}
     {[['Website', BRAND.website], ['Support', BRAND.support]].map(([name, at]) => at && <Link key={name} href={at} target="_blank" rel="noreferrer">{name}</Link>)}</Section>;
+}
+interface Holds { made: number; version: string; holds: Record<string, number> }
+const HELD: [string, string, string][] = [['apps', 'app', 'apps'], ['projects', 'project', 'projects'], ['chats', 'chat', 'chats'], ['runs', 'run', 'runs'], ['records', 'record', 'records'], ['extensions', 'extension', 'extensions'], ['people', 'other person', 'other people']];
+/** A backup holds everything of everybody, so only the owner of this computer sees this. */
+export function Backup() {
+  const { me, act, off } = useStudio();
+  const mine = me.user === 'owner';
+  const { data, again } = useData<{ empty: boolean; waiting: Holds | null; problem: string }>(mine ? 'backup' : null);
+  const [busy, setBusy] = useState('');
+  const picker = useRef<HTMLInputElement>(null);
+  if (!mine) return null;
+  const work = async (what: string, job: () => Promise<unknown>, done?: string) => { setBusy(what); await act(job, done); setBusy(''); again(); };
+  const found = data?.waiting;
+  return <Section title="Backup" icon={ArchiveRegular} text="One file with your apps, chats, projects, records, extensions and history.">
+    <MessageBar intent="warning" layout="multiline"><MessageBarBody>The file is not encrypted. Keep it where only you can read it. Keys and passwords are not in it.</MessageBarBody></MessageBar>
+    <div><Button disabled={!!busy} icon={busy === 'make' ? <Spinner size="tiny" /> : <ArrowDownloadRegular />} onClick={() => void work('make', () => download('backup', {}), 'The backup is in your downloads.')}>{busy === 'make' ? 'Making the backup' : 'Make a backup'}</Button></div>
+    <Text weight="semibold">Put a backup back</Text>
+    {data?.problem && <MessageBar intent="error" layout="multiline"><MessageBarBody>The backup was not put back. {data.problem}</MessageBarBody></MessageBar>}
+    {data && !data.empty ? <Soft>This works only where nothing was made yet, so that nothing is overwritten. There are data here already.</Soft> : <>
+      <Soft>Afterwards everything is switched off. Each app needs your approval again, and keys, addresses of services and passwords of other people have to be entered again.</Soft>
+      <input ref={picker} type="file" hidden accept=".zip,application/zip" aria-label="Backup file" onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ''; if (file) void work('read', () => post('backup/file', file)); }} />
+      <div><Button disabled={!data || !!busy} icon={busy === 'read' ? <Spinner size="tiny" /> : <ArrowUploadRegular />} onClick={() => picker.current?.click()}>{busy === 'read' ? 'Checking the file' : 'Choose a backup'}</Button></div></>}
+    <Ask open={!!found && !data?.problem && !busy} title="Put this backup back?" text={found ? `Made ${new Date(found.made * 1000).toLocaleString()} with version ${found.version}. It holds ${HELD.filter(([k]) => found.holds[k]).map(([k, one, many]) => `${found.holds[k]} ${found.holds[k] === 1 ? one : many}`).join(', ') || 'only settings'}. ${PRODUCT} ends now and puts it back when you start it again.` : ''} yes="Put it back and end"
+      onNo={() => void act(() => remove('backup/file')).then(again)} onYes={() => { setBusy('end'); void act(() => post('backup/restore')).then((ok) => { if (ok) off(); else { setBusy(''); again(); } }); }} /></Section>;
 }
 /** Everything the assistant remembers about a person. Only they see it. */
 export function Memory() {
