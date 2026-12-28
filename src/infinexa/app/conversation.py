@@ -10,7 +10,7 @@ import threading
 import time
 from functools import partial
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from infinexa import brand
 from infinexa.ai import composer
@@ -27,6 +27,10 @@ from infinexa.domain import apps, data
 from infinexa.domain.apps import App, BadApp, ChartBlock, ResultsBlock
 from infinexa.domain.capabilities import CATALOGUE
 from infinexa.persistence.memories import Scope
+
+if TYPE_CHECKING:
+    # LangGraph takes long to load, so the planner is loaded with the first question.
+    from infinexa.ai.planner import Answer
 
 QUOTES = '"“” '
 AGAIN = 'It needs your approval again. A changed app starts at its first step, so what had worked in the earlier run is done again.'
@@ -202,8 +206,10 @@ class Conversation:
             made = composer.compose(request)
             text = '' if made else self._lost(request)
         elif made is None:
-            text, made, following = self._ask(provider, messages, draft, live, known)
-            extra |= {k: v for k, v in (('used', live.stop.used), ('whole', live.stop.whole), ('next', following)) if v}
+            text, made, answer = self._ask(provider, messages, draft, live, known)
+            extra |= {k: v for k, v in (('used', live.stop.used), ('whole', live.stop.whole), ('next', answer.next)) if v}
+            if answer.earlier:
+                extra['known'] = [*extra.get('known', []), {'source': 'This chat', 'name': 'your earlier messages, shortened'}]
         if made:
             self.answers.step(live, 'Preparing the draft')
             new = draft is None or not (correcting or self._same(draft[0], made.app))
@@ -265,7 +271,7 @@ class Conversation:
         return bool({s.capability for s in old.steps} & {s.capability for s in new.steps})
 
     def _ask(self, provider: Any, messages: list, draft: tuple[App, dict, str] | None, live: Live, known: Known
-    ) -> tuple[str, Composed | None, list[str]]:  # fmt: skip
+    ) -> 'tuple[str, Composed | None, Answer]':  # fmt: skip
         settings = self.services.settings
         if provider.billing is Billing.PAID and provider.name not in settings.get('paid_agreed'):
             raise ConsentNeeded(f'{provider.title} charges your account for each message.')
@@ -281,18 +287,19 @@ class Conversation:
         tell, step = partial(self.answers.tell, live), partial(self.answers.step, live)
         answer = planner.answer(provider, settings.get('model'), turns, flow, tell, live.stop, known.text(), draft[0] if draft else None, step)
         if answer.app:
-            return answer.text, Composed(answer.app, draft[1] if draft else {}, []), answer.next
+            return answer.text, Composed(answer.app, draft[1] if draft else {}, []), answer
         if answer.workflow is None:
-            return answer.text, None, answer.next
+            return answer.text, None, answer
         try:
             if draft and flow and (same := apps.patched(draft[0], draft[1], flow, answer.workflow)):
-                return answer.text, Composed(*same, []), answer.next
+                return answer.text, Composed(*same, []), answer
             app, values = apps.design(apps.plan_from(answer.workflow))
         except (BadApp, ValueError) as error:
-            return f'{answer.text}\n\nI could not make an app from this: {error}', None, []
+            answer.next = []
+            return f'{answer.text}\n\nI could not make an app from this: {error}', None, answer
         if draft:
             app = _keep_limits(draft[0], app)
-        return answer.text, Composed(_keep_view(draft[0], app) if draft else app, values, []), answer.next
+        return answer.text, Composed(_keep_view(draft[0], app) if draft else app, values, []), answer
 
     def _lost(self, request: str) -> str:
         offered = composer.suggested(composer.parts_of(request), self.services.registry.offered())

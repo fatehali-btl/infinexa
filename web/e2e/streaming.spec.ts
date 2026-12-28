@@ -200,9 +200,10 @@ test('an earlier message is changed, and a message that was not sent comes back'
   model.plan = (q) => [{ text: `You said: ${q}` }];
   await say(app, 'The colour is red');
   await expect(answers(app)).toContainText('You said: The colour is red');
+  // While an answer is written, Enter sends nothing and the text stays.
+  await over(app);
   await say(app, 'Thanks');
   await expect(answers(app)).toHaveCount(2);
-  // While an answer is written, Enter sends nothing and the text stays.
   await over(app);
   await mine(app).first().getByRole('button', { name: 'Edit and send again' }).click();
   await box(app).fill('The colour is blue');

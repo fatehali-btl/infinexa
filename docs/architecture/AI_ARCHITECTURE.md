@@ -5,6 +5,8 @@ A provider does one thing: it yields text. Everything after that is ordinary, te
 1. `domain.capabilities.relevant()` picks the few actions that fit the words. Only these are sent, with the draft, what `app/context.py` found for this place ([ADR-014](../decisions/ADR-014-projects.md)), and the home folder as `~`.
 2. The answer may end with a block of JSON, hidden while it streams.
 3. LangGraph runs write → check → (one correction → check). Only one correction, so costs have a limit.
+   Of a chat the newest 20 messages are sent as they are. Before them the person's own older words are sent in short: 400 letters each, 6,000 together, the first message and then the newest. They are cut and
+   not retold by a model, so nothing is made up and no further request is made. Measured with simulated chats: of 13 things said once in 101 messages 2 reached the model before and 11 do now, for 43 % more letters. In 181 messages it is 10 of 23, so what must always count belongs in the memory.
 4. The draft is cleaned: owner and version from the model are ignored, programs, push and unnamed folders removed.
 5. `domain.apps.design` makes the app and its interface from the plan. The model does not write any interface. Missing texts are asked with an A2UI form in the chat, the rest in the form of the app.
 6. A wish to change an app gives a new definition. The differences are computed from both, and a person applies them.

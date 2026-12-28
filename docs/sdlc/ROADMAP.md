@@ -11,18 +11,18 @@ used the real thing on this computer. **Blocked**: waits for something that only
 |---|---|---|---|
 | 1 Architecture | Verified | One program with checked borders. Preview is apart from execution (`agent/review.py`) | – |
 | 2 Projects | Verified | [ADR-014](../decisions/ADR-014-projects.md): instructions, folders, files, repositories with branches, extensions, variables, knowledge, chats, apps, memory, people, history. Create, change, copy, archive, restore, delete. Kept apart where rows are read | Preferences of a project, a schedule view of one project |
-| 3 Context and memory | In progress | Memory of a person, workspace, project, app and chat, with an end and a switch. A budget, and a look at what is sent | Teams: there is no such group, the people of a project are one. Summaries of long chats: old turns are left out instead |
+| 3 Context and memory | In progress | Memory of a person, workspace, project, app and chat, with an end and a switch. A budget, and a look at what is sent | Teams: there is no such group, the people of a project are one. Summaries of long chats by a model: the person's older words are sent in short instead |
 | 4 Capabilities | Verified for built-in ones | One description for each action. What is there already is found without AI | The same for an MCP server that is not ours |
 | 5 Infinexa AI everywhere | In progress | Beside every page and as a page, one chat, knows page, app, run and project. Answers why a run failed without AI | Live AI with the new context. Related chats |
 | 6 Orchestration | Verified | Answers appear as they are written, with what is really being done, stop at once, kept after a break, a loss of the connection and a restart. Approval, progress and result in the chat. Tried with Claude Code | The other providers only against a simulated server |
 | 7 Apps and records | Verified with written definitions | [ADR-011](../decisions/ADR-011-records.md) | Files in records, steps that are started by a record |
 | 8 Workflows and skills | In progress | Builder, conditions, parallel steps, tries, time limits, trying one step, versions, an app after another one, a step for each row that a person entered (at most 40), own templates, an app as a step of another one, a step for each row or file that was found | For each row in a workflow of n8n |
 | 9 Extensions | Verified against test services | Manifest, permissions, versions, way back, OpenAPI, MCP over HTTP | MCP with a sign-in |
-| 10 Recovery | Verified | States, reasons, trying again without repeating, and a person says what became of an unknown result | A proposed correction for a failure |
+| 10 Recovery | Verified | States, reasons, trying again without repeating, and a person says what became of an unknown result. A failed run proposes a correction | The correction with a live AI |
 | 11 Suggestions | Verified | Off until wanted, with a reason, accept, decline, later | More kinds of patterns |
 | 12 Further AI | Planned | – | Judged only after 1 to 10 |
 | Pictures of every change | Verified | One command, one place with the newest pictures, a gallery: [46](../engineering/46-visual-review.md) | – |
-| 13 Companies | In progress | Roles, workspaces, projects, audit | Backup and restore by a person, a central server (TASK-204), signature |
+| 13 Companies | In progress | Roles, workspaces, projects, audit, backup and restore by a person | A central server (TASK-204), signature |
 
 ## Versions
 

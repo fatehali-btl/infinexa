@@ -72,4 +72,5 @@ and Teams are a simulated site. `test_the_real_connector_creates_an_issue_in_a_s
 | TC-64 | A step for each found row: limit, own results, repeating only failed ones, a question for each, a stop, a lost worker, equal rows | `test_found_rows.py`, `rows.spec.ts` | Real engine, database, files, browser and a worker that is really ended |
 | TC-65 | A correction for a failed run: limits, no guess without AI, a model's proposal, rights, nothing applied by itself | `test_corrections.py`, `corrections.spec.ts` | Real engine, server and browser. The model is simulated |
 | TC-66 | A backup: put back in an empty folder, no secrets inside, never overwrites, changed and foreign files, rights, a start that was cut off | `test_backups.py`, `backup.spec.ts` | Real server, background process, end and start, and browser |
+| TC-67 | A long chat: what was said once, limits, files, one huge message | `test_ai.py`, `long.spec.ts` | Real server and browser. The model is simulated |
 | TC-59 | Nothing there, loading, an error, hover, focus, tooltip, menu, a failed run | `moments.spec.ts` | Real failure of a website |

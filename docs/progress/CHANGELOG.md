@@ -2,6 +2,7 @@
 
 ## 0.6, being made
 
+- **Long chats remember more.** What you wrote more than 20 messages ago still reaches the assistant, in short, and the answer says so.
 - **Make a backup** under Settings, System: one file with apps, chats, projects, records, extensions and history. It is put back into a data folder where nothing was made yet. Keys, passwords and addresses are asked for again, automations are off, and each app needs approval again. The file is not encrypted.
 - The owner of the computer can set a new password for another person.
 - After the interface ended, the page says so at once (BUG-073).

@@ -17,6 +17,7 @@
 | Phase 8, a step for each found row (TASK-303) | Verified |
 | A proposed correction for a failed run (TASK-305) | Verified, with a simulated model |
 | Backup and restore by a person (TASK-306) | Verified |
-| Next | TASK-307 in the [backlog](BACKLOG.md) |
+| Older words of a long chat (TASK-307) | Verified, with a simulated model |
+| Next | TASK-308, then TASK-309 in the [backlog](BACKLOG.md) |
 
 Sprints 1 to 4 (0.1 to 0.5) are finished, except what waits for a person: TASK-101, 109, 110, 208 and 209 in the [blockers](../progress/BLOCKERS.md).

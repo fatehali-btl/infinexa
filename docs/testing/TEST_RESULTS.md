@@ -133,4 +133,11 @@ Backup and restore (TASK-306), on the working tree after `44dca8b`:
 | `check.py all` | Passed: 554 Python, 88 browser, types, style, rules, web units |
 | The package, a backup of the size of years of use, and a second computer | Not tried |
 
+Older words of a long chat (TASK-307), on the working tree after `81b899f`:
+
+| Check | Result |
+|---|---|
+| `check.py all` | Passed: 559 Python, 89 browser, types, style, rules, web units. A run before had one browser test fail (`streaming.spec.ts`): it pressed Enter before the answer was complete. The test waits now |
+| A real model with such a chat | Not tried |
+
 **Not tried:** a live AI with the changed prompt (memory and project), real business accounts, a second computer, and everything in [INTERACTIVE](INTERACTIVE.md).

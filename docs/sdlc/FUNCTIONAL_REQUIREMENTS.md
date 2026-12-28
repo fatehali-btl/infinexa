@@ -48,3 +48,4 @@ State: V verified, S verified with simulated services only, P partly, – not bu
 | REQ-142 | Run a step for each row or file that was found, up to a limit, with a result for each | REQ-006 | V on this computer, not with n8n |
 | REQ-143 | Propose a correction for a failed run as a draft, compared with the app and approved like any change | REQ-006 | V with a simulated model |
 | REQ-144 | Make a backup and put it back into an empty data folder, without keys, passwords or approvals | REQ-006 | V |
+| REQ-145 | In a long chat the older words of the person still reach the model in short, and the answer says so | REQ-006 | V with a simulated model |
