@@ -124,18 +124,22 @@ class ClaudeApi:
 
     def stream(self, system: str, turns: list[Turn], model: str, stop: Stop) -> Iterator[str]:
         messages = [{'role': t.role, 'content': t.text} for t in turns]
-        with self._errors(stop), self._client().messages.stream(
-            model=model or self.default, max_tokens=LONGEST_ANSWER, messages=messages,
-            system=[{'type': 'text', 'text': system, 'cache_control': {'type': 'ephemeral'}}],
-        ) as answer:  # fmt: skip
-            stop.then(answer.close)
-            for piece in answer.text_stream:
+        with self._errors(stop):
+            client = self._client()
+            # Before the question is sent, because the provider may be silent for long before its first sign.
+            stop.then(client.close)
+            with client.messages.stream(
+                model=model or self.default, max_tokens=LONGEST_ANSWER, messages=messages,
+                system=[{'type': 'text', 'text': system, 'cache_control': {'type': 'ephemeral'}}],
+            ) as answer:  # fmt: skip
+                stop.then(answer.close)
+                for piece in answer.text_stream:
+                    if stop.is_set():
+                        return
+                    yield piece
                 if stop.is_set():
                     return
-                yield piece
-            if stop.is_set():
-                return
-            last = answer.get_final_message()
+                last = answer.get_final_message()
             why, u = last.stop_reason, last.usage
             stop.count(u.input_tokens + (u.cache_read_input_tokens or 0) + (u.cache_creation_input_tokens or 0), u.output_tokens)
             if why == 'refusal':
@@ -223,16 +227,19 @@ class _Http:
 
         # A redirect could take the key to another server, so none is followed.
         limits = httpx.Timeout(QUIET, connect=10)
-        with httpx.Client(timeout=limits, follow_redirects=False) as http, http.stream('POST', address, json=body, headers=headers) as answer:
+        with httpx.Client(timeout=limits, follow_redirects=False) as http:
             stop.then(http.close)
-            if not answer.is_success:
-                answer.read()
-                raise httpx.HTTPStatusError('', request=answer.request, response=answer)
-            for line in answer.iter_lines():
-                if stop.is_set():
-                    return
-                if line:
-                    yield line
+            with http.stream('POST', address, json=body, headers=headers) as answer:
+                # Once more, for a stop that came while the connection was made.
+                stop.then(http.close)
+                if not answer.is_success:
+                    answer.read()
+                    raise httpx.HTTPStatusError('', request=answer.request, response=answer)
+                for line in answer.iter_lines():
+                    if stop.is_set():
+                        return
+                    if line:
+                        yield line
 
 
 class OpenAi(_Http):

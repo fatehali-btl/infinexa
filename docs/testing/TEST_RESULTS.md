@@ -7,7 +7,7 @@ Windows 11 (10.0.26300), 24 cores, 32 GB, Python 3.12.10, Node 24.15, Edge, n8n 
 
 | Result | Number | What |
 |---|---|---|
-| Passed | 375 Python, 52 browser, the unit tests of the interface | |
+| Passed | 378 Python, 52 browser, the unit tests of the interface | |
 | Failed | 0 in the final run | While the name was changed, the installer check failed in two of five runs (BUG-040, older than the change). Fixed; then 9 of 9 runs passed, 6 of them two at a time. A full run of the browser tests had 4 failures: three because a scheduled task of this computer emptied Temp under the running servers (they have another folder now), one was BUG-042, fixed. Two browser tests failed once while a build ran beside them, and passed afterwards. In the last full run one of three real n8n ended by itself without a message, which failed 2 of the 16 live tests; the cause is not known. The next three runs passed completely, and the test names the exit code now. Before: On 2026-12-28 `test_the_repository_journey` failed once under load (BUG-036) and the installer check once (BUG-037). Both causes were fixed. The first has a test that fails without the fix; for the second the check now holds a file of a leftover folder. Earlier: Found on the way and fixed: an overlapping table and covered navigation on a phone, a build that could not rename its folder while a scanner held it |
 | Skipped | 0 | |
 | Blocked | – | Live AI, real business accounts, a second computer, PostgreSQL, Tauri, signature, clean computer, macOS, Linux: [BLOCKERS](../progress/BLOCKERS.md) |
@@ -32,7 +32,7 @@ Windows 11 (10.0.26300), 24 cores, 32 GB, Python 3.12.10, Node 24.15, Edge, n8n 
 | ruff, format, pyright, tsc, eslint, 46 rules and links, lists of settings and shortcuts | 0 findings |
 | axe, pages in light, dark, high contrast, and the screens for records | 0 findings. Markers that Fluent UI puts around groups are left out, reason in the test |
 | Nothing cut off at 375 and 820 pixels and zoomed | Passed. Screenshots of all pages were looked at |
-| Package, 128.1 MB, without Python in its path | All self-checks passed. `Infinexa.exe` sha256 `57b02033392a91cd6f2f207fed7a3fb7e08a701bf6dcd7014ad3251e50f3ba4f`, `Infinexa-Setup.exe` `9e25352576d1e779d2f49289dbdc900f6e657eda9ee70845f7e2d264c2cf667c` |
+| Package, 128.1 MB, without Python in its path | All self-checks passed. `Infinexa.exe` sha256 `25f5431541195ae2c0c515ad29abaa0318ff5aee4f8a82e80248634da4ebd2dd`, `Infinexa-Setup.exe` `f65435000d471e9b6b4e7ddb96462faca4c63653975be7237203310cecc4cfe2` |
 | Update from the real build of 0.4 with `Infinexa-Setup.exe`, and back | Apps, approvals, chats, memory, preferences and runs were the same before and after. Back in 0.4 the automations are paused |
 | Details of both files in Windows | Name, description, version 0.5.0. No publisher |
 | `move_project.ps1` | Renamed a clone in a folder with a space and an ü; refused when the target was there and when a file was held. The whole script, with a new Python environment and interface, was then run on a copy of the working tree in such a folder; the tests of the name, of the data and of the borders passed there |

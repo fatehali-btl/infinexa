@@ -8,7 +8,7 @@
 
 **Worth knowing**
 
-- The folder is still called `AutoPilotStudioNext`. A copy of the program of 0.4 from its `dist` was in use on 2026-12-28; do not delete `dist/AutoPilotStudioNext`.
+- The folder is `D:\Utilities\Infinexa` since 2026-12-28. `dist/AutoPilotStudioNext` is the old program of 0.4; ask the owner before it is deleted.
 - `.work/infinexa` holds the state before the change of the name: `before.bundle` (all of Git), `before.patch`, and the build of 0.4 for `check_install.py --earlier .work/infinexa/legacy/AutoPilotStudioNext`.
 - The interface must be built before the server can show it: `.\dev.ps1 build-web`. `test` and `build` do it themselves.
 - To look at it with empty data: set `INFINEXA_HOME` to a scratch folder, then `.\dev.ps1 start`. Without it the program uses the real data folder.

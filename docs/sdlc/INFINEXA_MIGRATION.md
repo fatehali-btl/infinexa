@@ -33,7 +33,7 @@
 | Marker in finished backups | Contract | `.autopilot-backup.json` | `.infinexa-backup.json` | Yes, or old copies would never be cleared |
 | Ids `autopilot.git-insights`, `.jira-cloud`, `.table-tools` | Contract | | Unchanged | Saved apps contain them |
 | Tables, ids, preferences, API routes, session cookie | Internal | | Unchanged | They never contained the name |
-| Folder of the project | Path | `D:\Utilities\AutoPilotStudioNext` | `D:\Utilities\Infinexa` | **Open.** `scripts/move_project.ps1` |
+| Folder of the project | Path | `D:\Utilities\AutoPilotStudioNext` | `D:\Utilities\Infinexa` | Done on 2026-12-28 with `scripts/move_project.ps1` |
 | Publisher, website, support | Visible | – | Empty until the owner names them | – |
 
 ## What still contains the earlier name

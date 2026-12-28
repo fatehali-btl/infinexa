@@ -8,6 +8,6 @@
 | BLOCK-4 | No certificate, no clean computer, no macOS or Linux | Signature, tests there | Owner of the product |
 | BLOCK-5 | Rust | Own desktop window with Tauri (TASK-201) | Install Rust, or stay with the window of the browser |
 | BLOCK-6 | A second computer, PostgreSQL | Several devices and central server (TASK-203, 204) | Name a computer and a database for tests |
-| BLOCK-7 | Publisher, website and support address of Infinexa. The folder of the project is in use | These details in `brand.json`; the new name of the folder | The owner names them, closes the earlier program and the editor, and runs `scripts/move_project.ps1` |
+| BLOCK-7 | Publisher, website and support address of Infinexa | These details in `brand.json` | The owner names them, if there are any |
 
 Nothing blocks the local part.

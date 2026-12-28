@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+from helpers import wait_for
 from infinexa.ai import guide
 from infinexa.ai.planner import Planner, instructions, read, visible
 from infinexa.ai.providers import Billing, ClaudeApi, ClaudeCode, ConsentNeeded, Ollama, OpenAi, ProviderError, Stop, Turn, _said_failure
@@ -146,6 +147,7 @@ def server():
         answers: dict = {}
         asked: list = []
         wait = threading.Event()
+        silent = False
 
         def log_message(self, *a):
             pass
@@ -156,6 +158,8 @@ def server():
         def do_POST(self):
             size = int(self.headers.get('Content-Length') or 0)
             self.asked.append((self.path, dict(self.headers), json.loads(self.rfile.read(size) or '{}')))
+            if self.silent:
+                self.wait.wait(10)
             status, kind, chunks = self.answers.get(self.path.split('?')[0], (404, 'application/json', ['{}']))
             self.send_response(status)
             self.send_header('Content-Type', kind)
@@ -262,14 +266,30 @@ def test_stop_ends_an_answer_while_the_provider_is_silent(server, kind):
     stop, got = Stop(), []
     thread = threading.Thread(target=lambda: got.extend(api.stream('r', TURNS, 'm', stop)))
     thread.start()
-    end = time.monotonic() + 5
-    while not got and time.monotonic() < end:
-        time.sleep(0.02)
+    wait_for(lambda: got, 30, 'the first word')
     began = time.monotonic()
     stop.set()
     thread.join(5)
     assert not thread.is_alive() and time.monotonic() - began < 3
     assert got == ['a']
+
+
+@pytest.mark.parametrize('kind', ['claude', 'openai', 'ollama'])
+def test_stop_does_not_wait_for_the_first_sign_of_the_provider(server, kind):
+    address, handler = server
+    handler.silent = True
+    api = {'claude': ClaudeApi(lambda: 'k', address), 'openai': OpenAi(lambda: '', lambda: address), 'ollama': Ollama(lambda: address)}[kind]
+    stop, got = Stop(), []
+    thread = threading.Thread(target=lambda: got.extend(api.stream('r', TURNS, 'm', stop)))
+    thread.start()
+    # Loading the library for the first time can take long on a busy computer. This test is about what comes after it.
+    wait_for(lambda: handler.asked, 30, 'the question')
+    began = time.monotonic()
+    stop.set()
+    thread.join(5)
+    assert not thread.is_alive() and time.monotonic() - began < 3
+    assert got == []
+    assert len(handler.asked) == 1, 'A stopped question is not sent again.'
 
 
 FAKE = r"""

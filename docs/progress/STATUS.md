@@ -16,7 +16,7 @@ Verified: used for real by a test or by hand. Tested: passed against simulated s
 | Assistant | Verified with the built-in guide. Claude Code (subscription) used once per scenario for leave, expense and inventory: see TEST_RESULTS. **Live AI not repeated** |
 | Business services | A real n8n runs them. **Real accounts Blocked** |
 | Package | Verified: installs, updates, goes back, removes, also from a real build of 0.4 with data in it. Not signed |
-| Folder of the project | Still `AutoPilotStudioNext`, because it was in use. `scripts/move_project.ps1` renames it |
+| Folder of the project | `D:\Utilities\Infinexa`, renamed by the owner on 2026-12-28 with `scripts/move_project.ps1` |
 | Triggers, memory, suggestions, steps by hand | Verified |
 | Several computers, central server, PostgreSQL | Planned |
 | Focus, taskbar, real notifications, screen reader | [Pending](../testing/INTERACTIVE.md), needs a person |
