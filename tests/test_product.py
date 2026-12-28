@@ -15,10 +15,10 @@ from PySide6.QtWidgets import QApplication, QLabel, QWidget
 
 from helpers import wait_for
 from infinexa.ai.providers import Stop
-from infinexa.app.agent_client import command
 from infinexa.app.services import Services
 from infinexa.domain.capabilities import CATALOGUE
 from infinexa.kernel import desktop, places
+from infinexa.kernel.itself import command
 from infinexa.kernel.link import LOCK, NOTE
 from infinexa.kernel.single import Lock
 from infinexa.kernel.vault import MemoryVault, Vault

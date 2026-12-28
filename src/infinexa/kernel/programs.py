@@ -105,6 +105,29 @@ class Program:
             self._job = None
 
 
+class Running:
+    """A process of this user that somebody else may have started. While this is kept, Windows gives its number to no other one."""
+
+    def __init__(self, pid: int):
+        import win32api
+        import win32con
+
+        try:
+            self._handle: Any = win32api.OpenProcess(win32con.SYNCHRONIZE | win32con.PROCESS_QUERY_LIMITED_INFORMATION, False, pid)
+        except win32api.error as error:
+            raise ProcessLookupError(f'There is no process {pid}.') from error
+
+    def poll(self, seconds: float | None = 0) -> int | None:
+        """Its exit code, or None when it still runs after so many seconds. With None it waits for the end, and Windows wakes it."""
+        import win32event
+        import win32process
+
+        wait = win32event.INFINITE if seconds is None else int(seconds * 1000)
+        if win32event.WaitForSingleObject(self._handle, wait) == win32event.WAIT_TIMEOUT:
+            return None
+        return win32process.GetExitCodeProcess(self._handle)
+
+
 class Apart:
     """A program that is no descendant of this one, so that nobody ends it by ending this one or what started this one.
 
@@ -114,10 +137,7 @@ class Apart:
 
     def __init__(self, relay: list[str], env: dict[str, str]):
         """relay is a command that calls pass_on."""
-        import win32api
-        import win32con
-
-        self._program: Any = None
+        self._program: Running | None = None
         between = subprocess.Popen(
             relay, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW, env=env
         )
@@ -127,18 +147,14 @@ class Apart:
             if not said.isdigit():
                 raise OSError('The program could not be started.')
             # It holds the program until its input ends, so the number cannot belong to another one yet.
-            self._program = win32api.OpenProcess(win32con.SYNCHRONIZE | win32con.PROCESS_QUERY_LIMITED_INFORMATION, False, int(said))
+            self._program = Running(int(said))
         finally:
             between.communicate()
 
     def poll(self) -> int | None:
         """Its exit code, or None while it runs."""
-        import win32event
-        import win32process
-
-        if win32event.WaitForSingleObject(self._program, 0) == win32event.WAIT_TIMEOUT:
-            return None
-        return win32process.GetExitCodeProcess(self._program)
+        assert self._program  # noqa: S101
+        return self._program.poll()
 
 
 def start_apart(args: list[str], relay: list[str], env: dict[str, str]) -> Apart | subprocess.Popen:

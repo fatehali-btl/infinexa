@@ -7,12 +7,12 @@ Windows 11 (10.0.26300), 24 cores, 32 GB, Python 3.12.10, Node 24.15, Edge, n8n 
 
 | Result | Number | What |
 |---|---|---|
-| Passed | 395 Python, 52 browser, the unit tests of the interface | |
-| Failed | 0 in the final run | While the name was changed, the installer check failed in two of five runs (BUG-040, older than the change). Fixed; then 9 of 9 runs passed, 6 of them two at a time. A full run of the browser tests had 4 failures: three because a scheduled task of this computer emptied Temp under the running servers (they have another folder now), one was BUG-042, fixed. Two browser tests failed once while a build ran beside them, and passed afterwards. In the last full run one of three real n8n ended by itself without a message, which failed 2 of the 16 live tests; the cause is not known. The next three runs passed completely, and the test names the exit code now. Before: On 2026-12-28 `test_the_repository_journey` failed once under load (BUG-036) and the installer check once (BUG-037). Both causes were fixed. The first has a test that fails without the fix; for the second the check now holds a file of a leftover folder. Earlier: Found on the way and fixed: an overlapping table and covered navigation on a phone, a build that could not rename its folder while a scanner held it |
+| Passed | 413 Python, 52 browser, the unit tests of the interface | The live tests of n8n were repeated after the guard was added |
+| Failed | 0 in the final run | While the guard was added, one full run had a failed test and two errors. All came from the new tests: a guard thread outlived its test, and a log was read before it was there. Fixed; the 18 tests of the guard then passed three times in a row, and all Python tests again. The browser tests had passed in that run, and only tests and documents changed afterwards. Earlier: While the name was changed, the installer check failed in two of five runs (BUG-040, older than the change). Fixed; then 9 of 9 runs passed, 6 of them two at a time. A full run of the browser tests had 4 failures: three because a scheduled task of this computer emptied Temp under the running servers (they have another folder now), one was BUG-042, fixed. Two browser tests failed once while a build ran beside them, and passed afterwards. In the last full run one of three real n8n ended by itself without a message, which failed 2 of the 16 live tests; the cause is not known. The next three runs passed completely, and the test names the exit code now. Before: On 2026-12-28 `test_the_repository_journey` failed once under load (BUG-036) and the installer check once (BUG-037). Both causes were fixed. The first has a test that fails without the fix; for the second the check now holds a file of a leftover folder. Earlier: Found on the way and fixed: an overlapping table and covered navigation on a phone, a build that could not rename its folder while a scanner held it |
 | Skipped | 0 | |
 | Blocked | – | Live AI, real business accounts, a second computer, PostgreSQL, Tauri, signature, clean computer, macOS, Linux: [BLOCKERS](../progress/BLOCKERS.md) |
 | Simulated | Part of the above | The AI model that designs and changes apps in `test_data.py` and `test_ai.py`, the MCP server in `test_mcp.py` and `mcp.spec.ts`, service desk, Jira, the outside sites that n8n calls |
-| Live verified | 16 of 16, three times in a row, after one run with 14 | A real n8n. Real Git, files, processes, SQLite, HTTP and Edge in the other tests |
+| Live verified | 16 of 16, also after the guard was added. Before: three times in a row, after one run with 14 | A real n8n. Real Git, files, processes, SQLite, HTTP and Edge in the other tests |
 | Pending interactive verification | IV-1 to IV-11 | [INTERACTIVE](INTERACTIVE.md). None was done |
 
 ## Kinds of app generation
@@ -32,11 +32,14 @@ Windows 11 (10.0.26300), 24 cores, 32 GB, Python 3.12.10, Node 24.15, Edge, n8n 
 | ruff, format, pyright, tsc, eslint, 46 rules and links, lists of settings and shortcuts | 0 findings |
 | axe, pages in light, dark, high contrast, and the screens for records | 0 findings. Markers that Fluent UI puts around groups are left out, reason in the test |
 | Nothing cut off at 375 and 820 pixels and zoomed | Passed. Screenshots of all pages were looked at |
-| Package, 128.4 MB, without Python in its path | All self-checks passed. `Infinexa.exe` sha256 `03b555cea901a91fcf7a81a883fbb6b0ec10968eee0ca76deb4248c4940fade1`, `Infinexa-Setup.exe` `5f34119eefe1161f657d960ae1f997d1199faf90c075c3335f7a33f6b8014b24` |
+| Package, 128.4 MB, without Python in its path | All self-checks passed. `Infinexa.exe` sha256 `f205282bede1c578d1114e8b7a5962f192396e2431fcda1a766f494112dfb5d3`, `Infinexa-Setup.exe` `0f1356ac458b73b546d61fa0e05eb6a65b6534a6b4be712c7c49cae155e0688b`, build `5de145be0521` |
 | Update from the real build of 0.4 with `Infinexa-Setup.exe`, and back | Apps, approvals, chats, memory, preferences and runs were the same before and after. Back in 0.4 the automations are paused |
 | Details of both files in Windows | Name, description, version 0.5.0. No publisher |
 | `move_project.ps1` | Renamed a clone in a folder with a space and an ü; refused when the target was there and when a file was held. The whole script, with a new Python environment and interface, was then run on a copy of the working tree in such a folder; the tests of the name, of the data and of the borders passed there |
-| Install, refuse an incomplete copy, update while running, roll back, remove with data kept | Passed. Start until both processes are ready: 1515 to 2125 ms |
+| Install, refuse an incomplete copy, update while running, roll back, remove with data kept | Passed. Start until both processes are ready: 1531 to 2078 ms |
+| Update from the build that is installed on this computer (`25f5431541195ae2`, also 0.5.0), from a copy of it, while it was running with data | Apps, approvals, chats, memory, preferences, runs, schedules with their next time, and a key in the store of Windows were the same afterwards. The build before was kept, also when the setup was started again, was cut off at two places, or failed. Rollback, and update again |
+| Real data and tests | Hashes of the real data folders, the installed program and its earlier build, the entries of Windows for starting and for installed apps, and the list of saved keys were compared before and after all Python and browser tests and the installer check. Unchanged, after the browser tests were made to remove their own keys (BUG-053). During the live tests and `check_lifecycle.py` another program on this computer started the setup file, so the folders differed then for that reason |
+| Guard | 32 MB of its own memory. No time of the processor could be measured in 30 seconds |
 | Window of the packaged program on the unseen desktop | Appeared with its title after about 2 s, and everything ended |
 | BUG-029 | 20 fresh copies started while the Python tests ran: all started (build before the last change). Two kinds of incomplete copy show a box and write no log |
 
@@ -58,6 +61,9 @@ The built program, 2026-12-28. In every row an automation that is due each minut
 | Window of Infinexa minimised, then closed | The real window on the hidden desktop | Goes on | Goes on |
 | Interface | “End” in the settings | Ended, as asked | Goes on |
 | Background process | Killed | Goes on | Back within seconds |
+| Background process, no interface | Killed in the middle of a run | Not running | Back after 3 seconds. One run for each minute, the cut off one is unknown and was not repeated |
+| Background process, no interface | Killed 6 times | Not running | Back after 3, 5, 9, 18 and 33 seconds, then given up. It worked again after the program was opened |
+| Program | `--quit`, also while the next background process was awaited | Ended | Stays ended, guard too |
 | Job object of a tool | `test_lifecycle.py`, from source, without a schedule | Goes on | Goes on |
 
-Not checked: closing a console window or Windows Terminal by hand (IV-10), the Claude app or Visual Studio Code of the user as a whole, signing out of Windows.
+Not checked: closing a console window or Windows Terminal by hand (IV-10), the Claude app or Visual Studio Code of the user as a whole, signing out of Windows for real, background process and guard killed in the same moment.

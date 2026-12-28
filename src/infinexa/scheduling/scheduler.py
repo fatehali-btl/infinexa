@@ -129,6 +129,21 @@ class Scheduler:
             self._begin(saved, 'After you signed in', f'system:{saved.id}:{at:.0f}', [])
             self._workflows.set_cursor(saved.id, max(at, self._clock()))
 
+    def _files_starting(self, ident: str, state: dict | None) -> None:
+        others = {k: v for k, v in self._settings.get('files_starting').items() if k != ident}
+        self._settings.set('files_starting', others | ({ident: state} if state else {}))
+
+    def _after_a_loss(self, ident: str, since: float, handled: dict | None) -> dict | None:
+        """What was handled, with the files of a run that began just before the process was lost. Otherwise they would start a second one."""
+        left = self._settings.get('files_starting').get(ident)
+        if not left:
+            return handled
+        if left['since'] == since and self._workflows.begun(left['key']):
+            handled = left['handled']
+            self._workflows.set_handled(ident, handled or {})
+        self._files_starting(ident, None)
+        return handled
+
     def _files(self, saved: Saved, trigger: FileTrigger) -> None:
         now = self._clock()
         since, handled = self._workflows.watching(saved.id)
@@ -136,7 +151,7 @@ class Scheduler:
         mark, watch = self._watches.get(saved.id, (None, None))
         if watch is None or mark != (saved.version, since):
             spec = {'kind': trigger.event, 'folder': trigger.folder, 'pattern': trigger.pattern, 'subfolders': trigger.subfolders}
-            watch = Watch(spec, handled)
+            watch = Watch(spec, self._after_a_loss(saved.id, since, handled))
             self._watches[saved.id] = ((saved.version, since), watch)
         if watch.look(now):
             self._workflows.set_handled(saved.id, watch.handled or {})
@@ -146,10 +161,13 @@ class Scheduler:
         entries = {name: watch.current.get(name) or (watch.handled or {}).get(name) for name in names}
         key = f'files:{saved.id}:{digest(encode(entries))}'
         reason = f'{len(names)} {_HAPPENED[trigger.event]} file{"" if len(names) == 1 else "s"}'
+        # The run and what was handled are two writes. When this process is lost between them, the next one has to know that they belong together.
+        self._files_starting(saved.id, {'since': since, 'key': key, 'handled': watch.after(names)})
         try:
             self._engines[saved.workflow.owner].start(saved, reason, key, [str(p) for p in watch.paths(names)])
         except AlreadyStarted:
             log.info('Files of %s were handled before', saved.id)
         watch.done(names)
         self._workflows.set_handled(saved.id, watch.handled or {})
+        self._files_starting(saved.id, None)
         self._problem(saved.id, '')

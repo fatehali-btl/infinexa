@@ -117,7 +117,7 @@ def main(args: list[str]) -> int:
 
         import httpx
 
-        from infinexa.app.agent_client import command
+        from infinexa.kernel.itself import command
         from infinexa.server.main import _ask, finish
 
         server = subprocess.Popen(command('--no-window'), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

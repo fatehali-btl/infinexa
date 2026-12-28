@@ -8,6 +8,23 @@ import { type Page, test as base } from '@playwright/test';
 const project = resolve(import.meta.dirname, '../..');
 export const python = join(project, process.platform === 'win32' ? '.venv/Scripts/python.exe' : '.venv/bin/python');
 
+// The keys that a test saved are in the store of Windows, under a name that belongs to its data folder alone. Only those are removed.
+const FORGET = `
+import pywintypes, win32cred
+from infinexa.kernel import places
+from infinexa.kernel.vault import PREFIX
+own = places.profile(places.data_folder())
+assert own != 'default', 'Never the keys of a person.'
+try:
+    left = win32cred.CredEnumerate(f'{PREFIX}{own}/*', 0)
+except pywintypes.error as error:
+    if error.winerror != 1168:
+        raise
+    left = ()
+for one in left:
+    win32cred.CredDelete(one['TargetName'], one['Type'], 0)
+`;
+
 export interface Studio { address: string; home: string; work: string }
 export const test = base.extend<{ app: Page }, { file: string; studio: Studio }>({
   // Another file is another worker, so that no file finds the settings or apps of the one before.
@@ -31,6 +48,7 @@ export const test = base.extend<{ app: Page }, { file: string; studio: Studio }>
     } finally {
       execFileSync(python, ['-m', 'infinexa', '--quit'], { env, timeout: 60_000, windowsHide: true });
       await new Promise<void>((done) => { if (child.exitCode !== null) done(); else child.once('exit', () => done()); });
+      if (process.platform === 'win32') execFileSync(python, ['-c', FORGET], { env, timeout: 60_000, windowsHide: true });
       // Git makes its objects read-only, and Windows does not delete those.
       for (const name of readdirSync(folder, { recursive: true, encoding: 'utf8' })) if (name.includes('objects')) chmodSync(join(folder, name), 0o666);
       // The background process lets go of its lock a moment before it is gone.

@@ -26,7 +26,7 @@ from pydantic import Field as Entry
 from infinexa import __version__, brand
 from infinexa.ai.providers import Billing, ConsentNeeded, ProviderError, Stop
 from infinexa.app import suggestions
-from infinexa.app.agent_client import AgentGone, command
+from infinexa.app.agent_client import AgentGone
 from infinexa.app.assistant import LARGEST_FILE
 from infinexa.app.conversation import Conversation
 from infinexa.app.services import Services
@@ -39,6 +39,7 @@ from infinexa.domain.templates import TEMPLATES
 from infinexa.extensions import manifest
 from infinexa.extensions.registry import STARTER, NeedsReview, pack_text
 from infinexa.kernel import desktop
+from infinexa.kernel.itself import build, command
 from infinexa.kernel.link import PAGE_HEADER
 from infinexa.kernel.redaction import clean
 from infinexa.persistence.people import Member, People
@@ -1055,7 +1056,13 @@ def create(host: Host) -> FastAPI:
 
     @app.get('/api/about')
     def about(who: Member = view) -> dict:
-        return {'name': brand.NAME, 'version': __version__, 'fastapi': metadata.version('fastapi'), 'data': str(services.root) if who.user == 'owner' else ''}
+        return {
+            'name': brand.NAME,
+            'version': __version__,
+            'build': build(),
+            'fastapi': metadata.version('fastapi'),
+            'data': str(services.root) if who.user == 'owner' else '',
+        }
 
     @app.post('/api/quit')
     def end(who: Member = manage) -> dict:

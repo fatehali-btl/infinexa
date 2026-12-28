@@ -1,9 +1,9 @@
 """How the window talks to the background process, and how it starts one."""
 
+import contextlib
 import json
-import os
+import logging
 import subprocess
-import sys
 import threading
 import time
 import uuid
@@ -12,13 +12,16 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from infinexa.kernel import programs
-from infinexa.kernel.link import HEADER, HOST, LOCK, NOTE
+from infinexa.kernel.itself import start_apart
+from infinexa.kernel.link import ENDING, GUARD, HEADER, HOST, LOCK, NOTE
+from infinexa.kernel.losses import LIMIT, Losses
 from infinexa.kernel.sealed import unseal
 from infinexa.kernel.single import Lock
 
 if TYPE_CHECKING:
     import httpx
 
+log = logging.getLogger(__name__)
 START_WITHIN = 30
 
 
@@ -26,25 +29,12 @@ class AgentGone(ValueError):
     pass
 
 
-def command(*args: str) -> list[str]:
-    """The command that starts this same application."""
-    if getattr(sys, 'frozen', False):
-        return [sys.executable, *args]
-    return [sys.executable, '-m', 'infinexa', *args]
-
-
-def start_apart(*args: str) -> 'programs.Apart | subprocess.Popen':
-    """Start this same application again, so that it does not end with this process or with what started this one."""
-    # A packaged program must not take the new process for a part of this one.
-    env = {**os.environ, 'PYINSTALLER_RESET_ENVIRONMENT': '1'}
-    return programs.start_apart(command(*args), command('--apart', *args), env)
-
-
 class AgentClient:
     def __init__(self, root: Path):
         self._root = root
         self._child: programs.Apart | subprocess.Popen | None = None
         self._starting = threading.Lock()
+        self._losses = Losses(root)
 
     @cached_property
     def _http(self) -> 'httpx.Client':
@@ -55,6 +45,15 @@ class AgentClient:
     def alive(self) -> bool:
         return (self._root / NOTE).exists() and Lock(self._root / LOCK).held_elsewhere()
 
+    def guarded(self) -> bool:
+        """Whether a guard is there, who starts a lost background process again."""
+        return Lock(self._root / GUARD).held_elsewhere()
+
+    def _gone(self) -> str:
+        if self._losses.given_up:
+            return f'The background process ended {LIMIT + 1} times within an hour, so it was not started again. Details are in the logs folder.'
+        return 'The background process is not running. Open the application again to restart it.'
+
     def _call(self, name: str, **body: object) -> dict:
         import httpx  # Takes a while to load, so not before the window is there.
 
@@ -62,7 +61,7 @@ class AgentClient:
             note = json.loads((self._root / NOTE).read_text(encoding='utf-8'))
             answer = self._http.post(f'http://{HOST}:{note["port"]}/control/{name}', headers={HEADER: unseal(note['key'])}, json=body)
         except (OSError, ValueError, KeyError, httpx.ConnectError) as error:
-            raise AgentGone('The background process is not running. Open the application again to restart it.') from error
+            raise AgentGone(self._gone()) from error
         except httpx.HTTPError as error:
             raise AgentGone('The background process did not answer. Look at Activity before you repeat this.') from error
         if answer.status_code == 401:
@@ -72,10 +71,23 @@ class AgentClient:
             raise ValueError(answer.json().get('message', 'The background process refused this.'))
         return answer.json()
 
-    def ensure(self) -> None:
-        """Start the process unless it is there, and wait until it answers."""
+    def ensure(self, *, again: bool = False) -> None:
+        """Start the process unless it is there, and wait until it answers. again: it was lost, and no person asked for this."""
         with self._starting:
+            if not again:
+                self._losses.forget()
             self._ensure()
+
+    def recover(self) -> int:
+        """Start the process when it was lost together with its guard. Which new start this is, or 0 when there was none."""
+        if self.alive() or self.guarded() or self._losses.given_up:
+            return 0
+        if not (count := self._losses.note()):
+            log.error('The background process was lost too often. A person has to start it')
+            return 0
+        log.warning('The background process and its guard were lost. It is started again')
+        self.ensure(again=True)
+        return count
 
     def _ensure(self) -> None:
         self._child, end = None, time.monotonic() + START_WITHIN
@@ -128,14 +140,21 @@ class AgentClient:
         return answer['ready'], answer['text']
 
     def quit(self, wait: float = 20) -> bool:
-        """End the process. True when it is gone."""
-        lock = Lock(self._root / LOCK)
-        if not lock.held_elsewhere():
+        """End the process and its guard. True when both are gone."""
+        works, guard, ending = Lock(self._root / LOCK), Lock(self._root / GUARD), self._root / ENDING
+        end, asked = time.monotonic() + wait, 0.0
+        try:
+            while works.held_elsewhere() or guard.held_elsewhere():
+                now = time.monotonic()
+                if now > end:
+                    return False
+                # The guard reads this before it starts anything. It is written again, because a new guard clears an old one.
+                ending.touch()
+                if now - asked > 0.5 and self.alive():
+                    asked = now
+                    with contextlib.suppress(AgentGone):  # Still starting, or ending already.
+                        self._call('quit')
+                time.sleep(0.05)
             return True
-        self._call('quit')
-        end = time.monotonic() + wait
-        while time.monotonic() < end:
-            if not lock.held_elsewhere():
-                return True
-            time.sleep(0.05)
-        return False
+        finally:
+            ending.unlink(missing_ok=True)

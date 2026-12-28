@@ -12,9 +12,10 @@ import pytest
 
 from helpers import approved, finished, wait_for
 from infinexa.agent.process import Agent
-from infinexa.app.agent_client import AgentClient, AgentGone, command
+from infinexa.app.agent_client import AgentClient, AgentGone
 from infinexa.app.services import Services
 from infinexa.domain.workflow import Step, Workflow
+from infinexa.kernel.itself import command
 from infinexa.kernel.link import NOTE
 from infinexa.kernel.vault import MemoryVault
 from infinexa.persistence.runs import RunState

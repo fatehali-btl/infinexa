@@ -161,6 +161,10 @@ class Workflows:
         with self._database.write() as c:
             c.execute('update watching set handled=? where workflow=?', (json.dumps(handled), ident))
 
+    def begun(self, start_key: str) -> bool:
+        """Whether a run was opened for this start."""
+        return bool(self._database.read('select 1 from runs where start_key=?', start_key))
+
     def set_problem(self, ident: str, text: str | None) -> None:
         with self._database.write() as c:
             c.execute('update watching set problem=? where workflow=?', (text, ident))

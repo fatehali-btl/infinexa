@@ -47,13 +47,20 @@ def fields(expr):
     return result
 
 
-def latest(cron, zone_name, cursor, now, back=1440):
-    """The latest planned minute after cursor and not after now, as seconds, or None. Looks one day back at most."""
+def latest(cron, zone_name, cursor, now, days=370):
+    """The latest planned minute after cursor and not after now, as seconds, or None. Looks a year back at most."""
     zone = timezone_for(zone_name)
     rule = fields(cron)
-    for minute in range(int(now // 60), max(int(cursor // 60), int(now // 60) - back), -1):
-        if _matches(rule, clock(minute, zone)):
+    minute, end = int(now // 60), max(int(cursor // 60), int(now // 60) - days * 1440)
+    while minute > end:
+        at = clock(minute, zone)
+        if at.day not in rule[2] or at.month not in rule[3] or at.isoweekday() % 7 not in rule[4]:
+            # Go on with the day before. An hour less than needed is harmless when the clocks change.
+            minute -= max(1, at.hour * 60 + at.minute + 1 - 60)
+            continue
+        if _matches(rule, at):
             return minute * 60
+        minute -= 1
     return None
 
 

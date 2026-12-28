@@ -11,6 +11,9 @@ Not released.
 - Fixed: an update could leave half a program when a virus scanner held one of its files (BUG-040).
 - Fixed: the program and its automations ended with the terminal, editor or tool that had started it (BUG-045). `.\dev.ps1 start` returns at once now; `--quit` ends the program.
 - Fixed: when the background process was lost, automations waited until somebody started it again (BUG-046).
+- A background process that is lost comes back within seconds, also while the interface is closed, but not for ever and never after it was ended on purpose (BUG-048, [ADR-013](../decisions/ADR-013-guard.md)).
+- Fixed: a weekly or monthly start that was missed more than a day ago is caught up when the automation says so (BUG-050). Files are handed over once also when the background process is lost at that moment (BUG-049).
+- Fixed: installing the same build twice keeps the build to go back to (BUG-051). **Settings, About** shows the build.
 - The setup file asks at its end whether to open Infinexa.
 - Fixed: Stop now also ends a question that the provider has not begun to answer (BUG-043).
 - Fixed: two quick changes of a setting could end with the earlier one (BUG-042), and `dev.ps1` refused its commands (BUG-041).

@@ -15,10 +15,12 @@
 - `SHOTS=<folder>` makes the browser tests write pictures of every page. The pictures can contain names of the computer.
 - Somebody works at this computer. Everything runs through `scripts/quiet.py`; its watcher fails a run when a window opens, and says what a message box said.
 - Two runs of Playwright at the same time delete each other's files in `.work/e2e`. Run one, or give the second `--output`.
-- `check.py unit` and `integration` can run at the same time (80 seconds). `ui` needs 2 to 4 minutes, `package` 3 minutes.
+- `check.py unit` and `integration` can run at the same time (80 seconds). `ui` needs 2 to 4 minutes, `package` about 8 minutes.
 - Browser tests use the installed Edge. Each file starts its own server and data folder.
 - Tests that start processes end them. If a run was interrupted, look for `infinexa` with a test folder and end only those.
 - A real n8n 2.49.9 for tests is installed by `.\dev.ps1 services` (about 24 minutes, 2.4 GB). Publishing in n8n is asynchronous. `client.py` waits; do not remove that.
+- `.work/builds` holds two real builds of 0.5.0 for `check_install.py --before`: `installed-25f5` (what the owner had installed) and `81931b7`.
+- The program is up to three processes: server, agent and guard. Kill only what a test started; `--quit` with its `INFINEXA_HOME` ends all three.
 - `check_install.py` found faults that all other tests missed. Run it before you call a build good.
 - PyInstaller does not see `win32timezone`, the built interface and the sample extensions by itself. `scripts/package.py` names them.
 - `docs/engineering/RULE_INDEX.md`, `CLAUDE.md`, `.claude/rules` and `.cursor/rules` are made by `scripts/rules.py write`. Do not edit them. `SETTINGS_CATALOGUE.md` and `SHORTCUTS.md` are made by `scripts/catalogue.py write`.

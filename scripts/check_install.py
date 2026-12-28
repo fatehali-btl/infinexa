@@ -1,12 +1,14 @@
-"""Installs, updates, rolls back and removes the built program in folders of its own: python scripts/check_install.py [--earlier FOLDER]
+"""Installs, updates, rolls back and removes the built program in folders of its own: python scripts/check_install.py [--earlier FOLDER] [--before FOLDER]
 
 It uses the last build, runs the real program and touches neither the start menu, the list of installed apps nor the data of the user. The
 update from the earlier name of this product is always checked. With --earlier it starts from a real build of version 0.4, works with it like
-a person, and looks for all of that again afterwards.
+a person, and looks for all of that again afterwards. The update between two builds of one version is always checked as well. With --before it
+starts from a real earlier build, for example from a copy of what is installed on this computer.
 """
 
 import argparse
 import contextlib
+import hashlib
 import json
 import os
 import shutil
@@ -18,6 +20,7 @@ import time
 import uuid
 import winreg
 from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -31,10 +34,15 @@ MADE = json.loads((ROOT / 'dist/build.json').read_text(encoding='utf-8'))
 BUILT, SETUP = Path(MADE['program']).parent, Path(MADE['installer'])
 sys.path.insert(0, str(ROOT / 'src'))
 from infinexa import __version__, brand
+from infinexa.agent import bindings
+from infinexa.app.services import Services
+from infinexa.domain.workflow import HookTrigger, ScheduleTrigger, Step, Workflow
 from infinexa.kernel import legacy
-from infinexa.kernel.link import HOST, LOCK, NOTE, PAGE_HEADER
+from infinexa.kernel.encoding import digest
+from infinexa.kernel.link import GUARD, HOST, LOCK, NOTE, PAGE_HEADER, hook_key
 from infinexa.kernel.sealed import unseal
 from infinexa.kernel.single import Lock
+from infinexa.kernel.vault import Vault
 from infinexa.persistence.database import FILE
 from infinexa.server.main import LOCK as WEB
 from infinexa.server.main import NOTE as WEB_NOTE
@@ -113,7 +121,7 @@ def leave(program: Path, data: Path, env: dict[str, str]) -> float:
 
 
 def running(data: Path) -> bool:
-    return any((data / name).exists() and Lock(data / name).held_elsewhere() for name in (WEB, LOCK))
+    return any((data / name).exists() and Lock(data / name).held_elsewhere() for name in (WEB, LOCK, GUARD))
 
 
 def contents(folder: Path) -> set[str]:
@@ -158,7 +166,9 @@ def check_program() -> dict[str, object]:
         assert (seen['DisplayName'], seen['DisplayVersion'], seen['InstallLocation']) == (brand.NAME, __version__, str(target)), seen
         result['installed'] = True
         starts = [start(program, data, env)]
+        # The same build again would keep the build before. So this one becomes another.
         (target / 'version-one.txt').write_text('one')
+        (target / 'BUILD.txt').write_text('one')
         # Windows refuses to move a folder of which something is held. Moving what is free would leave two halves.
         reader = (target / '_internal/base_library.zip').open('rb')
         threading.Timer(8, reader.close).start()
@@ -315,11 +325,143 @@ def check_earlier(earlier: Path | None) -> dict[str, object]:
     return result
 
 
+def fingerprint(folder: Path) -> str:
+    """The same for two folders with the same files and the same content."""
+    found = sorted((f.relative_to(folder).as_posix(), hashlib.sha256(f.read_bytes()).hexdigest()) for f in folder.rglob('*') if f.is_file())
+    return digest(repr(found))
+
+
+def check_before(before: Path | None) -> dict[str, object]:
+    """The update between two builds that may have the same version, while the earlier one runs and has data."""
+    with list_of_programs() as (place, registry), tempfile.TemporaryDirectory(prefix='before-', dir=WORK, ignore_cleanup_errors=True) as folder:
+        base = Path(folder).resolve()
+        menu, data, target, old = base / 'menu', base / 'data', base / 'Programs/Infinexa', base / 'earlier build'
+        previous, aside, program = target.with_name('Infinexa-previous'), target.with_name('Infinexa-aside'), target / PROGRAM
+        menu.mkdir()
+        shutil.copytree(before or BUILT, old)
+        if not before:
+            (old / 'BUILD.txt').write_text('another')
+        first, latest = fingerprint(old), fingerprint(BUILT)
+        assert first != latest, 'This is the same build.'
+        env = {k: v for k, v in os.environ.items() if k not in ('PYTHONPATH', 'PYTHONHOME')} | {'INFINEXA_HOME': str(data), 'QT_QPA_PLATFORM': 'offscreen'}
+        places = ['-Target', str(target), '-Shortcuts', str(menu), '-Registry', registry, '-Earlier', str(base / 'none')]
+        vault = Vault(digest(os.path.normcase(str(data)))[:16])
+        result: dict[str, object] = {'earlier build': hashlib.sha256((old / PROGRAM).read_bytes()).hexdigest()[:16] if before else 'simulated'}
+
+        def setup(*args: str) -> None:
+            succeed([str(SETUP), '--quiet', *places, *args], env)
+
+        def order(now: str, then: str) -> None:
+            assert (fingerprint(target), fingerprint(previous)) == (now, then)
+            assert not aside.exists()
+            assert not target.with_name('Infinexa-new').exists()
+
+        succeed(script(old / 'install.ps1', *places), env)
+        assert fingerprint(target) == first
+        start(program, data, env)
+        services, ident = Services(data, vault), ''
+        try:
+            person = Person(data)
+            fill(person, base)
+            step = Step(id='space', capability='system.disk_space', params={'folder': str(base), 'minimumGB': 0})
+            for name, trigger in (('Called by a program', HookTrigger()), ('Every night', ScheduleTrigger(cron='0 3 * * *', zone='Europe/London'))):
+                flow = Workflow(name=name, trigger=trigger, steps=(step,))
+                saved = services.workflows.save(flow)
+                services.workflows.approve(saved.id, saved.version, flow.behaviour(), bindings.of_workflow(flow), [])
+                ident = ident or saved.id
+            key = services.new_hook_key(ident)
+
+            def called(name: str) -> int:
+                """The key that another program was given still starts its automation."""
+                answer = httpx.post(key['address'], headers={key['header']: key['key']}, json={'id': name}, timeout=10, trust_env=False)
+                until = time.monotonic() + 20
+                while any(r.state == 'Running' for r in services.runs.recent()):
+                    assert time.monotonic() < until
+                    time.sleep(0.1)
+                return answer.status_code
+
+            def plans() -> list[object]:
+                return [(w.id, w.version, w.active, w.approved, services.workflows.watching(w.id)) for w in services.workflows.all()]
+
+            assert called('before') == 200
+            known, planned = snapshot(person), plans()
+            # The program runs while it is updated.
+            setup()
+            assert not running(data), 'An update ends the program first.'
+            order(latest, first)
+            result['updated while it was running, the build before is kept'] = True
+            result['version before and now'] = [__version__, listed(place)['DisplayVersion']]
+            start(program, data, env)
+            person = Person(data)
+            assert snapshot(person) == known
+            assert plans() == planned
+            assert called('after') == 200
+            result['found again'] = [*sorted(known), 'schedules and when they are due', 'key of another program']
+            assert person.get('about')['build'] == (BUILT / 'BUILD.txt').read_text(encoding='utf-8').strip()
+            # What the newest build adds works in the installed copy.
+            person.send('POST', 'quit', {})
+            until = time.monotonic() + 60
+            while Lock(data / WEB).held_elsewhere() or not (data / GUARD).exists() or not Lock(data / GUARD).held_elsewhere():
+                assert time.monotonic() < until
+                time.sleep(0.1)
+            lost = json.loads((data / NOTE).read_text(encoding='utf-8'))['pid']
+            subprocess.run(['taskkill', '/F', '/PID', str(lost)], capture_output=True, check=True)
+            while not (data / NOTE).exists() or json.loads((data / NOTE).read_text(encoding='utf-8'))['pid'] == lost:
+                assert time.monotonic() < until, 'The lost background process did not come back.'
+                time.sleep(0.1)
+            result['a lost background process of the installed copy comes back'] = True
+            # The same setup file once more, also while the program works without an interface.
+            setup()
+            assert not running(data)
+            order(latest, first)
+            result['the same build again keeps the build before'] = True
+            # Cut off after the program was put aside, and after the new one was in place.
+            target.rename(aside)
+            setup()
+            order(latest, first)
+            previous.rename(aside)
+            setup()
+            order(latest, first)
+            result['an update that was cut off is put in order'] = True
+            # Somebody holds a file for longer than the setup waits.
+            with (target / '_internal/base_library.zip').open('rb'):
+                assert done([str(SETUP), '--quiet', *places], env).returncode != 0
+            order(latest, first)
+            result['an update that fails changes neither'] = True
+            setup('-Rollback')
+            order(first, latest)
+            start(program, data, env)
+            assert snapshot(Person(data)) | {'runs': 0} == known | {'runs': 0}
+            assert called('back') == 200
+            result['went back to the build before, with its data'] = True
+            setup()
+            order(latest, first)
+            assert not running(data)
+            result['updated again'] = True
+        finally:
+            if program.exists() and running(data):
+                subprocess.run([str(program), '--quit'], env=env, timeout=60, check=False)
+            if ident:
+                vault.remove(hook_key(ident))
+        setup('-Uninstall')
+        assert not target.exists()
+        assert not previous.exists()
+        assert (data / FILE).exists(), 'Data stay.'
+    return result
+
+
 def main() -> None:
     given = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     given.add_argument('--earlier', type=Path)
-    earlier = given.parse_args().earlier
-    result = check_program() | {'from the earlier name': check_earlier(earlier)}
+    given.add_argument('--before', type=Path)
+    asked = given.parse_args()
+    # Alone, because it measures how long a start takes.
+    result = check_program()
+    parts = {'from the earlier name': lambda: check_earlier(asked.earlier), 'from another build': lambda: check_before(asked.before)}
+    # Each has folders of its own, so they need not wait for each other.
+    with ThreadPoolExecutor(len(parts)) as pool:
+        waiting = {name: pool.submit(part) for name, part in parts.items()}
+    result |= {name: one.result() for name, one in waiting.items()}
     (ROOT / 'dist/install-check.json').write_text(json.dumps(result, indent=2), encoding='utf-8')
     print(json.dumps(result, indent=1))
 

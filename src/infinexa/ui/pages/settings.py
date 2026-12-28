@@ -6,8 +6,8 @@ from PySide6.QtWidgets import QCheckBox, QFileDialog, QLineEdit, QWidget
 
 from infinexa import __version__, brand
 from infinexa.ai.providers import Billing
-from infinexa.app.agent_client import command
 from infinexa.kernel import desktop
+from infinexa.kernel.itself import command
 from infinexa.kernel.redaction import clean
 from infinexa.ui.parts import Card, Page, ago, quiet
 from infinexa.ui.toolkit.preferences import PreferenceSwitch

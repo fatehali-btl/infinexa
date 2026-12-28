@@ -5,6 +5,7 @@ import logging
 import os
 import secrets
 import socket
+import sys
 import threading
 import time
 from pathlib import Path
@@ -20,7 +21,8 @@ from infinexa.engine.n8n.compiler import reported_steps
 from infinexa.engine.port import Engine
 from infinexa.extensions.registry import Registry
 from infinexa.kernel import desktop, places
-from infinexa.kernel.link import HOST, LOCK, NOTE, hook_key
+from infinexa.kernel.itself import build, start_apart
+from infinexa.kernel.link import GUARD, HOST, LOCK, NOTE, hook_key
 from infinexa.kernel.sealed import seal
 from infinexa.kernel.single import Lock
 from infinexa.kernel.vault import Vault
@@ -32,6 +34,8 @@ from infinexa.scheduling.scheduler import Scheduler
 log = logging.getLogger(__name__)
 # Seconds between looks at runs in n8n.
 FOLLOW = 2
+# Seconds between looks at the guard, and how often it is started. More would be a guard that cannot work here.
+GUARDED, GUARDS = 10, 5
 
 
 class Agent:
@@ -194,11 +198,28 @@ class Agent:
 
     # Life.
 
+    def guard(self) -> None:
+        """Keep one guard, who starts this process again when it is lost. See guard.py."""
+        lock, started = Lock(self.root / GUARD), 0
+        while started < GUARDS:
+            if not lock.held_elsewhere():
+                started += 1
+                try:
+                    start_apart('--guard')
+                except OSError:
+                    log.exception('The guard could not be started')
+            if self.ending.wait(GUARDED):
+                return
+        log.error('The guard ended too often. Nobody starts this process again when it is lost while the interface is closed')
+
     def run(self) -> None:
         self.local.reconcile()
         threading.Thread(target=self.server.serve_forever, name='server', daemon=True).start()
         _write_note(self.root, self.server.server_address[1], self.control)
-        log.info('Agent %s ready on port %s', __version__, self.server.server_address[1])
+        log.info('Agent %s %s ready on port %s', __version__, build() or 'from source', self.server.server_address[1])
+        guarding = threading.Thread(target=self.guard, name='guard', daemon=True)
+        if sys.platform == 'win32':
+            guarding.start()
         followed = 0.0
         try:
             while not self.ending.wait(1):
@@ -208,6 +229,9 @@ class Agent:
                     followed = time.monotonic()
                     self.n8n.reconcile()
         finally:
+            self.ending.set()
+            if guarding.ident:
+                guarding.join(10)  # Whoever ends the program must also find a guard that is just starting.
             self.close()
 
     def close(self) -> None:
@@ -244,7 +268,7 @@ def main() -> int:
     try:
         places.start_log(root, 'agent')
         take_over(root)
-        if not lock.take():
+        if not lock.take_soon():
             return 0  # Another agent already looks after this folder.
         (root / NOTE).unlink(missing_ok=True)  # Left by a process that was killed.
         places.use_work_folder(root)

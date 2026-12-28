@@ -88,6 +88,11 @@ def signed_in_at() -> float:
     return session['LogonTime'].timestamp()
 
 
+def signing_out() -> bool:
+    """Whether Windows is ending the session, and with it every program."""
+    return sys.platform == 'win32' and bool(ctypes.WinDLL('user32').GetSystemMetrics(0x2000))
+
+
 def show_folder(path: str | Path) -> None:
     """Open a folder, or the folder of a file with the file marked. The file itself is never opened."""
     place = Path(path)

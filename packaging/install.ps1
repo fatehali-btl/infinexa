@@ -20,6 +20,7 @@ $name = "$($brand.executable).exe"
 $earlierName = 'AutoPilotStudioNext.exe'
 $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'
 $previous = "$Target-previous"
+$aside = "$Target-aside"
 $link = Join-Path $Shortcuts "$($brand.name).lnk"
 $earlierLink = Join-Path $Shortcuts 'AutoPilot Studio Next.lnk'
 $entry = Join-Path $Registry $brand.executable
@@ -88,15 +89,34 @@ function Remove-Traces {
     if ($starts -and $starts.Contains((Join-Path $Target $name))) { Remove-ItemProperty $run $brand.storage }
 }
 
+# Two builds may have the same version. Builds from before this file existed count as another one.
+function Get-Build([string]$Folder) {
+    $file = Join-Path $Folder 'BUILD.txt'
+    if (Test-Path -LiteralPath $file) { (Get-Content -LiteralPath $file -TotalCount 1).Trim() }
+}
+
+# An update or a way back that was cut off, for example by a power failure, left a complete program aside.
+function Restore-Order {
+    if (-not (Test-Path (Join-Path $aside $name)) -and -not (Test-Path (Join-Path $aside $earlierName))) { return }
+    if (-not (Test-Path $Target)) { Move-Program $aside $Target; return }
+    $build = Get-Build $aside
+    if ($build -and $build -eq (Get-Build $Target)) { Remove-Program $aside; return }
+    Remove-Program $previous
+    Move-Program $aside $previous
+}
+
 if ($Uninstall) {
     Stop-Program (Join-Path $Target $name)
     Remove-Program $Target
     Remove-Program $previous
+    Remove-Program $aside
+    Remove-Program "$Target-new"
     Remove-Traces
     Write-Output "Removed. Your data are still in $(Join-Path $env:LOCALAPPDATA $brand.storage)"
     exit 0
 }
 if ($Rollback) {
+    Restore-Order
     if (Test-Path (Join-Path $previous $earlierName)) {
         if (Test-Path $Earlier) { throw "$Earlier is in the way." }
         Stop-Program (Join-Path $Target $name)
@@ -111,7 +131,6 @@ if ($Rollback) {
     }
     if (-not (Test-Path (Join-Path $previous $name))) { throw 'There is no earlier version to go back to.' }
     Stop-Program (Join-Path $Target $name)
-    $aside = "$Target-aside"
     Move-Program $Target $aside
     try { Move-Program $previous $Target } catch { Move-Program $aside $Target; throw }
     Move-Program $aside $previous
@@ -137,18 +156,25 @@ if (Test-Path $list) {
 }
 Stop-Program (Join-Path $Target $name)
 Stop-Program (Join-Path $Earlier $earlierName)
+Restore-Order
 $replaced = ''
 if (Test-Path $Target) { $replaced = $Target }
 elseif (Test-Path (Join-Path $Earlier $earlierName)) { $replaced = $Earlier }
-if ($replaced) {
-    Remove-Program $previous
-    Move-Program $replaced $previous
-}
+$build = Get-Build $source
+$same = $replaced -eq $Target -and $build -and $build -eq (Get-Build $Target)
+try { if ($replaced) { Move-Program $replaced $aside } } catch { Remove-Program $fresh; throw }
 try { Move-Program $fresh $Target }
 catch {
     # The version before goes on working.
-    if ($replaced) { Move-Program $previous $replaced }
+    if ($replaced) { Move-Program $aside $replaced }
+    Remove-Program $fresh
     throw
+}
+# Only now is the way back to the version before that given up. Installing the same build again keeps it.
+if ($same) { Remove-Program $aside }
+elseif ($replaced) {
+    Remove-Program $previous
+    Move-Program $aside $previous
 }
 Add-Shortcut $link (Join-Path $Target $name)
 if ($replaced -eq $Earlier -and (Test-Path $earlierLink)) { Remove-Item $earlierLink -Force -Confirm:$false }

@@ -15,11 +15,11 @@ from fastapi.testclient import TestClient
 
 from helpers import repository, wait_for
 from infinexa.ai.providers import Ready
-from infinexa.app.agent_client import command
 from infinexa.app.conversation import Conversation
 from infinexa.app.services import Services
 from infinexa.domain import preferences
 from infinexa.domain.roles import Role
+from infinexa.kernel.itself import command
 from infinexa.kernel.vault import MemoryVault
 from infinexa.persistence.people import People
 from infinexa.server.api import Host, create

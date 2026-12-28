@@ -2,12 +2,22 @@
 
 import os
 import sys
+import time
 from pathlib import Path
 
 
 class Lock:
     def __init__(self, path: Path):
         self._path, self._file = path, None
+
+    def take_soon(self, seconds: float = 1) -> bool:
+        """For whoever keeps the lock. Somebody who only looks whether it is held has it for a moment."""
+        end = time.monotonic() + seconds
+        while not self.take():
+            if time.monotonic() > end:
+                return False
+            time.sleep(0.02)
+        return True
 
     def take(self) -> bool:
         self._path.parent.mkdir(parents=True, exist_ok=True)

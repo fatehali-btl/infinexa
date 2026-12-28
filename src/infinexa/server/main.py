@@ -14,12 +14,13 @@ import webbrowser
 from pathlib import Path
 from typing import Any
 
-from infinexa.app.agent_client import command, start_apart
 from infinexa.app.services import Services
 from infinexa.domain import preferences
 from infinexa.kernel import places
 from infinexa.kernel.desktop import QUIET, take_over_sign_in, tell
+from infinexa.kernel.itself import command, start_apart
 from infinexa.kernel.link import HOST, PAGE_HEADER
+from infinexa.kernel.losses import pause
 from infinexa.kernel.programs import opened_by_windows
 from infinexa.kernel.sealed import seal, unseal
 from infinexa.kernel.single import Lock
@@ -29,8 +30,8 @@ from infinexa.server.sessions import Sessions
 log = logging.getLogger(__name__)
 LOCK, NOTE = 'web.lock', 'web.json'
 PORT = 8765
-# Seconds between looks at the background process, and the longest pause when it ends again and again.
-LOOK, PAUSE = 2, 60
+# Seconds between looks at the background process.
+LOOK = 2
 
 
 def interface() -> Path:
@@ -196,21 +197,19 @@ def _listen(port: int):
 
 
 def _agent(services: Services, ending: threading.Event) -> None:
-    """Start the background process, and again whenever it is lost, because schedules need it."""
-    pause, started = LOOK, False
+    """Start the background process. When it is lost, its guard starts it again, and this one does when both are lost."""
+    again = False
     while True:
-        if services.agent.alive():
-            pause = LOOK
-        else:
-            if started:
-                log.warning('The background process was lost and is started again')
-            pause = min(pause * 2, PAUSE)
-            try:
+        wait = LOOK
+        try:
+            if not again:
                 services.agent.ensure()
-            except ValueError:
-                log.exception('The background process did not start')
-            started = True
-        if ending.wait(pause):
+            elif count := services.agent.recover():
+                wait = pause(count)
+        except ValueError:
+            log.exception('The background process did not start')
+        again = True
+        if ending.wait(wait):
             return
 
 

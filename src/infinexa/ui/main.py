@@ -95,11 +95,14 @@ class Studio(QObject):
 
     # The background process.
 
-    def _start_agent(self) -> None:
+    def _start_agent(self, *, again: bool = False) -> None:
         def work() -> str:
             agent = self.services.agent
             try:
-                agent.ensure()
+                if again:
+                    agent.recover()
+                else:
+                    agent.ensure()
                 if agent.state()['version'] != __version__:
                     # An update replaced this program while the old process still ran.
                     agent.quit()
@@ -114,7 +117,7 @@ class Studio(QObject):
         if problem:
             log.error('No background process: %s', problem)
             self.window.tell(problem)
-            QTimer.singleShot(10_000, self, self._start_agent)
+            QTimer.singleShot(10_000, self, lambda: self._start_agent(again=True))
         elif not self._ending:
             self.window.tell('')
 
@@ -123,7 +126,7 @@ class Studio(QObject):
             return
         if not self.services.agent.alive() and self.window.notice.isHidden():
             self.window.tell('The background process is being started again.')
-            self._start_agent()
+            self._start_agent(again=True)
         self._notify()
 
     def _notify(self) -> None:

@@ -5,6 +5,8 @@ HOST = '127.0.0.1'
 PAGE_HEADER, HEADER = 'X-Infinexa', 'X-Infinexa-Token'
 # Files in the data folder: where the background process can be reached, and proof that it lives.
 NOTE, LOCK = 'agent.json', 'agent.lock'
+# The process that starts a lost background process again, and the word of a person who ends the program that it must not.
+GUARD, ENDING = 'guard.lock', 'agent.ending'
 # The name of the API key for n8n in the store of the system.
 N8N_KEY = 'n8n-api-key'
 

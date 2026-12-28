@@ -2,6 +2,7 @@
 
 import json
 import os
+import re
 import subprocess
 import sys
 import time
@@ -9,10 +10,11 @@ import time
 import pytest
 
 from helpers import approved, finished, wait_for
-from infinexa.app.agent_client import command
+from infinexa.app.agent_client import AgentClient
 from infinexa.app.services import Services
 from infinexa.domain.workflow import Step, Workflow
-from infinexa.kernel.link import LOCK, NOTE
+from infinexa.kernel.itself import command
+from infinexa.kernel.link import ENDING, GUARD, LOCK, NOTE
 from infinexa.kernel.single import Lock
 from infinexa.kernel.vault import MemoryVault
 from infinexa.persistence.runs import RunState
@@ -103,19 +105,95 @@ def test_the_application_leaves_the_job_of_a_tool(root, monkeypatch):
         subprocess.run(command('--quit'), timeout=60, check=False)
 
 
+def number(root) -> int:
+    try:
+        return json.loads((root / NOTE).read_text(encoding='utf-8'))['pid'] if held(root, LOCK) else 0
+    except (OSError, ValueError):
+        return 0
+
+
+def lose(pid: int) -> None:
+    subprocess.run(['taskkill', '/F', '/PID', str(pid)], capture_output=True, check=True)
+
+
+def watched(root) -> list[tuple[int, int]]:
+    """Each guard with the process that it looks after, in order."""
+    if not (root / 'logs/guard.log').exists():
+        return []
+    found = re.findall(r'Guard (\d+) looks after the background process (\d+)', (root / 'logs/guard.log').read_text(encoding='utf-8'))
+    return [(int(guard), int(worker)) for guard, worker in found]
+
+
+@pytest.fixture
+def worker(root, monkeypatch):
+    """The background process and its guard, without any interface."""
+    monkeypatch.setenv('PYTHONPATH', os.pathsep.join(sys.path))
+    client = AgentClient(root)
+    client.ensure()
+    wait_for(lambda: held(root, GUARD) and watched(root), 20, 'the guard')
+    yield client
+    assert client.quit()
+
+
+def test_a_lost_background_process_comes_back_without_an_interface(worker, root, tmp_path):
+    begun, done = tmp_path / 'begun.txt', tmp_path / 'done.txt'
+    script = f"import time\nopen(r'{begun}', 'a').write('x')\ntime.sleep(6)\nopen(r'{done}', 'a').write('x')"
+    params = {'folder': str(tmp_path), 'language': 'Python', 'program': sys.executable, 'script': script}
+    services = Services(root, MemoryVault())
+    saved = approved(services._executor, Workflow(name='Slow', steps=(Step(id='slow', capability='script.run', params=params),)))
+    run = services.start(saved.id)
+    wait_for(begun.exists, what='the script')
+    before = number(root)
+    lose(before)
+    after = wait_for(lambda: (n := number(root)) != before and n, 30, 'the next one')
+    ended = finished(services._executor, run, 10)
+    assert ended.state is RunState.UNKNOWN, 'Nobody knows how far it came.'
+    time.sleep(7)
+    assert not done.exists(), 'What the lost process had started ended with it.'
+    assert begun.read_text() == 'x', 'It is not done again.'
+    assert len(services.runs.recent()) == 1
+    assert number(root) == after, 'One and the same.'
+    assert [w for _, w in watched(root)] == [before, after]
+    assert len({g for g, _ in watched(root)}) == 1, 'One guard for both.'
+    assert subprocess.run(command('--agent'), timeout=30, check=False).returncode == 0, 'A second one ends at once.'
+    assert subprocess.run(command('--guard'), timeout=30, check=False).returncode == 0
+    assert number(root) == after
+
+
+def test_ending_the_program_is_no_loss(worker, root):
+    assert worker.quit()
+    assert not held(root, LOCK)
+    assert not held(root, GUARD)
+    time.sleep(5)
+    assert not held(root, LOCK)
+    assert not (root / 'agent-lost.json').exists()
+    assert not (root / ENDING).exists()
+
+
+def test_ending_the_program_while_the_next_one_is_awaited(worker, root):
+    lose(number(root))
+    wait_for((root / 'agent-lost.json').exists, 10, 'the guard to notice')
+    assert subprocess.run(command('--quit'), timeout=60, check=False).returncode == 0
+    assert not held(root, GUARD)
+    time.sleep(6)
+    assert not held(root, LOCK), 'It does not come back.'
+
+
+def test_a_lost_guard_is_replaced(worker, root):
+    before = number(root)
+    lose(watched(root)[0][0])
+    wait_for(lambda: len(watched(root)) == 2, 30, 'the next guard')
+    assert [w for _, w in watched(root)] == [before, before]
+    lose(before)
+    assert wait_for(lambda: (n := number(root)) != before and n, 30, 'the next one')
+
+
 def test_a_lost_background_process_comes_back_while_the_interface_runs(opened, root):
     opened()
-
-    def number() -> int:
-        try:
-            return json.loads((root / NOTE).read_text(encoding='utf-8'))['pid'] if held(root, LOCK) else 0
-        except (OSError, ValueError):
-            return 0
-
     for _ in range(2):
-        before = number()
-        subprocess.run(['taskkill', '/F', '/PID', str(before)], capture_output=True, check=True)
-        assert wait_for(lambda old=before: (n := number()) != old and n, 20, 'the next one')
+        before = number(root)
+        lose(before)
+        assert wait_for(lambda old=before: (n := number(root)) != old and n, 30, 'the next one')
     subprocess.run(command('--quit'), timeout=60, check=True)
     time.sleep(3)
     assert not held(root, LOCK), 'Whoever ends the program does not get it back.'

@@ -102,8 +102,8 @@ export function System() {
     <Ask open={end} title="End the interface?" text={`Your automations go on in the background. Start ${PRODUCT} again to open this page.`} yes="End" onNo={() => setEnd(false)} onYes={() => { setEnd(false); void act(() => post('quit')).then(() => location.reload()); }} /></>;
 }
 export function About() {
-  const { data } = useData<{ version: string; data: string }>('about');
-  return <Section title={PRODUCT} icon={InfoRegular}><img src="/mark.png" alt="" width={88} height={44} /><Text>{BRAND.tagline}</Text>{data && <Text>Version {data.version}</Text>}{data?.data && <Soft>Your data: {data.data}</Soft>}{BRAND.publisher && <Soft>{BRAND.publisher}</Soft>}
+  const { data } = useData<{ version: string; build: string; data: string }>('about');
+  return <Section title={PRODUCT} icon={InfoRegular}><img src="/mark.png" alt="" width={88} height={44} /><Text>{BRAND.tagline}</Text>{data && <Text>Version {data.version}{data.build && `, build ${data.build}`}</Text>}{data?.data && <Soft>Your data: {data.data}</Soft>}{BRAND.publisher && <Soft>{BRAND.publisher}</Soft>}
     {[['Website', BRAND.website], ['Support', BRAND.support]].map(([name, at]) => at && <Link key={name} href={at} target="_blank" rel="noreferrer">{name}</Link>)}</Section>;
 }
 interface Known { id: number; name: string; value: string; created: number }

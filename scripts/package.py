@@ -95,6 +95,9 @@ def build(work: Path) -> Path:
     (made / 'LICENCES.txt').write_text(licences(), encoding='utf-8')
     shutil.copyfile(ROOT / 'README.md', made / 'README.md')
     shutil.copyfile(ROOT / 'packaging/install.ps1', made / 'install.ps1')
+    # Two builds of one version are told apart by this. The installer needs it to keep the build before, and a person to see which one runs.
+    content = sorted((f.relative_to(made).as_posix(), hashlib.sha256(f.read_bytes()).hexdigest()) for f in made.rglob('*') if f.is_file())
+    (made / 'BUILD.txt').write_text(hashlib.sha256(repr(content).encode()).hexdigest()[:12] + '\n', encoding='utf-8')
     # The installer compares its copy with this, so that half a program is never put into use.
     listed = sorted(f for f in made.rglob('*') if f.is_file())
     (made / 'FILES.txt').write_text(''.join(f'{f.stat().st_size}\t{f.relative_to(made)}\n' for f in listed), encoding='utf-8')
@@ -175,6 +178,7 @@ def main() -> None:
     whole = hashlib.sha256(setup.read_bytes()).hexdigest()
     summary = {
         'version': __version__,
+        'build': (target / 'BUILD.txt').read_text(encoding='utf-8').strip(),
         'program': str(program),
         'sha256': code,
         'installer': str(setup),

@@ -6,7 +6,7 @@ paths:
   - "src/infinexa/app/agent_client.py"
   - "src/infinexa/server/computer.py"
 checks:
-  - python scripts/quiet.py python -m pytest tests/test_process.py tests/test_engine.py -n 6 -q
+  - python scripts/quiet.py python -m pytest tests/test_process.py tests/test_lifecycle.py tests/test_guard.py tests/test_engine.py -n 6 -q
 ---
 # Work on the computer
 
@@ -21,6 +21,7 @@ The one part that touches files, programs and repositories of a person.
 - Git: never touch a working tree with open changes, merge in a detached worktree, never force.
 - Files: write beside and rename, do not follow links, do not replace what was not approved.
 - Programs start without a shell, in a job object, with a time limit.
+- Whoever ends the background process on purpose uses `AgentClient.quit`. Any other end is a loss, and the guard starts it again.
 
 ## Recommended
 
@@ -32,7 +33,7 @@ The one part that touches files, programs and repositories of a person.
 
 ## Shared components and services
 
-- `kernel/programs.py`, `kernel/single.py`, `kernel/sealed.py`, `kernel/vault.py`
+- `kernel/losses.py`, `kernel/itself.py`, `kernel/programs.py`, `kernel/single.py`, `kernel/sealed.py`, `kernel/vault.py`
 
 ## Definition of done
 

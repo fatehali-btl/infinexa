@@ -51,4 +51,10 @@ and Teams are a simulated site. `test_the_real_connector_creates_an_issue_in_a_s
 | TC-43b | Every page with real content at five window sizes, light and dark: layout, width, sidebar, nothing cut off | `sizes.spec.ts` | Real |
 | TC-42 | Every page in three themes and three sizes | `looks.spec.ts` | Real |
 | TC-44 | The terminal, tool, editor, window or worker ends; schedules go on | `test_lifecycle.py`, `scripts/check_lifecycle.py` | Real |
+| TC-46 | The background process is killed while no interface runs, during a run: one worker, one run for each minute, the cut off run is unknown and not repeated | `test_lifecycle.py`, `check_lifecycle.py alone` | Real |
+| TC-47 | It is killed again and again: 5 new starts, then it stays ended until a person opens the program | `test_guard.py`, `check_lifecycle.py limit` | Real, and small stand-ins |
+| TC-48 | Ended on purpose, also while the next one is awaited; Windows signs out | `test_lifecycle.py`, `test_guard.py`, `check_lifecycle.py` | Real. Signing out is simulated |
+| TC-49 | Missed starts: minutes, days, caught up or skipped | `test_scheduling.py`, `check_lifecycle.py missed` | Real program, the time of the last start is set back |
+| TC-50 | Lost between writing down a run and what was handled | `test_scheduling.py` | Simulated at exactly that place |
+| TC-51 | Update between two builds of one version, again, cut off, failed, and back | `check_install.py --before` | Real |
 | TC-45 | A log of the program with a fault fails its checks | `test_program_log.py` | Text of a real log |

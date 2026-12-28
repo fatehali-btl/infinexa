@@ -22,6 +22,8 @@ DEFAULTS: dict[str, Any] = {
     # The last two are missing when they were made under the earlier name of this product.
     'n8n_credentials': {},
     'agent_port': 0,
+    # Files that are being handed over, by automation: {'since', 'key', 'handled'}. Left only by a process that was lost meanwhile.
+    'files_starting': {},
     'geometry': '',
     # Counts changes of installed extensions, so that both processes notice them.
     'extensions_revision': 0,

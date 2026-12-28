@@ -2,11 +2,15 @@
 
 The real window of the program, and Visual Studio Code with a profile of its own, on a desktop that nobody sees. Windows makes no console
 window there, so closing one by hand is in docs/testing/INTERACTIVE.md. The terminal of the editor is a real one.
+The background process is also killed while no interface runs, in the middle of a run, again and again, and right before the program is ended.
 An automation is due every minute, and in each case it has to run on time afterwards. The cases run side by side, because each waits for that.
 """
 
+import contextlib
 import json
 import os
+import re
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -23,8 +27,14 @@ from check_install import NOTE, WEB, Person, leave, ready
 
 ROOT = Path(__file__).resolve().parents[1]
 from infinexa import brand
-from infinexa.kernel.link import LOCK
+from infinexa.agent import bindings
+from infinexa.app.services import Services
+from infinexa.domain.workflow import ScheduleTrigger, Step, Workflow
+from infinexa.kernel.link import GUARD, LOCK
+from infinexa.kernel.losses import LIMIT
 from infinexa.kernel.single import Lock
+from infinexa.kernel.vault import MemoryVault
+from infinexa.persistence.database import FILE
 
 PROGRAM = Path(check_install.MADE['program'])
 CODE = Path(os.environ['LOCALAPPDATA']) / 'Programs/Microsoft VS Code/Code.exe'
@@ -96,6 +106,45 @@ class Case:
         person.send('POST', f'apps/{saved["id"]}/approve', {'version': saved['version']})
         self.app = person.get(f'apps/{saved["id"]}')['workflow_id']
 
+    def script(self, name: str, cron: str, seconds: int = 0, missed: str = 'run_once') -> str:
+        """An approved automation that writes one line when it begins and one when it is done."""
+        lines = ["open('begun.txt', 'a').write('x\\n')", 'import time', f'time.sleep({seconds})', "open('done.txt', 'a').write('x\\n')"]
+        # A folder of its own, because two automations never work in the same one at once.
+        (self.folder / name).mkdir()
+        params = {'folder': str(self.folder / name), 'language': 'Python', 'program': sys.executable, 'script': '\n'.join(lines)}
+        flow = Workflow(name=name, trigger=ScheduleTrigger(cron=cron, missed=missed), steps=(Step(id='write', capability='script.run', params=params),))
+        flows = Services(self.data, MemoryVault()).workflows
+        saved = flows.save(flow)
+        flows.approve(saved.id, saved.version, flow.behaviour(), bindings.of_workflow(flow), [])
+        return saved.id
+
+    def lines(self, name: str, which: str) -> int:
+        file = self.folder / name / f'{which}.txt'
+        return len(file.read_text().splitlines()) if file.exists() else 0
+
+    def started(self, workflow: str) -> list[tuple[str, str, str]]:
+        """Key of the start, state and reason of each run, oldest first."""
+        with contextlib.closing(sqlite3.connect(self.data / FILE, timeout=20)) as c:
+            return c.execute('select start_key,state,reason from runs where workflow=? order by started', (workflow,)).fetchall()
+
+    def end_interface(self) -> None:
+        Person(self.data).send('POST', 'quit', {})
+        until(lambda: not held(self.data, WEB), 20, 'the end of the interface')
+
+    def lose_worker(self) -> int:
+        lost = worker(self.data)
+        subprocess.run(['taskkill', '/F', '/PID', str(lost)], capture_output=True, check=True)
+        return lost
+
+    def next_worker(self, lost: int, seconds: float = 30) -> int:
+        def look() -> int:
+            try:
+                return 0 if (now := worker(self.data)) == lost or not held(self.data, LOCK) else now
+            except (OSError, ValueError):
+                return 0
+
+        return until(look, seconds, f'the next background process ({self.name})')
+
     def runs(self) -> list[tuple[float, str, str]]:
         """Read from the data, because the interface may have ended on purpose."""
         from infinexa.persistence.database import FILE, Database
@@ -112,7 +161,8 @@ class Case:
 
     def end(self, closed: float | None = None) -> None:
         leave(PROGRAM, self.data, self.env)
-        for name in ('web', 'agent'):
+        assert not held(self.data, GUARD), 'The guard ends with the program.'
+        for name in ('web', 'agent', 'guard'):
             faults = program_log.faults((self.data / f'logs/{name}.log').read_text(encoding='utf-8'), closed)
             assert not faults, '\n'.join(faults)
 
@@ -176,6 +226,101 @@ def worker_restarts(case: Case) -> dict[str, object]:
     return result
 
 
+def alone(case: Case) -> dict[str, object]:
+    """No interface runs, and the background process is killed in the middle of a run."""
+    subprocess.Popen([str(PROGRAM)], env=case.env | {'INFINEXA_QUIET': '1'})
+    until(lambda: ready(case.data) and held(case.data, GUARD), 60, 'the program and its guard')
+    quick, slow = case.script('quick', '* * * * *'), case.script('slow', '* * * * *', 12)
+    case.end_interface()
+    until(lambda: case.lines('slow', 'begun') == 1 and case.started(quick) and case.started(quick)[-1][1] == 'Completed', DUE, 'the first runs')
+    began = time.monotonic()
+    lost = case.lose_worker()
+    now = case.next_worker(lost)
+    result: dict[str, object] = {'killed during a run without an interface, back after, s': round(time.monotonic() - began, 1)}
+    until(lambda: case.started(slow)[0][1] == 'Unknown', 10, 'the word about the run that was cut off')
+    # The next minute has to be started once by the new one. What was cut off stays cut off.
+    until(lambda: case.started(slow)[-1][1] == 'Completed' and len(case.started(quick)) > 1, DUE + 15, 'the next runs')
+    case.end()
+    for name, runs in (('quick', case.started(quick)), ('slow', case.started(slow))):
+        minutes = [int(key.rsplit(':', 1)[1]) for key, _, _ in runs]
+        assert minutes == list(range(minutes[0], minutes[-1] + 60, 60)), f'One run for each minute: {runs}'
+        assert case.lines(name, 'begun') == len(runs), f'Nothing was begun twice: {runs}'
+        assert case.lines(name, 'done') == sum(state == 'Completed' for _, state, _ in runs), runs
+        assert all(reason == 'Schedule' for _, _, reason in runs), runs
+        result[f'{name} runs'] = [state for _, state, _ in runs]
+    assert [state for _, state, _ in case.started(slow)].count('Unknown') == 1
+    log = (case.data / 'logs/guard.log').read_text(encoding='utf-8')
+    watched = re.findall(r'Guard (\d+) looks after the background process (\d+)', log)
+    assert [int(w) for _, w in watched] == [lost, now], watched
+    assert len({g for g, _ in watched}) == 1, watched
+    time.sleep(6)
+    assert not held(case.data, LOCK), 'Ending the program is no loss.'
+    result['ended by a person'] = 'interface, background process and guard ended, nothing came back'
+    return result
+
+
+def limit(case: Case) -> dict[str, object]:
+    """Killed again and again. It must stop at some time, and a person can start it again."""
+    env = case.env | {'INFINEXA_QUIET': '1'}
+    subprocess.Popen([str(PROGRAM)], env=env)
+    until(lambda: ready(case.data) and held(case.data, GUARD), 60, 'the program and its guard')
+    case.end_interface()
+    waited = []
+    for _ in range(LIMIT):
+        began = time.monotonic()
+        case.next_worker(case.lose_worker(), 60)
+        waited.append(round(time.monotonic() - began, 1))
+        time.sleep(1)
+    case.lose_worker()
+    until(lambda: not held(case.data, GUARD), 20, 'the guard to give up')
+    time.sleep(5)
+    assert not held(case.data, LOCK)
+    subprocess.Popen([str(PROGRAM)], env=env)
+    until(lambda: ready(case.data) and held(case.data, GUARD), 60, 'the program that a person opened again')
+    assert Person(case.data).get('state')['agent']['ready']
+    # Ended while the next one is awaited.
+    case.lose_worker()
+    until((case.data / 'agent-lost.json').exists, 10, 'the guard to notice')
+    leave(PROGRAM, case.data, case.env)
+    time.sleep(6)
+    assert not held(case.data, LOCK)
+    assert not held(case.data, GUARD)
+    return {'back after, s': waited, 'then': 'given up, and works again after a person opened it', 'ended during the pause': 'stays ended'}
+
+
+def missed(case: Case) -> dict[str, object]:
+    """Starts that fell into a time without the program."""
+    env = case.env | {'INFINEXA_QUIET': '1'}
+
+    def once() -> None:
+        subprocess.Popen([str(PROGRAM)], env=env)
+        until(lambda: ready(case.data), 60, 'the program')
+        time.sleep(4)
+        leave(PROGRAM, case.data, case.env)
+
+    once()
+    now = time.time()
+    hour, day = time.localtime(now - 600), time.localtime(now - 2 * 86400)
+    weekly = f'{day.tm_min} {day.tm_hour} * * {day.tm_wday + 1 if day.tm_wday < 6 else 0}'
+    made = {
+        'ten minutes ago, catch up': (case.script('caught', f'{hour.tm_min} * * * *'), now - 900, 1),
+        'ten minutes ago, skip': (case.script('skipped', f'{hour.tm_min} * * * *', missed='skip'), now - 900, 0),
+        'two days ago, weekly, catch up': (case.script('week', weekly), now - 3 * 86400, 1),
+    }
+    with contextlib.closing(sqlite3.connect(case.data / FILE, timeout=20)) as c, c:
+        c.executemany('update watching set cursor=? where workflow=?', [(cursor, ident) for ident, cursor, _ in made.values()])
+    once()
+    once()
+    result: dict[str, object] = {}
+    for name, (ident, _, count) in made.items():
+        runs = case.started(ident)
+        assert len(runs) == count, (name, runs)
+        assert all(run[1:] == ('Completed', 'Schedule, after a missed start') for run in runs), runs
+        result[name] = f'{len(runs)} runs after two starts of the program'
+    assert (case.lines('caught', 'done'), case.lines('skipped', 'done'), case.lines('week', 'done')) == (1, 0, 1)
+    return result
+
+
 def editor(case: Case) -> dict[str, object]:
     """Opened in the terminal of Visual Studio Code, which is then closed."""
     if not CODE.is_file():
@@ -213,10 +358,10 @@ def editor(case: Case) -> dict[str, object]:
 
 
 def main() -> None:
-    cases = {'window': program_window, 'tree': tree, 'worker': worker_restarts, 'editor': editor}
+    cases = {'window': program_window, 'tree': tree, 'worker': worker_restarts, 'editor': editor, 'alone': alone, 'limit': limit, 'missed': missed}
     chosen = sys.argv[1:] or list(cases)
     failed = False
-    with tempfile.TemporaryDirectory(prefix='life-', dir=ROOT / '.work', ignore_cleanup_errors=True) as folder, ThreadPoolExecutor(4) as pool:
+    with tempfile.TemporaryDirectory(prefix='life-', dir=ROOT / '.work', ignore_cleanup_errors=True) as folder, ThreadPoolExecutor(7) as pool:
         base = Path(folder).resolve()
         waiting = {name: pool.submit(cases[name], Case(base, name)) for name in chosen}
         for name, one in waiting.items():
@@ -225,6 +370,8 @@ def main() -> None:
             except Exception as error:  # noqa: BLE001  The other cases still tell something.
                 failed = True
                 print(f'FAILED {name}: {type(error).__name__}: {error}', flush=True)
+                with contextlib.suppress(sqlite3.Error), contextlib.closing(sqlite3.connect(base / name / 'data' / FILE)) as c:
+                    print(c.execute("select state,detail from run_steps where state<>'Completed'").fetchmany(5), flush=True)
                 for log in (base / name / 'data/logs').glob('*.log'):
                     print(f'{log.name}:\n{log.read_text(encoding="utf-8")[-1500:]}', flush=True)
                 subprocess.run([str(PROGRAM), '--quit'], env={**os.environ, 'INFINEXA_HOME': str(base / name / 'data')}, timeout=60, check=False)

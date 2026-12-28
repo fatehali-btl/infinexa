@@ -74,6 +74,74 @@ def test_missed_starts(world, tmp_path, missed, count):
     assert all('missed' in r.reason and finished(world.executor, r.id) for r in runs)
 
 
+@pytest.mark.parametrize(('missed', 'count'), [('run_once', 1), ('skip', 0)])
+def test_a_weekly_start_that_was_missed_days_ago(world, tmp_path, missed, count):
+    saved = approved(world.executor, space(ScheduleTrigger(cron='0 9 * * 1', zone='Europe/London', missed=missed), tmp_path))
+    world.executor.workflows.set_cursor(saved.id, at(2026, 5, 4, 12, 0))  # A Monday, after its start.
+    world.now = at(2026, 5, 13, 8, 0)  # The computer was off on the next Monday and comes back on Wednesday.
+    for _ in range(3):
+        world.scheduler.tick()
+    world.restart().tick()
+    runs = world.executor.runs.recent()
+    assert len(runs) == count
+    assert all('missed' in r.reason and finished(world.executor, r.id) for r in runs)
+    assert world.executor.workflows.watching(saved.id)[0] == at(2026, 5, 11, 9, 0)
+
+
+class Lost(BaseException):
+    """Stands for the end of the process at exactly this place. Nothing in the program may catch it."""
+
+
+def lose_after_start(world):
+    """The process is lost when the run has been written down and nothing else yet. Then a new one begins."""
+    real = LocalEngine(world.executor)
+
+    class Engine:
+        def start(self, *a):
+            run = real.start(*a)
+            finished(world.executor, run)
+            raise Lost
+
+    return Scheduler(world.executor.workflows, world.executor.settings, {Owner.LOCAL: Engine(), Owner.N8N: Refuses()}, lambda: world.now)
+
+
+def test_a_schedule_starts_once_when_the_process_is_lost_right_after(world, tmp_path):
+    plan(world, tmp_path)
+    world.now = at(2026, 5, 4, 20, 0) + 5
+    with pytest.raises(Lost):
+        lose_after_start(world).tick()
+    for _ in range(3):
+        world.restart().tick()
+    assert len(world.executor.runs.recent()) == 1
+    world.now += 86400
+    world.restart().tick()
+    assert len(world.executor.runs.recent()) == 2, 'The next day it starts again.'
+
+
+def test_files_are_handed_over_once_when_the_process_is_lost_right_after(world, tmp_path):
+    folder = tmp_path / 'in'
+    folder.mkdir()
+    saved = approved(world.executor, space(FileTrigger(folder=str(folder)), folder))
+    world.scheduler.tick()
+    (folder / 'one.txt').write_text('1')
+    dying = lose_after_start(world)
+    dying.tick()
+    world.now += 5
+    with pytest.raises(Lost):
+        dying.tick()
+    # Another file arrives before the next process looks. Together they are another set of files than before.
+    (folder / 'two.txt').write_text('2')
+    fresh = world.restart()
+    for _ in range(4):
+        fresh.tick()
+        world.now += 5
+    runs = [finished(world.executor, r.id) for r in world.executor.runs.recent()]
+    given = sorted(name for r in runs for name in r.files)
+    assert given == [str(folder / 'one.txt'), str(folder / 'two.txt')], 'Each file once.'
+    assert world.executor.settings.get('files_starting') == {}
+    assert not world.executor.workflows.problem(saved.id)
+
+
 def test_a_paused_schedule_starts_nothing(world, tmp_path):
     plan(world, tmp_path)
     world.executor.settings.set('paused', True)

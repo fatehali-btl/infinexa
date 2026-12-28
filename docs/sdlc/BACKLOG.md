@@ -106,6 +106,12 @@ All are fixed and have a test unless noted.
 | BUG-045 | The program and its background process ended, without a word in the log, with the terminal that had started them. Seen on 2026-12-28 at 07:21:59: the terminal of Claude was closed, which ends all descendants of its shell. The same was done again on purpose with the same result. `test_lifecycle.py`, `check_lifecycle.py` |
 | BUG-046 | The server did not start a lost background process again, although DESKTOP_AGENT.md said so; only the first interface did. Schedules waited until somebody pressed “Start it”. `test_lifecycle.py` |
 | BUG-047 | The window check forgave WinError 10054 at any time and overlooked errors without a traceback. It forgives only the exact note, only after it closed the browser. `test_program_log.py` |
+| BUG-048 | A background process that was lost while the interface was closed did not come back. A guard starts it now ([ADR-013](../decisions/ADR-013-guard.md)). `test_lifecycle.py`, `test_guard.py`, `check_lifecycle.py` |
+| BUG-049 | Files of a watched folder started a second run when the background process was lost right after their first one was written down and another file had arrived meanwhile. `test_files_are_handed_over_once…` |
+| BUG-050 | A start that was missed more than a day ago was never caught up, so a weekly automation stayed out without a word, although it was set to run once afterwards. `test_a_weekly_start…` |
+| BUG-051 | Starting the setup file twice replaced the build to go back to with a copy of the new one. This happened on the computer of the owner. The build before was also deleted before the new one was in place, and an update that failed left a copy behind. `check_install.py` |
+| BUG-052 | A process that only looked whether a lock was held could make a background process end that wanted it in the same moment. It tries for a second now |
+| BUG-053 | The browser tests left two made-up keys in the store of Windows with every run. They had names of their own, so nobody read them. The tests remove theirs now. Only the tests were wrong |
 | BUG-043 | Stop had no effect while a provider had not answered at all yet. Found after one failure of `test_stop_ends_an_answer…` in a full run |
 | BUG-044 | The setup file ended with OK only, so its user expected the program to open and started the setup again. It asks now, checked by `check_window.py` |
 | BUG-042 | Of two quick changes of one setting, the first could win, and two settings changed at the same moment could undo each other. Found by `workspace.spec.ts` once in a full run |
