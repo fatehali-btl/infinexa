@@ -9,6 +9,7 @@ Not released.
 - `Infinexa-Setup.exe`, an entry under Installed apps, and a way back to the earlier version.
 - The browser tab shows the square icon, and the page can be installed as an app of the browser.
 - Fixed: an update could leave half a program when a virus scanner held one of its files (BUG-040).
+- The setup file asks at its end whether to open Infinexa.
 - Fixed: Stop now also ends a question that the provider has not begun to answer (BUG-043).
 - Fixed: two quick changes of a setting could end with the earlier one (BUG-042), and `dev.ps1` refused its commands (BUG-041).
 - Fixed: the seven days of a schedule needed two lines beside the drawing of the steps.

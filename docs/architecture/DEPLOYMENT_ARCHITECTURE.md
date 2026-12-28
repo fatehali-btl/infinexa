@@ -2,7 +2,7 @@
 
 `.\dev.ps1 build` builds the interface with Vite, makes `dist\Infinexa` with PyInstaller from hashed lock files, runs the result with
 `--self-check` without Python in its path, and keeps the last good build if that fails. `dist\build.json` holds version, size, hashes and report.
-`dist\Infinexa-Setup.exe` is one file that contains exactly this folder and runs its `install.ps1`; `--quiet` shows nothing, everything else is passed on.
+`dist\Infinexa-Setup.exe` is one file that contains exactly this folder and runs its `install.ps1`; it asks at the end whether to open the program. `--quiet` shows nothing, everything else is passed on.
 
 | | |
 |---|---|

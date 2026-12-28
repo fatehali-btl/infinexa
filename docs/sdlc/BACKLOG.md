@@ -104,6 +104,7 @@ All are fixed and have a test unless noted.
 | BUG-040 | When Windows refused for a moment to move the program folder, the installer moved it file by file, stopped halfway, and put the rest inside of the half at the next try. The program then did not start. Older than the change of the name. Found by `check_install.py`, which holds a file during an update now |
 | BUG-041 | `dev.ps1` refused its own commands, because only the second parameter had a position. Found by running `move_project.ps1` completely |
 | BUG-043 | Stop had no effect while a provider had not answered at all yet. Found after one failure of `test_stop_ends_an_answer…` in a full run |
+| BUG-044 | The setup file ended with OK only, so its user expected the program to open and started the setup again. It asks now, checked by `check_window.py` |
 | BUG-042 | Of two quick changes of one setting, the first could win, and two settings changed at the same moment could undo each other. Found by `workspace.spec.ts` once in a full run |
 | BUG-027 | Browser tests shared a server with other files, so that settings of one test changed another. Only the tests were wrong |
 
