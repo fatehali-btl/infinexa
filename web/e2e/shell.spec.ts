@@ -26,22 +26,22 @@ test('a shortcut can be changed, but not to one that is taken', async ({ app }) 
 
 test('settings are found, take effect and stay', async ({ app }) => {
   await app.goto(new URL('/settings', app.url()).href);
-  await app.getByLabel('Search settings').fill('night');
-  await app.getByLabel('Theme').selectOption('dark');
+  await app.getByLabel('Find in Settings').fill('night');
+  await app.getByRole('radio', { name: 'Dark' }).click();
   await expect(app.locator('html')).toHaveCSS('color-scheme', 'dark');
-  await app.getByLabel('Search settings').fill('zoom');
-  const zoom = app.getByLabel('Text and control size'); await zoom.fill('150'); await zoom.press('Tab');
+  await app.getByLabel('Find in Settings').fill('zoom');
+  const zoom = app.getByLabel('Text and control size', { exact: true }); await zoom.fill('150'); await zoom.press('Tab');
   await expect(app.locator('html')).toHaveCSS('zoom', '1.5');
-  await app.getByLabel('Search settings').fill('rail icons');
-  await app.getByRole('switch', { name: 'Names in the navigation' }).click();
-  await expect(app.getByRole('navigation').getByText('My Apps')).toHaveCount(0);
+  await app.getByLabel('Find in Settings').fill('rail icons');
+  await app.getByRole('radio', { name: 'Only symbols' }).click();
+  await expect(app.getByRole('navigation', { name: 'Main' }).getByText('My Apps')).toHaveCount(0);
   await app.reload();
   await expect(app.locator('html')).toHaveCSS('color-scheme', 'dark');
   await expect(app.locator('html')).toHaveCSS('zoom', '1.5');
-  await expect(app.getByRole('navigation').getByText('My Apps')).toHaveCount(0);
-  await app.getByRole('tab', { name: 'General' }).click();
+  await expect(app.getByRole('navigation', { name: 'Main' }).getByText('My Apps')).toHaveCount(0);
+  await app.getByRole('navigation', { name: 'Settings' }).getByRole('button', { name: 'General' }).click();
   await app.getByRole('switch', { name: 'Templates' }).click();
-  await expect(app.getByRole('navigation').getByRole('button', { name: 'Templates' })).toHaveCount(0);
+  await expect(app.getByRole('navigation', { name: 'Main' }).getByRole('button', { name: 'Templates' })).toHaveCount(0);
   await expect(app.getByRole('switch', { name: 'Approvals' })).toBeDisabled();
 });
 

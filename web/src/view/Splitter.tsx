@@ -13,7 +13,8 @@ export function useWidth(kept: number, keep: (width: number) => void, low: numbe
   // Stays after the move: the answer of the server comes later, and more keys may come before it.
   const [moving, setMoving] = useState<number | null>(null);
   const fit = (n: number) => Math.round(Math.min(high, Math.max(low, n)));
-  return { width: moving ?? kept, low, high, move: (n: number) => setMoving(fit(n)), end: (n: number) => { setMoving(fit(n)); if (fit(n) !== kept) keep(fit(n)); } };
+  // A step builds on the latest pending width, so fast key presses are not lost.
+  return { width: moving ?? kept, low, high, move: (n: number) => setMoving(fit(n)), step: (by: number) => setMoving((now) => fit((now ?? kept) + by)), end: (n: number) => { setMoving(fit(n)); if (fit(n) !== kept) keep(fit(n)); } };
 }
 export function Splitter({ label, side, size }: { label: string; side: 'left' | 'right'; size: ReturnType<typeof useWidth> }) {
   const s = useStyles();
@@ -27,7 +28,7 @@ export function Splitter({ label, side, size }: { label: string; side: 'left' | 
       onPointerUp={(e) => { if (from) { size.end(at(e.clientX)); setFrom(null); } }}
       onKeyDown={(e) => {
         const by = { ArrowLeft: -20, ArrowRight: 20 }[e.key];
-        if (by) { e.preventDefault(); size.move(size.width + sign * by); }
+        if (by) { e.preventDefault(); size.step(sign * by); }
         if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); size.move(e.key === 'Home' ? size.low : size.high); }
       }}
       onKeyUp={(e) => { if (/^(Arrow|Home|End)/.test(e.key)) size.end(size.width); }} />

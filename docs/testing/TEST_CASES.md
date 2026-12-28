@@ -48,4 +48,5 @@ and Teams are a simulated site. `test_the_real_connector_creates_an_issue_in_a_s
 | TC-39 | Life of an extension | `test_extensions.py` | Real packages |
 | TC-40 | Misuse of the server | `test_server.py` | Real |
 | TC-41 | Keyboard, conflict of shortcuts, settings, unsaved changes | `shell.spec.ts` | Real |
+| TC-43b | Every page with real content at five window sizes, light and dark: layout, width, sidebar, nothing cut off | `sizes.spec.ts` | Real |
 | TC-42 | Every page in three themes and three sizes | `looks.spec.ts` | Real |

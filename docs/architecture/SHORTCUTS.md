@@ -10,6 +10,7 @@ On a Mac the Command key takes the place of Ctrl. No command approves, deletes o
 | General | Search and run a command | Ctrl+K | works |
 | General | Show all commands | Ctrl+Shift+P | works |
 | General | Show keyboard shortcuts | Ctrl+/ | works |
+| General | Find on this page | Ctrl+Shift+F | works |
 | General | Switch between light and dark | Ctrl+Shift+L | works |
 | General | Switch Do not disturb on or off | none to begin with | works |
 | Go to | Back | Alt+ArrowLeft | works |

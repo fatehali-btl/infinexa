@@ -1,13 +1,13 @@
 /** Pieces that all pages use, so that the same thing looks and behaves the same everywhere. */
 import {
-  Badge, Button, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, makeStyles, mergeClasses, Spinner, Text, tokens,
+  Badge, Button, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, makeStyles, Spinner, Text, tokens,
 } from '@fluentui/react-components';
 import {
   AlertRegular, AppsListRegular, ArrowMoveRegular, BotRegular, BranchForkRegular, BranchRegular, CheckmarkCircleFilled, ChatRegular, ClockRegular, CodeRegular,
   CopyRegular, DataTrendingRegular, DesktopRegular, DocumentMultipleRegular, DocumentRegular, ErrorCircleFilled, FilterRegular, FlashRegular, FolderRegular,
   GlobeRegular, GridRegular, HardDriveRegular, SearchRegular, SendRegular, ShieldRegular, SubtractCircleRegular, WarningFilled,
 } from '@fluentui/react-icons';
-import type { ComponentType, ReactNode } from 'react';
+import { type ComponentType, type ReactNode } from 'react';
 import type { Group } from './types';
 
 export { ago } from './times';
@@ -19,31 +19,16 @@ const ICONS: Record<string, ComponentType> = {
   template: DocumentRegular, folder: FolderRegular, assistant: BotRegular,
 };
 const useStyles = makeStyles({
-  page: { maxWidth: '1100px', margin: '0 auto', padding: '24px 28px 48px', display: 'flex', flexDirection: 'column', gap: '20px', '@media (max-width: 640px)': { padding: '16px 14px 32px' } },
-  wide: { maxWidth: '1400px' },
-  head: { display: 'flex', alignItems: 'flex-start', gap: '12px', flexWrap: 'wrap' },
-  grow: { flex: '1 1 260px', minWidth: 0 },
-  actions: { display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' },
-  title: { margin: 0, fontSize: tokens.fontSizeBase600, lineHeight: tokens.lineHeightBase600, fontWeight: tokens.fontWeightSemibold, overflowWrap: 'anywhere' },
   soft: { color: tokens.colorNeutralForeground3 },
   empty: { display: 'flex', flexDirection: 'column', alignItems: 'center', textAlign: 'center', gap: '10px', padding: '48px 16px', color: tokens.colorNeutralForeground3 },
   tile: { width: '36px', height: '36px', borderRadius: tokens.borderRadiusLarge, display: 'grid', placeItems: 'center', fontSize: '20px', flexShrink: 0, color: tokens.colorBrandForeground1, backgroundColor: tokens.colorBrandBackground2 },
-  state: { display: 'inline-flex', alignItems: 'center', gap: '6px', whiteSpace: 'nowrap' },
+  // A long reason goes on in the next line instead of being cut off. The symbol stays beside the first one.
+  state: { display: 'inline-flex', alignItems: 'flex-start', gap: '6px', '& > :first-child': { flexShrink: 0, marginTop: '2px' } },
+  // One box holds the text and what belongs to it, as in a chat app people already know.
+  prompt: { display: 'flex', flexDirection: 'column', gap: '4px', padding: '8px 10px', borderRadius: '16px', border: `1px solid ${tokens.colorNeutralStroke1}`, backgroundColor: tokens.colorNeutralBackground1, boxShadow: tokens.shadow4, ':focus-within': { border: `1px solid ${tokens.colorBrandStroke1}`, boxShadow: `0 0 0 1px ${tokens.colorBrandStroke1}, ${tokens.shadow4}` }, '& .fui-Textarea.fui-Textarea.fui-Textarea': { border: 'none', outline: 'none', backgroundColor: 'transparent', '::after': { display: 'none' } } },
   good: { color: tokens.colorPaletteGreenForeground1 }, bad: { color: tokens.colorPaletteRedForeground1 }, warning: { color: tokens.colorPaletteMarigoldForeground1 },
 });
 
-export function Page({ title, text, actions, wide, children }: { title: string; text?: ReactNode; actions?: ReactNode; wide?: boolean; children: ReactNode }) {
-  const s = useStyles();
-  return (
-    <div className={mergeClasses(s.page, wide && s.wide)}>
-      <div className={s.head}>
-        <div className={s.grow}><h1 className={s.title}>{title}</h1>{text && <Text className={s.soft}>{text}</Text>}</div>
-        {actions && <div className={s.actions}>{actions}</div>}
-      </div>
-      {children}
-    </div>
-  );
-}
 export function Icon({ name }: { name: string }) {
   const Found = ICONS[name] ?? FlashRegular;
   return <span className={useStyles().tile} aria-hidden><Found /></span>;
@@ -52,6 +37,8 @@ export function Empty({ text, children }: { text: string; children?: ReactNode }
   return <div className={useStyles().empty}><img src="/mark.png" alt="" width={72} height={36} /><Text>{text}</Text>{children}</div>;
 }
 export function Loading() { return <Spinner label="Loading" style={{ padding: 40 }} />; }
+/** The box in which a person writes to the assistant. */
+export function Prompt({ children }: { children: ReactNode }) { return <div className={useStyles().prompt}>{children}</div>; }
 /** Soft for less important text. */
 export function Soft({ children }: { children: ReactNode }) { return <Text size={200} className={useStyles().soft}>{children}</Text>; }
 

@@ -19,6 +19,9 @@ Everything works with a keyboard, a screen reader, large text and high contrast.
 - Everything can be reached and used with the keyboard, and the focus is visible.
 - axe finds nothing on any page in light, dark and high contrast.
 - Nothing is cut off at 375 pixels, at 768 pixels and at 200 %.
+- A choice by picture is a group of radio buttons: arrow keys choose, the picture is hidden from screen readers, and the name says all.
+- A sidebar is a `nav` with a name, and its chosen entry has `aria-current`.
+- Headings go in order: one `h1` for the page, `h2` for sections.
 - Charts have a table with the same numbers.
 
 ## Recommended

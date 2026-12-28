@@ -116,7 +116,7 @@ DESKTOP = (
         (
             FOLDER,
             Param('destination', 'Where to keep copies', 'folder', required=True),
-            Param('keep', 'Copies to keep (0 keeps all)', 'number', 7, high=1000),
+            Param('keep', 'Copies to keep (0 keeps all)', 'number', 7, high=1000, follows=('newest', 'latest', 'last', 'keep')),
         ),
         words='backup copy documents archive save safe retention bachao बैकअप कॉपी सुरक्षित',
         verbs='back backup archive', objects='folder folders documents files backup up pictures work', many='Folders',

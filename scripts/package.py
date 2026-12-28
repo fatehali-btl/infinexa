@@ -131,15 +131,20 @@ def main() -> None:
         shutil.rmtree(old, ignore_errors=True)
         target.parent.mkdir(exist_ok=True)
         shutil.copytree(made, fresh)
-        if target.exists():
-            move(target, old)
         try:
-            move(fresh, target)
-        except OSError:
-            if old.exists():
-                move(old, target)  # The earlier build stays in place.
-            raise
-        shutil.rmtree(old, ignore_errors=True)
+            if target.exists():
+                move(target, old)
+        except PermissionError:
+            # Somebody uses the earlier build. It is not ended for this: the new one stays beside it, and build.json names it.
+            target = fresh
+        else:
+            try:
+                move(fresh, target)
+            except OSError:
+                if old.exists():
+                    move(old, target)  # The earlier build stays in place.
+                raise
+            shutil.rmtree(old, ignore_errors=True)
     program = target / f'{NAME}.exe'
     size = sum(f.stat().st_size for f in target.rglob('*') if f.is_file())
     code = hashlib.sha256(program.read_bytes()).hexdigest()

@@ -21,6 +21,7 @@ A conversation that never loses anything and never acts by itself.
 - An answer that is being written can be stopped, and what came stays.
 - The view follows the answer only while the person is at the end.
 - Markdown goes through `Safe`: no HTML, no pictures from elsewhere, code only coloured and copied.
+- The list of chats is a `Sidebar`. A new chat has question, box and examples together in the middle. Afterwards the box is below and the name of the chat above.
 - Usage is shown only when the provider said it.
 
 ## Recommended

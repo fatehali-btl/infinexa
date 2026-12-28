@@ -1,10 +1,14 @@
 /** Every shared part and every block of generated interfaces with sample data. For developers and for tests of appearance. */
+import { AppsRegular, ChatRegular, ColorRegular } from '@fluentui/react-icons';
 import { useState } from 'react';
-import { AppState, Empty, Icon, Page, StateMark } from '../parts';
+import { AppState, Empty, Icon, StateMark } from '../parts';
+import { Columns, Page, Section, Sidebar, SideItem } from '../layout';
 import type { Block, Column, Definition, Group, Input, Json, Run, Values } from '../types';
 import { AppView } from '../view/AppView';
 import { Chart } from '../view/Chart';
+import { Choices, pictureOf } from '../view/Choices';
 import { Code } from '../view/Safe';
+import { useDark } from '../dark';
 import { Splitter, useWidth } from '../view/Splitter';
 
 const column = (name: string, label: string, kind: Column['kind'], more: Partial<Column> = {}): Column => ({ name, label, kind, help: '', default: '', required: false, options: [], low: 0, high: 100, advanced: false, ...more });
@@ -26,6 +30,9 @@ const series = ['One', 'Two', 'Three'].map((name, n) => ({ name, points: [0, 1, 
 export default function Showcase() {
   const [values, setValues] = useState<Values>({ words: '', long: '', folder: '', many: 5, yes: true, choice: 'One', rows: [{ on: true, name: 'Site', url: 'https://site.example' }], time: { on: true, cron: '0 9 * * 1-5', zone: '', missed: 'run_once' } as Json });
   const [tab, setTab] = useState('');
+  const dark = useDark();
+  const [look, setLook] = useState('light');
+  const [item, setItem] = useState('First');
   const size = useWidth(280, () => undefined, 180, 480);
   return (
     <Page title="Components" text="Every shared part with sample data.">
@@ -36,6 +43,11 @@ export default function Showcase() {
       <Chart series={series} kind="line" unit="ms" label="Response time" /><Chart series={series.slice(0, 1)} kind="bar" unit="s" label="Duration" />
       <Code language="powershell" text={'# Only shown, never run here\nforeach ($file in Get-ChildItem "C:\\Reports" -Filter *.csv) { Write-Output "$($file.Name) $($file.Length)" }'} />
       <div style={{ position: 'relative', width: size.width, maxWidth: '100%', padding: 12, boxSizing: 'border-box' }}>A panel that can be made wider.<Splitter label="Width of the sample" side="right" size={size} /></div>
+      <Columns>
+        <Section title="Choosing by a picture" icon={ColorRegular} text="For a few choices that change how something looks.">
+          <Choices label="Sample theme" options={[['light', 'Light'], ['dark', 'Dark'], ['contrast', 'High contrast']]} value={look} onChange={setLook} picture={(v) => pictureOf('appearance.theme', v, { dark, theme: look, accent: 'violet' })} /></Section>
+        <Section title="Sidebar" icon={AppsRegular}><Sidebar title="Sample" label="Sample" width="100%">{['First', 'Second'].map((t) => <SideItem key={t} icon={ChatRegular} text={t} on={t === item} onClick={() => setItem(t)} />)}</Sidebar></Section>
+      </Columns>
       <Empty text="Nothing here yet." />
     </Page>
   );

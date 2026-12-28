@@ -4,7 +4,7 @@ import { expect, test } from './server';
 
 const shot = process.env.SHOTS;
 test.describe.configure({ mode: 'parallel' });
-const PAGES = ['/', '/chat', '/apps', '/automations', '/activity', '/approvals', '/templates', '/extensions', '/connections', '/devices', '/settings', '/settings?group=Shortcuts', '/settings?group=People', '/settings?group=Assistant', '/settings?group=Privacy', '/settings?group=Notifications', '/help', '/components'];
+const PAGES = ['/', '/chat', '/apps', '/automations', '/activity', '/approvals', '/templates', '/extensions', '/connections', '/devices', '/settings', '/settings?group=Appearance', '/settings?find=time', '/settings?group=Shortcuts', '/settings?group=People', '/settings?group=Assistant', '/settings?group=Privacy', '/settings?group=Notifications', '/settings?group=Records', '/settings?group=System', '/settings?group=About', '/help', '/components'];
 for (const theme of ['light', 'dark', 'contrast'] as const) {
   // In halves, because each page is looked at closely.
   for (const half of [0, 1]) test(`every page is accessible, ${theme} ${half + 1}`, async ({ app }) => {
@@ -27,8 +27,10 @@ for (const theme of ['light', 'dark', 'contrast'] as const) {
     expect(found).toEqual([]);
   });
 }
-for (const [name, width, height] of [['phone', 375, 780], ['tablet', 820, 1100], ['zoomed', 680, 430]] as const) {
+for (const [name, width, height, theme] of [['phone', 375, 780, 'light'], ['phone-dark', 375, 780, 'dark'], ['tablet', 820, 1100, 'light'], ['zoomed', 680, 430, 'dark']] as const) {
   test(`nothing is cut off, ${name}`, async ({ app }) => {
+    // Named here, because the tests of one file share a server and with it the theme that another one chose.
+    await app.evaluate(async (v) => fetch('/api/preferences/appearance.theme', { method: 'PUT', headers: { 'X-AutoPilot': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ value: v }) }).then((r) => r.status), theme);
     await app.setViewportSize({ width, height });
     for (const path of PAGES) {
       await app.goto(new URL(path, app.url()).href);
@@ -38,8 +40,12 @@ for (const [name, width, height] of [['phone', 375, 780], ['tablet', 820, 1100],
         const frame = [...document.querySelectorAll('main, header, header > *')].map((x) => x.getBoundingClientRect().right - innerWidth);
         return Math.max(main ? main.scrollWidth - main.clientWidth : 0, ...frame);
       });
-      if (shot && name === 'phone') await app.screenshot({ path: join(shot, `phone${path.replace(/\W+/g, '-')}.png`) });
+      await app.waitForLoadState('networkidle').catch(() => undefined);
+      if (shot && name !== 'zoomed') await app.screenshot({ path: join(shot, `${name}${path.replace(/\W+/g, '-')}.png`) });
       expect(over, path).toBeLessThanOrEqual(1);
+      // Labels of the navigation and states with their reasons are read in full.
+      const cut = await app.evaluate(() => [...document.querySelectorAll('nav[aria-label="Main"] button, main .fui-Card span')].filter((x) => { const b = x.getBoundingClientRect(); if (!x.textContent || !b.width || b.right <= innerWidth + 1) return false; for (let up = x.parentElement; up; up = up.parentElement) if (up.scrollWidth > up.clientWidth + 1 && /auto|scroll/.test(getComputedStyle(up).overflowX)) return false; return true; }).map((x) => x.textContent));
+      expect(cut, path).toEqual([]);
     }
   });
 }

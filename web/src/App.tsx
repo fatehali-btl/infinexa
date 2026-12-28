@@ -3,11 +3,12 @@ import {
   Avatar, Button, CounterBadge, FluentProvider, makeStyles, Menu, MenuDivider, MenuItem, MenuList, MenuPopover, MenuTrigger, mergeClasses,
   useArrowNavigationGroup, MessageBar, MessageBarActions, MessageBarBody, Spinner, Text, tokens, Tooltip,
 } from '@fluentui/react-components';
-import { AlertOffRegular, AlertRegular, ArrowLeftRegular, ArrowRightRegular, BuildingRegular, CheckmarkRegular, DismissRegular, QuestionCircleFilled, QuestionCircleRegular, SearchRegular, SettingsFilled, SettingsRegular } from '@fluentui/react-icons';
+import { AlertOffRegular, AlertRegular, ArrowLeftRegular, ArrowRightRegular, BuildingRegular, CheckmarkRegular, DismissRegular, MoreHorizontalRegular, QuestionCircleFilled, QuestionCircleRegular, SearchRegular, SettingsFilled, SettingsRegular } from '@fluentui/react-icons';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { post } from './api';
-import { COMMANDS, inText, keysOf, Running, shortcutOf, shown, useCommand } from './commands';
+import { type Command, COMMANDS, inText, keysOf, Running, shortcutOf, shown, useCommand } from './commands';
 import { Dark } from './dark';
+import { useMedia } from './media';
 import { Login } from './pages/Login';
 import { Palette } from './pages/Palette';
 import { ago, Empty } from './parts';
@@ -33,24 +34,58 @@ const Help = lazy(() => import('./pages/Help'));
 const Showcase = lazy(() => import('./pages/Showcase'));
 
 const useStyles = makeStyles({
-  frame: { display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gridTemplateRows: '48px auto minmax(0, 1fr)', height: '100%', backgroundColor: tokens.colorNeutralBackground3 },
-  top: { display: 'flex', alignItems: 'center', gap: '12px', padding: '0 12px', minWidth: 0 },
+  frame: { display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gridTemplateRows: '48px auto minmax(0, 1fr)', height: '100%', backgroundColor: tokens.colorNeutralBackground4 },
+  // Equal room on both sides keeps the search in the middle of the window.
+  top: { display: 'grid', gridTemplateColumns: 'minmax(max-content, 1fr) minmax(0, clamp(280px, 34vw, 680px)) minmax(max-content, 1fr)', alignItems: 'center', gap: '16px', padding: '0 12px', minWidth: 0, '@media (max-width: 760px)': { gridTemplateColumns: 'auto minmax(0, 1fr) auto', gap: '8px' } },
+  side: { display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 },
+  end: { justifyContent: 'flex-end', gap: '4px' },
   brand: { display: 'flex', alignItems: 'center', gap: '8px', whiteSpace: 'nowrap', '@media (max-width: 760px)': { '& span': { display: 'none' } } },
-  search: { flex: '1 1 auto', display: 'flex', justifyContent: 'center', minWidth: 0 },
-  searchButton: { width: 'min(460px, 100%)', minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', justifyContent: 'flex-start', fontWeight: tokens.fontWeightRegular, color: tokens.colorNeutralForeground3 },
-  trail: { display: 'flex', '@media (max-width: 640px)': { display: 'none' } },
+  searchButton: { width: '100%', height: '32px', borderRadius: tokens.borderRadiusLarge, border: `1px solid ${tokens.colorNeutralStroke1}`, backgroundColor: tokens.colorNeutralBackground1, minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', justifyContent: 'flex-start', fontWeight: tokens.fontWeightRegular, color: tokens.colorNeutralForeground3 },
+  searchKeys: { marginLeft: 'auto', color: tokens.colorNeutralForeground3, fontSize: '12px', '@media (max-width: 760px)': { display: 'none' } },
+  long: { '@media (max-width: 760px)': { display: 'none' } },
+  short: { display: 'none', '@media (max-width: 760px)': { display: 'inline' } },
+  trail: { display: 'flex', '@media (max-width: 760px)': { display: 'none' } },
   space: { maxWidth: '190px', minWidth: 0, fontWeight: tokens.fontWeightRegular, '& span': { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }, '@media (max-width: 900px)': { minWidth: '32px', padding: '0 6px', '& > span:last-child': { display: 'none' } } },
   bars: { display: 'flex', flexDirection: 'column', gap: '4px', padding: '0 12px' },
-  body: { display: 'grid', gridTemplateColumns: 'auto minmax(0, 1fr)', minHeight: 0, '@media (max-width: 640px)': { gridTemplateColumns: 'minmax(0, 1fr)', gridTemplateRows: 'minmax(0, 1fr) auto' } },
-  rail: { display: 'flex', flexDirection: 'column', width: '76px', padding: '4px', gap: '2px', overflowY: 'auto', scrollbarWidth: 'thin', '@media (max-width: 640px)': { flexDirection: 'row', width: 'auto', order: 2, overflowX: 'auto' } },
+  // On a phone the places that do not fit the bottom bar go to More, so no label is cut off.
+  fold: { display: 'contents', '@media (max-width: 760px)': { display: 'none' } },
+  inline: { display: 'contents' },
+  more: { display: 'none', '@media (max-width: 760px)': { display: 'flex', flex: '1 1 0', minWidth: 0 } },
+  body: { display: 'grid', gridTemplateColumns: 'auto minmax(0, 1fr)', minHeight: 0, '@media (max-width: 760px)': { gridTemplateColumns: 'minmax(0, 1fr)', gridTemplateRows: 'minmax(0, 1fr) auto' } },
+  rail: { display: 'flex', flexDirection: 'column', width: '84px', padding: '4px', gap: '2px', overflowY: 'auto', scrollbarWidth: 'thin', '@media (max-width: 760px)': { flexDirection: 'row', width: 'auto', order: 2, borderTop: `1px solid ${tokens.colorNeutralStroke2}` } },
   narrow: { width: '48px' },
-  item: { position: 'relative', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '2px', padding: '8px 2px 6px', border: 'none', background: 'none', borderRadius: tokens.borderRadiusLarge, color: tokens.colorNeutralForeground2, cursor: 'pointer', fontFamily: 'inherit', fontSize: '11px', lineHeight: '14px', '& svg': { width: '22px', height: '22px' }, ':hover': { backgroundColor: tokens.colorNeutralBackground3Hover, color: tokens.colorBrandForeground1 }, ':focus-visible': { outline: `2px solid ${tokens.colorStrokeFocus2}`, outlineOffset: '-2px' }, '@media (max-width: 640px)': { flex: '0 0 64px' } },
-  on: { color: tokens.colorBrandForeground1, backgroundColor: tokens.colorNeutralBackground1, fontWeight: tokens.fontWeightSemibold },
+  item: { position: 'relative', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '3px', padding: '9px 2px 7px', border: 'none', background: 'none', borderRadius: tokens.borderRadiusLarge, color: tokens.colorNeutralForeground2, cursor: 'pointer', fontFamily: 'inherit', fontSize: '12px', fontWeight: tokens.fontWeightRegular, lineHeight: '16px', '& svg': { width: '24px', height: '24px' }, '@media (max-height: 840px)': { paddingTop: '6px', paddingBottom: '5px', '& svg': { width: '20px', height: '20px' } }, ':hover': { backgroundColor: tokens.colorNeutralBackground3Hover, color: tokens.colorBrandForeground1 }, ':focus-visible': { outline: `2px solid ${tokens.colorStrokeFocus2}`, outlineOffset: '-2px' }, '@media (max-width: 760px)': { flex: '1 1 0', minWidth: 0 } },
+  // The selected place has a bar at its left edge, and a background that is lighter than the rail.
+  on: { color: tokens.colorBrandForeground1, backgroundColor: tokens.colorNeutralBackground1, fontWeight: tokens.fontWeightSemibold, '::before': { content: '""', position: 'absolute', left: '-4px', top: '22%', bottom: '22%', width: '3px', borderRadius: '2px', backgroundColor: tokens.colorBrandBackground, '@media (max-width: 760px)': { left: '30%', right: '30%', top: 0, bottom: 'auto', width: 'auto', height: '3px' } } },
   badge: { position: 'absolute', top: '4px', right: '12px' },
-  gap: { flex: 1, minHeight: '8px' },
-  main: { overflowY: 'auto', minWidth: 0, minHeight: 0, backgroundColor: tokens.colorNeutralBackground2, borderTopLeftRadius: tokens.borderRadiusXLarge, borderTop: `1px solid ${tokens.colorNeutralStroke2}`, borderLeft: `1px solid ${tokens.colorNeutralStroke2}`, '@media (max-width: 640px)': { borderTopLeftRadius: 0, borderLeft: 'none' } },
-  toasts: { position: 'fixed', right: '16px', bottom: '16px', zIndex: 1000, display: 'flex', flexDirection: 'column', gap: '8px', width: 'min(400px, calc(100vw - 32px))', '@media (max-width: 640px)': { bottom: '72px' } },
+  gap: { flex: 1, minHeight: '8px', '@media (max-width: 760px)': { display: 'none' } },
+  main: { overflowY: 'auto', minWidth: 0, minHeight: 0, backgroundColor: tokens.colorNeutralBackground2, borderTopLeftRadius: tokens.borderRadiusXLarge, borderTop: `1px solid ${tokens.colorNeutralStroke2}`, borderLeft: `1px solid ${tokens.colorNeutralStroke2}`, '@media (max-width: 760px)': { borderTopLeftRadius: 0, borderLeft: 'none' } },
+  toasts: { position: 'fixed', right: '16px', bottom: '16px', zIndex: 1000, display: 'flex', flexDirection: 'column', gap: '8px', width: 'min(400px, calc(100vw - 32px))', '@media (max-width: 760px)': { bottom: '72px' } },
 });
+
+const HELP: Place = { id: 'help', name: 'Help', to: '/help', icon: QuestionCircleRegular, on: QuestionCircleFilled, main: false };
+const SETTINGS: Place = { id: 'settings', name: 'Settings', to: '/settings', icon: SettingsRegular, on: SettingsFilled, main: false };
+/** Main places that a phone shows under More, because five fit. */
+const FOLDED = new Set(['activity', 'approvals']);
+/** The places that do not fit on a phone, behind one button. */
+function More({ places, count, here }: { places: Place[]; count: number; here: string }) {
+  const s = useStyles();
+  const { go } = useStudio();
+  return (
+    <Menu>
+      <MenuTrigger disableButtonEnhancement>
+        <button type="button" className={mergeClasses(s.item, s.more, places.some((p) => p.to === here) && s.on)} aria-label={count ? `More, ${count} waiting` : 'More'}>
+          <MoreHorizontalRegular />
+          <span>More</span>
+          {count > 0 && <CounterBadge className={s.badge} size="small" count={count} color="danger" />}
+        </button>
+      </MenuTrigger>
+      <MenuPopover>
+        <MenuList>{places.map((p) => <MenuItem key={p.id} icon={<p.icon />} onClick={() => go(p.to)}>{p.name}</MenuItem>)}</MenuList>
+      </MenuPopover>
+    </Menu>
+  );
+}
 
 function RailItem({ place, here, count, labels }: { place: Place; here: boolean; count: number; labels: boolean }) {
   const s = useStyles();
@@ -157,6 +192,7 @@ function Frame() {
     addEventListener('keydown', press);
     return () => removeEventListener('keydown', press);
   }, [me.shortcuts, running, go]);
+  const others = [...places.filter((p) => !p.main), HELP, SETTINGS];
   const count = (id: string) => (id === 'approvals' ? state?.approvals : id === 'activity' ? state?.problems : 0) ?? 0;
   return (
     <Running.Provider value={running}>
@@ -164,12 +200,13 @@ function Frame() {
       <a className="skip" href="#content" onClick={(e) => { e.preventDefault(); document.getElementById('content')?.focus(); }}>Skip to content</a>
       <div className={s.frame}>
         <header className={s.top}>
-          <div className={s.brand}><img src="/mark.png" alt="" width={44} height={22} /><Text weight="semibold">AutoPilot Studio Next</Text></div>
+          <div className={s.side}><div className={s.brand}><img src="/mark.png" alt="" width={44} height={22} /><Text weight="semibold">AutoPilot Studio Next</Text></div>
           <div className={s.trail}>
             <Tooltip content={hint('back', 'Back')} relationship="label"><Button appearance="subtle" icon={<ArrowLeftRegular />} disabled={!canGo.back} onClick={() => history.back()} /></Tooltip>
             <Tooltip content={hint('forward', 'Forward')} relationship="label"><Button appearance="subtle" icon={<ArrowRightRegular />} disabled={!canGo.forward} onClick={() => history.forward()} /></Tooltip>
-          </div>
-          <div className={s.search}><Button className={s.searchButton} icon={<SearchRegular />} onClick={() => setPalette('all')}>Search or run a command</Button></div>
+          </div></div>
+          <Button className={s.searchButton} icon={<SearchRegular />} aria-label="Search or run a command" onClick={() => setPalette('all')}><span className={s.long}>Search or run a command</span><span className={s.short}>Search</span><span className={s.searchKeys} aria-hidden>{shown(shortcutOf(COMMANDS[0] as Command, me.shortcuts))}</span></Button>
+          <div className={mergeClasses(s.side, s.end)}>
           <Menu>
             <MenuTrigger disableButtonEnhancement><Button className={s.space} appearance="subtle" icon={<BuildingRegular />} aria-label={`Workspace ${space}. Switch`}><span>{space}</span></Button></MenuTrigger>
             <MenuPopover><MenuList>
@@ -193,7 +230,7 @@ function Frame() {
               <MenuItem onClick={() => go('/settings?group=Privacy')}>Privacy and sign-ins</MenuItem>
               <MenuItem onClick={() => void act(async () => { await post('logout'); await reload(); })}>Sign out</MenuItem>
             </MenuList></MenuPopover>
-          </Menu>
+          </Menu></div>
         </header>
         <div className={s.bars}>
           {state && !state.agent.ready && (state.agent.starting || early) && <MessageBar layout="multiline"><MessageBarBody>The background process is starting.</MessageBarBody></MessageBar>}
@@ -210,11 +247,10 @@ function Frame() {
         </div>
         <div className={s.body}>
           <nav className={mergeClasses(s.rail, !labels && s.narrow)} aria-label="Main" {...arrows}>
-            {places.filter((p) => p.main).map((p) => <RailItem key={p.id} place={p} here={here === p.to} count={count(p.id)} labels={labels} />)}
+            {places.filter((p) => p.main).map((p) => <span key={p.id} className={FOLDED.has(p.id) ? s.fold : s.inline}><RailItem place={p} here={here === p.to} count={count(p.id)} labels={labels} /></span>)}
             <span className={s.gap} />
-            {places.filter((p) => !p.main).map((p) => <RailItem key={p.id} place={p} here={here === p.to} count={0} labels={labels} />)}
-            <RailItem place={{ id: 'help', name: 'Help', to: '/help', icon: QuestionCircleRegular, on: QuestionCircleFilled, main: false }} here={here === '/help'} count={0} labels={labels} />
-            <RailItem place={{ id: 'settings', name: 'Settings', to: '/settings', icon: SettingsRegular, on: SettingsFilled, main: false }} here={here === '/settings'} count={0} labels={labels} />
+            {others.map((p) => <span key={p.id} className={s.fold}><RailItem place={p} here={here === p.to} count={0} labels={labels} /></span>)}
+            <More places={[...places.filter((p) => FOLDED.has(p.id)), ...others]} count={count('approvals') + count('activity')} here={here} />
           </nav>
           <main id="content" className={s.main} tabIndex={-1}><Suspense fallback={<Spinner style={{ padding: 60 }} label="Loading" />}><Content /></Suspense></main>
         </div>
@@ -245,12 +281,6 @@ function Global({ open }: { open: (what: 'all' | 'commands') => void }) {
   return null;
 }
 
-const media = (query: string) => window.matchMedia(query);
-function useMedia(query: string) {
-  const [on, setOn] = useState(() => media(query).matches);
-  useEffect(() => { const m = media(query); const change = () => setOn(m.matches); m.addEventListener('change', change); return () => m.removeEventListener('change', change); }, [query]);
-  return on;
-}
 function Themed() {
   const { pref } = useStudio();
   const system = useMedia('(prefers-color-scheme: dark)');

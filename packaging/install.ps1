@@ -29,11 +29,18 @@ function Move-Program([string]$From, [string]$To) {
     }
 }
 
-# Only a folder that this script made is ever deleted.
+# Only a folder that this script made is ever deleted. The program goes last: a folder of which something is still held stays recognisable for the next try.
 function Remove-Program([string]$Folder) {
     if (-not (Test-Path $Folder)) { return }
     if (-not (Test-Path (Join-Path $Folder $name))) { throw "$Folder does not contain AutoPilot Studio Next, so it was left alone." }
-    Remove-Item $Folder -Recurse -Force -Confirm:$false
+    for ($n = 1; ; $n++) {
+        try {
+            Get-ChildItem -LiteralPath $Folder -Force | Where-Object Name -ne $name | Remove-Item -Recurse -Force -Confirm:$false
+            Remove-Item -LiteralPath $Folder -Recurse -Force -Confirm:$false
+            return
+        }
+        catch { if ($n -ge 60 -or -not (Test-Path (Join-Path $Folder $name))) { throw } ; Start-Sleep -Milliseconds 500 }
+    }
 }
 
 if ($Uninstall) {

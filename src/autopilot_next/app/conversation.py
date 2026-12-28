@@ -106,6 +106,12 @@ class Conversation:
         # A change that is clear without AI costs nothing and gives the same result each time.
         if draft and draft[0].steps and not draft[0].data:
             made = composer.change(draft[0], draft[1], request)
+            # Part of the request that the rules do not understand is not dropped: the chosen assistant answers it.
+            # Nothing that the rules change is a claim that the request was understood, so the assistant answers then as well.
+            if made and provider.name != 'guide' and (made.unclear or not apps.differences((draft[0], draft[1]), (made.app, made.values))):
+                made = None
+            if made:
+                extra['by'] = 'AutoPilot Studio'  # Written by the built-in rules, not by the assistant that is chosen.
         if made is None and provider.name == 'guide':
             made = composer.compose(request)
             text = '' if made else self._lost(request)

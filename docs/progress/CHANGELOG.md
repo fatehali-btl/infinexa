@@ -8,6 +8,16 @@ Not released.
   keeps the records. A connected AI designs them; this has been tried only with a simulated model.
 - MCP servers over HTTP can be connected as extensions. Each tool is agreed to and approved.
 - The installer refuses an incomplete copy. The build replaces its folder by renaming it.
+- One look for all pages: larger small text, softer lines, separate surfaces for navigation, lists and pages, one search field, one message box.
+  The message box holds the attachments, the assistant with its state, the model and Send. On a phone the places that do not fit are under More.
+- Layouts: every page uses the width of the window through one of a few shared layouts. Settings have a sidebar of their own beside the navigation,
+  with search, a symbol for each category, sections and pictures to choose the look. A run has the others beside it. Rules and a test for five sizes.
+- Fixed: the guide said it could not do "keep the newest 7 copies", and named an app "Every day". A change is saved also when the page is closed at once.
+  A page could show an old draft as finished. The installer could be stuck on a rest of an earlier try.
+- Claude Code: a reached limit and a lost sign-in are told apart, and each says what to do.
+- Fixed: "email me the report every Friday" changed only the schedule and dropped the rest without a word. What the rules do not cover now goes to
+  the chosen assistant, or is named. Each answer says who wrote it.
+- Fixed: fast key presses on the line between two panels were lost again. The build no longer needs the earlier copy to be closed.
 - Fixed: the table of automations overlapped on a phone, and messages covered the navigation there.
 
 ## 0.3.0, 2026-12-24

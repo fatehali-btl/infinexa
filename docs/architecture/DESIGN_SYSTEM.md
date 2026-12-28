@@ -15,4 +15,4 @@ Rules: [10](../engineering/10-design-system.md).
 | Question before an effect | `Ask` | Names the thing. What cannot be undone looks different |
 | Text of an assistant, code | `view/Safe.tsx` | No HTML, colours for common languages |
 | Charts, tables, diagrams | `view/Chart.tsx`, `AppView.tsx`, `view/Flow.tsx` | A chart always has its table |
-| Sizes | below 640 pixels: navigation at the bottom | Checked at 375, 768, 1360 pixels and zoomed |
+| Sizes | up to 760 pixels: navigation at the bottom. Layouts and limits: [10](../engineering/10-design-system.md) | Checked at 375 to 2560 pixels and zoomed |

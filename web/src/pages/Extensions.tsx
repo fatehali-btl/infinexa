@@ -1,8 +1,9 @@
 import { Badge, Button, Card, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Field, Input, MessageBar, MessageBarBody, Switch, Tab, TabList, Text } from '@fluentui/react-components';
-import { ArrowUploadRegular, PlugConnectedRegular, SearchRegular } from '@fluentui/react-icons';
+import { ArrowUploadRegular, PlugConnectedRegular } from '@fluentui/react-icons';
 import { lazy, Suspense, useRef, useState } from 'react';
 import { post, put, Refused, remove } from '../api';
-import { Ask, Empty, Icon, Loading, Page, Soft } from '../parts';
+import { Ask, Empty, Icon, Loading, Soft } from '../parts';
+import { Columns, Find, Page } from '../layout';
 import { useData, useStudio } from '../studio';
 
 const Maker = lazy(() => import('./Maker'));
@@ -15,7 +16,7 @@ function Options({ x, again }: { x: Installed; again: () => void }) {
   const { act } = useStudio();
   const [values, setValues] = useState<Record<string, string>>({});
   return (
-    <form style={{ display: 'grid', gap: 10, maxWidth: 460 }} onSubmit={(e) => { e.preventDefault(); void act(() => put(`extensions/${x.id}/settings`, { values }), 'Saved.').then((ok) => { if (ok) setValues({}); again(); }); }}>
+    <form style={{ display: 'grid', gap: 10 }} onSubmit={(e) => { e.preventDefault(); void act(() => put(`extensions/${x.id}/settings`, { values }), 'Saved.').then((ok) => { if (ok) setValues({}); again(); }); }}>
       {x.settings.map((f) => (
         <Field key={f.name} label={f.label} required={f.required} hint={f.help || undefined}>
           <Input type={f.kind === 'secret' ? 'password' : 'text'} autoComplete="off" value={values[f.name] ?? f.value} placeholder={f.kind === 'secret' && f.set ? 'Saved. Type to replace it.' : ''} onChange={(_, d) => setValues({ ...values, [f.name]: d.value })} />
@@ -79,13 +80,13 @@ export default function Extensions() {
   const available = data.available.filter(fits).sort((a, b) => Number(show.includes(b.id)) - Number(show.includes(a.id)));
   return (
     <Page title="Extensions" text="New abilities for the assistant and your apps. An extension only describes what it does. It contains no program code."
-      actions={manage && <><Button icon={<PlugConnectedRegular />} onClick={() => setConnecting(true)}>Connect MCP server</Button><Button icon={<ArrowUploadRegular />} onClick={() => file.current?.click()}>Install from file</Button></>}>
+      actions={manage && <><Button icon={<PlugConnectedRegular />} onClick={() => setConnecting(true)}>Connect MCP server</Button><Button icon={<ArrowUploadRegular />} onClick={() => file.current?.click()}>Install from file</Button></>}
+      tools={<><Find main value={find} onFind={setFind} label="Search extensions" />
+        <TabList selectedValue={tab} onTabSelect={(_, d) => setTab(String(d.value))}><Tab value="installed">Installed ({data.installed.length})</Tab><Tab value="available">Available ({data.available.length})</Tab>{manage && pref<boolean>('developer.on') && <Tab value="make">Make one</Tab>}</TabList></>}>
       <Connect open={connecting} onClose={() => setConnecting(false)} onConnect={(values) => { setConnecting(false); void install((agreed) => post('extensions/mcp', { ...values, agreed })); }} />
       <input ref={file} type="file" hidden accept=".apx" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void install((agreed) => post(`extensions/package${agreed ? `?agreed=${encodeURIComponent(JSON.stringify(agreed))}` : ''}`, f)); }} />
-      <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}><Input value={find} onChange={(_, d) => setFind(d.value)} contentBefore={<SearchRegular />} placeholder="Search extensions" aria-label="Search extensions" />
-        <TabList selectedValue={tab} onTabSelect={(_, d) => setTab(String(d.value))}><Tab value="installed">Installed ({data.installed.length})</Tab><Tab value="available">Available ({data.available.length})</Tab>{manage && pref<boolean>('developer.on') && <Tab value="make">Make one</Tab>}</TabList></div>
       {data.damaged.map((d) => <MessageBar key={d.id} intent="error"><MessageBarBody>{d.id} is damaged and switched off: {d.why}</MessageBarBody></MessageBar>)}
-      {tab === 'installed' && (data.installed.filter(fits).length === 0 ? <Empty text={find ? 'No installed extension fits.' : 'No extension is installed.'}><Button onClick={() => setTab('available')}>Look at what is available</Button></Empty> : data.installed.filter(fits).map((x) => (
+      {tab === 'installed' && (data.installed.filter(fits).length === 0 ? <Empty text={find ? 'No installed extension fits.' : 'No extension is installed.'}><Button onClick={() => setTab('available')}>Look at what is available</Button></Empty> : <Columns>{data.installed.filter(fits).map((x) => (
         <Card key={x.id} aria-label={x.name}>
           <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}><Icon name="files" /><div style={{ flex: '1 1 220px' }}><Text weight="semibold">{x.name}</Text><br /><Soft>{x.publisher}, version {x.version}{x.used ? ', used by an app' : ''}</Soft></div>
             <Switch checked={x.enabled} disabled={!manage} aria-label={`${x.name} is on`} label={x.enabled ? 'On' : 'Off'} onChange={(_, d) => void act(() => post(`extensions/${x.id}/switch`, { on: d.checked })).then(again)} />
@@ -96,10 +97,10 @@ export default function Extensions() {
           <What x={x} /><Text weight="semibold">Permissions</Text><ul style={{ margin: 0, paddingLeft: 18 }}>{x.permissions.map((p) => <li key={p}>{p}</li>)}</ul>
           {x.settings.length > 0 && manage && <Options x={x} again={again} />}
         </Card>
-      )))}
-      {tab === 'available' && (available.length === 0 ? <Empty text="Nothing else is available here." /> : available.map((x) => (
+      ))}</Columns>)}
+      {tab === 'available' && (available.length === 0 ? <Empty text="Nothing else is available here." /> : <Columns>{available.map((x) => (
         <Card key={x.id} aria-label={x.name}><div style={{ display: 'flex', gap: 12, alignItems: 'center' }}><Icon name="files" /><div style={{ flex: 1 }}><Text weight="semibold">{x.name}</Text><br /><Soft>{x.publisher}, version {x.version}</Soft></div>{manage && <Button appearance="primary" onClick={() => void install(included(x.id), true)}>Install</Button>}</div><Text size={200}>{x.description}</Text><What x={x} /></Card>
-      )))}
+      ))}</Columns>)}
       {tab === 'make' && <Suspense fallback={<Loading />}><Maker /></Suspense>}
       <Ask open={!!ask} title={`Allow ${ask?.name} ${ask?.version}?`} yes="Allow and install" onNo={() => setAsk(null)} onYes={() => { const a = ask; setAsk(null); if (a) void act(() => a.go(a.permissions), 'Installed.').then((ok) => { again(); if (ok) setTab('installed'); }); }}>
         <Text>{ask?.ours ? 'It comes with AutoPilot Studio.' : `It says it is from ${ask?.publisher}. Nobody has verified this name, so install only what you got from somebody you trust.`} It asks for:</Text><ul>{ask?.permissions.map((p) => <li key={p}>{p}</li>)}</ul><Soft>An app that uses it still needs your approval.</Soft>

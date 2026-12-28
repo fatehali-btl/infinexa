@@ -2,6 +2,10 @@
 paths:
   - "web/src/theme.ts"
   - "web/src/parts.tsx"
+  - "web/src/layout.tsx"
+  - "web/src/media.ts"
+  - "web/src/view/Choices.tsx"
+  - "web/src/pages/*.tsx"
   - "web/src/base.css"
   - "web/src/view/Splitter.tsx"
   - "web/src/pages/Showcase.tsx"

@@ -330,6 +330,20 @@ def test_an_app_is_made_and_changed_in_words_and_a_wrong_answer_is_corrected(ser
     assert ok(client.get(f'/api/apps/{saved["id"]}/data/leave_type'))['rows'][0]['values']['per_year'] == 20
 
 
+def test_the_chosen_assistant_answers_what_the_rules_do_not_cover_and_each_answer_names_its_author(server, monkeypatch):
+    client = server.client()
+    chat = ask(client, r'Sort the files in "C:\\x" by type every day at 8 PM')
+    model = Simulated('I need to know the address first.')
+    monkeypatch.setattr(type(server.services.assistant), 'provider', property(lambda _: model))
+    before = chat['draft']['values']
+    chat = ask(client, 'Also email me the report every Friday.', chat['id'])
+    assert len(model.asked) == 1 and chat['messages'][-1]['extra']['by'] == 'Simulated model'
+    assert chat['draft']['values'] == before, 'The schedule of the app is not what the wish was about.'
+    chat = ask(client, 'Run it every day at 6 PM', chat['id'])
+    assert len(model.asked) == 1 and chat['messages'][-1]['extra']['by'] == 'AutoPilot Studio'
+    assert chat['draft']['values'] != before
+
+
 def test_without_ai_nothing_is_invented(server):
     chat = ask(server.client(), 'Create an employee leave management application with approvals and balances.')
     assert chat['draft'] is None and 'needs a connected AI' in chat['messages'][-1]['text']

@@ -19,8 +19,12 @@ Settings that can be found, understood, reset, and that all have an effect.
 
 ## Mandatory
 
-- A preference is one entry in `PREFERENCES`: type, default, limits, scopes, words for the search. The page is made from it.
-- Order of values: what the person chose, then the workspace, then the default. The page says which one counts.
+- A preference is one entry in `PREFERENCES`: type, default, limits, scopes, section, words for the search. The page is made from it.
+- Order of values: what the person chose, then the workspace, then the default. The page says so when it is not the standard.
+- A category has a symbol and a sentence in `GROUPS`, a section a symbol in `SECTIONS`, both in `Settings.tsx`.
+- A row has the label and below it the description on the left, the control on the right, all ending at one line. Going back to the standard is in the menu behind it.
+- How something looks is chosen by pictures (`Choices`) and applies at once, so that the interface itself is the preview.
+- The search is in the sidebar and finds settings, parts and shortcuts of all categories.
 - A test fails when nothing in the interface reads a preference.
 - What works only on this computer is not offered elsewhere.
 

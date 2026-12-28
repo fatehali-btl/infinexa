@@ -192,9 +192,24 @@ def _said(c: Capability, part: str, whole: str) -> dict[str, Any]:
                 if factor:
                     found[p.name] = int(float(amount) * factor)
         for before in p.follows:
-            if after := re.search(rf'\b{re.escape(before)}\s+(?:the\s+)?["“]?([\w./-]+)', part, re.IGNORECASE):
+            if p.kind == 'number':
+                if after := re.search(rf'\b{re.escape(before)}\s+(\d+)\b', _numbers_as_digits(part), re.IGNORECASE):
+                    found.setdefault(p.name, max(p.low, min(p.high, int(after[1]))))
+            elif after := re.search(rf'\b{re.escape(before)}\s+(?:the\s+)?["“]?([\w./-]+)', part, re.IGNORECASE):
                 found[p.name] = after[1].rstrip('.').capitalize() if p.kind == 'text' else after[1].rstrip('.')
     return found
+
+
+def _refined(step: PlanStep, part: str) -> PlanStep | None:
+    """The step with a number that a later part of the sentence gives, as “and keep the newest 7 copies”. None when the part asks for more than that."""
+    c = CATALOGUE[step.capability]
+    said = _said(c, part, part)
+    if not said:
+        return None
+    known = {'the', 'only', 'just', 'always'} | {w for p in c.params if p.name in said for w in (*_words(p.label), *p.follows)}
+    if {w for w in _words(_numbers_as_digits(part)) if not w.isdigit()} - known:
+        return None
+    return step.model_copy(update={'params': step.params | said, 'items': tuple(i | said for i in step.items)})
 
 
 def _text_for(c: Capability, earlier: list[PlanStep]) -> dict[str, Any]:
@@ -237,6 +252,9 @@ def compose(text: str) -> Composed | None:
             continue
         c = _matching(part, usable)
         if c is None:
+            if steps and (better := _refined(steps[-1], part)):
+                steps[-1] = better
+                continue
             if len(_words(part)) > 2 and not _about_presentation(part) and not _ASK_FIRST.search(part):
                 unclear.append(part)
             continue
@@ -313,12 +331,134 @@ def _name(part: str, c: Capability, whole: str) -> str:
     plain = re.sub(r'["“”]|(?:[A-Za-z]:|~)?[\\/][^\s,;]*', '', part)
     if several := next((m[1] for m in _PLURAL.finditer(whole)), ''):
         plain = re.sub(r'\b(them|these|those)\b', several.lower(), plain, flags=re.IGNORECASE)
-    drop = r'\b(please|i want to|can you|my|me|it|the|a|an|to|from|every (?:\w+day|morning|evening|week)|daily|at \d+.*)\b'
+    drop = r'\b(please|i want to|can you|my|me|it|the|a|an|to|from|every (?:\w*day|morning|evening|week)|daily|at \d+(?::\d\d)?(?:\s*[ap]m)?)\b'
     title = ' '.join(re.sub(drop, ' ', _EVERY.sub(' ', plain), flags=re.IGNORECASE).split())[:60].strip(' .')
     return title[:1].upper() + title[1:] if len(title.split()) > 1 else c.title
 
 
 # Changes to an application that exists.
+
+
+# What a wish about nothing but the time is made of.
+_ABOUT_TIME = frozenset(
+    [
+        'a',
+        'an',
+        'and',
+        'at',
+        'am',
+        'as',
+        'by',
+        'change',
+        'daily',
+        'day',
+        'days',
+        'do',
+        'each',
+        'every',
+        'evening',
+        'everyday',
+        'first',
+        'for',
+        'from',
+        'hour',
+        'hourly',
+        'hours',
+        'i',
+        'in',
+        'instead',
+        'it',
+        'its',
+        'just',
+        'let',
+        'lets',
+        'make',
+        'midnight',
+        'minute',
+        'minutes',
+        'month',
+        'monthly',
+        'morning',
+        'my',
+        'night',
+        'nightly',
+        'noon',
+        'now',
+        'o',
+        'clock',
+        'of',
+        'on',
+        'once',
+        'one',
+        'only',
+        'or',
+        'please',
+        'pm',
+        'put',
+        'run',
+        'running',
+        'runs',
+        'schedule',
+        'scheduled',
+        'set',
+        'should',
+        'start',
+        'starting',
+        'starts',
+        'that',
+        'the',
+        'then',
+        'this',
+        'time',
+        'times',
+        'to',
+        'twice',
+        'until',
+        'want',
+        'week',
+        'weekday',
+        'weekdays',
+        'weekend',
+        'weekends',
+        'weekly',
+        'will',
+        'with',
+        'would',
+        'you',
+        'app',
+        'automation',
+        'can',
+        'monday',
+        'mondays',
+        'tuesday',
+        'tuesdays',
+        'wednesday',
+        'wednesdays',
+        'thursday',
+        'thursdays',
+        'friday',
+        'fridays',
+        'saturday',
+        'saturdays',
+        'sunday',
+        'sundays',
+        'also',
+        'but',
+        'not',
+        'be',
+        'is',
+        'switch',
+        'move',
+        'after',
+        'before',
+        'roz',
+    ]
+)
+
+
+def _beyond_time(text: str) -> list[str]:
+    """The parts of a wish that ask for more than another time, so that they are never dropped in silence."""
+    return [p for p in parts_of(text) if {w for w in _words(p) if not w.isdigit()} - _ABOUT_TIME]
 
 
 def change(app: App, values: dict[str, Any], text: str) -> Composed | None:
@@ -376,7 +516,7 @@ def change(app: App, values: dict[str, Any], text: str) -> Composed | None:
         else:
             return None
         check(new)
-        return Composed(new, given, [])
+        return Composed(new, given, _beyond_time(text))
     if renamed := re.search(r'\b(?:rename|call) (?:it|this|the app)(?: to)? ["“]?([^"”]+)', text, re.IGNORECASE):
         return Composed(app.model_copy(update={'name': renamed[1].strip(' .')[:80]}), given, [])
     return _extended(app, given, text)

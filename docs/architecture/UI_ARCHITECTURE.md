@@ -11,6 +11,8 @@ One React application in `web/`, for browser and desktop window ([ADR-007](../de
 | Questions of the assistant (A2UI) | `view/Surface.tsx` |
 | Steps in the technical view, undo | `view/Steps.tsx`, `view/history.ts` |
 | Review and preview | `view/Review.tsx` |
+| Layouts: page, sidebar with content, sections, columns | `layout.tsx`, sizes in `media.ts`. Which page has which: [10](../engineering/10-design-system.md) |
+| Choosing by a picture | `view/Choices.tsx` |
 | Shared parts, shown under `/components` | `parts.tsx` |
 
 **Pages**: Home, Chat, My Apps, Automations, Activity, Approvals, Templates, Extensions, Connections, Devices, Settings, Help.
@@ -22,5 +24,5 @@ One React application in `web/`, for browser and desktop window ([ADR-007](../de
 3. Saving sends definition and settings back. The server checks everything again and answers with the new version.
 4. Progress arrives as events, and the page asks again only for that run.
 
-**Design.** More in [DESIGN_SYSTEM](DESIGN_SYSTEM.md), keys in [SHORTCUTS](SHORTCUTS.md). Fluent tokens with our violet, own infinity sign, four themes: light, dark, high contrast, or as the system. Below 640 pixels the
+**Design.** More in [DESIGN_SYSTEM](DESIGN_SYSTEM.md), keys in [SHORTCUTS](SHORTCUTS.md). Fluent tokens with our violet, own infinity sign, four themes: light, dark, high contrast, or as the system. Up to 760 pixels the
 navigation moves to the bottom. Charts have a legend, a pointer that reads all lines, and a table.

@@ -1,9 +1,12 @@
 import { Button, Card, Field, Input, Menu, MenuDivider, MenuItem, MenuList, MenuPopover, MenuTrigger, Select, Tab, TabList, useArrowNavigationGroup } from '@fluentui/react-components';
-import { AddRegular, ArrowUploadRegular, ChevronDownRegular, FlowRegular, GridRegular, MoreHorizontalRegular, PinFilled, SearchRegular, SparkleRegular } from '@fluentui/react-icons';
+import {
+  AddRegular, ArchiveRegular, ArrowDownloadRegular, ArrowUploadRegular, ChevronDownRegular, CopyRegular, DeleteRegular, FlowRegular, FolderRegular, GridRegular, MoreHorizontalRegular, OpenRegular, PinFilled, PinRegular, RenameRegular, ShareRegular, SparkleRegular,
+} from '@fluentui/react-icons';
 import { useRef, useState } from 'react';
 import { get, patch, post, remove } from '../api';
 import { useCommand } from '../commands';
-import { AppState, ago, Ask, Empty, Icon, Loading, Page, Soft } from '../parts';
+import { ago, AppState, Ask, Empty, Icon, Loading, Soft } from '../parts';
+import { Columns, Find, Page } from '../layout';
 import { useData, useStudio } from '../studio';
 import type { AppCard } from '../types';
 import { useCards } from './Home';
@@ -54,36 +57,36 @@ export default function Apps() {
           <MenuItem icon={<GridRegular />} onClick={() => go('/templates')}>From a template</MenuItem>
           <MenuItem icon={<FlowRegular />} onClick={() => void act(async () => setLoose(await get<Loose[]>('automations')))}>From an earlier automation</MenuItem>
           <MenuItem icon={<ArrowUploadRegular />} onClick={() => file.current?.click()}>From a file</MenuItem>
-        </MenuList></MenuPopover></Menu></>}>
-      <input ref={file} type="file" accept=".json,application/json" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void act(async () => { const made = await post<AppCard>('import', await f.text()); go(`/apps/${made.id}`); }, 'Imported. Fill in its settings, then approve it.'); }} />
-      <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'center' }}>
-        <Input value={find} onChange={(_, d) => setFind(d.value)} contentBefore={<SearchRegular />} placeholder="Search apps" aria-label="Search apps" />
+        </MenuList></MenuPopover></Menu></>}
+      tools={<>
+        <Find main value={find} onFind={setFind} label="Search apps" />
         {groups.length > 0 && <Select value={chosen} aria-label="Group" onChange={(_, d) => setGroup(d.value)}><option value="">All groups</option>{groups.map((g) => <option key={g}>{g}</option>)}</Select>}
         <TabList size="small" selectedValue={archived} onTabSelect={(_, d) => setArchived(d.value === true)}><Tab value={false}>Current</Tab><Tab value={true}>Archived</Tab></TabList>
-      </div>
+      </>}>
+      <input ref={file} type="file" accept=".json,application/json" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void act(async () => { const made = await post<AppCard>('import', await f.text()); go(`/apps/${made.id}`); }, 'Imported. Fill in its settings, then approve it.'); }} />
       {shown.length === 0 && <Empty text={archived ? 'Nothing is archived.' : find || chosen ? 'No app fits.' : 'You have no apps yet. Say what should happen by itself, and the assistant builds one.'}>{!archived && !find && !chosen && edit && <Button appearance="primary" onClick={() => go('/chat')}>Start a chat</Button>}</Empty>}
-      <div className={s.grid} {...arrows}>
+      <Columns of="cards" {...arrows}>
         {shown.map((a) => (
           <Card key={a.id} className={s.card} onFocus={() => setMarked(a.id)} onContextMenu={(e) => { if (edit) { e.preventDefault(); setTimeout(() => setMenu(a.id)); } }}>
             <div className={s.head}><Icon name={a.icon} /><Button appearance="transparent" className={s.name} style={{ justifyContent: 'flex-start', padding: 0, minWidth: 0, textAlign: 'left' }} onClick={() => go(`/apps/${a.id}`)}>{a.name}</Button>{a.pinned && <PinFilled aria-label="Pinned" />}
               {edit && <Menu open={menu === a.id} onOpenChange={(_, d) => setMenu(d.open ? a.id : '')}><MenuTrigger disableButtonEnhancement><Button size="small" appearance="subtle" icon={<MoreHorizontalRegular />} aria-label={`More for ${a.name}`} /></MenuTrigger>
                 <MenuPopover><MenuList>
-                  <MenuItem onClick={() => go(`/apps/${a.id}`)}>Open</MenuItem>
-                  <MenuItem onClick={() => void act(async () => { go(`/chat/${(await post<{ id: string }>(`chats?app_id=${a.id}`)).id}`); })}>Change with the assistant</MenuItem>
-                  <MenuItem onClick={() => open('rename', a)}>Rename</MenuItem>
-                  <MenuItem onClick={() => mark(a, { pinned: !a.pinned })}>{a.pinned ? 'Unpin' : 'Pin'}</MenuItem>
-                  <MenuItem onClick={() => open('group', a)}>Put in a group</MenuItem>
-                  <MenuItem onClick={() => duplicate(a)}>Duplicate</MenuItem><MenuDivider />
-                  {elsewhere.length > 0 && <MenuItem onClick={() => open('share', a)}>Share with another workspace</MenuItem>}
-                  <MenuItem onClick={() => { location.href = `/api/apps/${a.id}/file`; }}>Export</MenuItem>
-                  <MenuItem onClick={() => mark(a, { archived: !a.archived })}>{a.archived ? 'Restore' : 'Archive'}</MenuItem>
-                  {a.archived && <MenuItem onClick={() => open('delete', a)}>Delete</MenuItem>}
+                  <MenuItem icon={<OpenRegular />} onClick={() => go(`/apps/${a.id}`)}>Open</MenuItem>
+                  <MenuItem icon={<SparkleRegular />} onClick={() => void act(async () => { go(`/chat/${(await post<{ id: string }>(`chats?app_id=${a.id}`)).id}`); })}>Change with the assistant</MenuItem>
+                  <MenuItem icon={<RenameRegular />} onClick={() => open('rename', a)}>Rename</MenuItem>
+                  <MenuItem icon={<PinRegular />} onClick={() => mark(a, { pinned: !a.pinned })}>{a.pinned ? 'Unpin' : 'Pin'}</MenuItem>
+                  <MenuItem icon={<FolderRegular />} onClick={() => open('group', a)}>Put in a group</MenuItem>
+                  <MenuItem icon={<CopyRegular />} onClick={() => duplicate(a)}>Duplicate</MenuItem><MenuDivider />
+                  {elsewhere.length > 0 && <MenuItem icon={<ShareRegular />} onClick={() => open('share', a)}>Share with another workspace</MenuItem>}
+                  <MenuItem icon={<ArrowDownloadRegular />} onClick={() => { location.href = `/api/apps/${a.id}/file`; }}>Export</MenuItem>
+                  <MenuItem icon={<ArchiveRegular />} onClick={() => mark(a, { archived: !a.archived })}>{a.archived ? 'Restore' : 'Archive'}</MenuItem>
+                  {a.archived && <MenuItem icon={<DeleteRegular />} onClick={() => open('delete', a)}>Delete</MenuItem>}
                 </MenuList></MenuPopover></Menu>}
             </div>
             <span className={s.text}>{a.description}</span><div><AppState state={a.state} /></div><Soft>{a.category ? `${a.category}. ` : ''}{a.last ? `${a.last.state}, ${ago(a.last.started)}` : a.text}</Soft>
           </Card>
         ))}
-      </div>
+      </Columns>
       <Ask open={asked?.what === 'delete'} danger title={`Delete “${asked?.app.name}”?`} text="The app disappears and cannot be restored. Its past runs stay in the records of this computer." yes="Delete" onNo={() => setAsked(null)} onYes={answer} />
       <Ask open={asked?.what === 'rename'} title="Rename app" yes="Rename" blocked={!text.trim()} onNo={() => setAsked(null)} onYes={answer}><Input value={text} onChange={(_, d) => setText(d.value)} aria-label="Name" style={{ width: '100%' }} /></Ask>
       <Ask open={asked?.what === 'group'} title="Put in a group" yes="Save" onNo={() => setAsked(null)} onYes={answer}>

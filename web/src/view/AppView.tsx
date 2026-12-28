@@ -1,10 +1,11 @@
 /** Draws the interface that a definition describes. It knows a fixed list of blocks and carries out nothing from the definition. */
 import {
-  Button, Card, Input, makeStyles, mergeClasses, MessageBar, MessageBarBody, Tab, Table, TableBody, TableCell, TableHeader, TableHeaderCell, TableRow, TabList, Text, tokens,
+  Button, Card, makeStyles, mergeClasses, MessageBar, MessageBarBody, Tab, Table, TableBody, TableCell, TableHeader, TableHeaderCell, TableRow, TabList, Text, tokens,
 } from '@fluentui/react-components';
-import { ArrowDownloadRegular, SearchRegular } from '@fluentui/react-icons';
+import { ArrowDownloadRegular } from '@fluentui/react-icons';
 import { Fragment, useState } from 'react';
 import { ago, lasted, Soft, StateMark } from '../parts';
+import { Find } from '../layout';
 import { useData, useStudio } from '../studio';
 import type { Block, Definition, Gap, Group, Json, Run, RunCard, Values } from '../types';
 import { Chart, type Series } from './Chart';
@@ -36,7 +37,7 @@ function Results({ block, run }: { block: Extract<Block, { component: 'results' 
     <>
       {block.filter && (
         <div className={s.tiles}>
-          <Input value={find} onChange={(_, d) => setFind(d.value)} contentBefore={<SearchRegular />} placeholder="Filter" aria-label="Filter results" />
+          <Find value={find} onFind={setFind} label="Filter results" placeholder="Filter" />
           <TabList size="small" selectedValue={only} onTabSelect={(_, d) => setOnly(String(d.value))}><Tab value="all">All</Tab><Tab value="bad">Problems</Tab><Tab value="good">Fine</Tab></TabList>
         </div>
       )}

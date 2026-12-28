@@ -20,7 +20,7 @@ def main() -> None:
     import win32con
     import win32gui
 
-    program = ROOT / 'dist/AutoPilotStudioNext/AutoPilotStudioNext.exe'
+    program = Path(json.loads((ROOT / 'dist/build.json').read_text(encoding='utf-8'))['program'])
     with tempfile.TemporaryDirectory(prefix='window-', dir=ROOT / '.work', ignore_cleanup_errors=True) as folder:
         env = {**os.environ, 'AUTOPILOT_NEXT_HOME': folder}
         began, found = time.monotonic(), {}

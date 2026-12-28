@@ -15,7 +15,7 @@ import { Code } from './Safe';
 
 const FlowPicture = lazy(() => import('./Flow'));
 const useStyles = makeStyles({
-  frame: { display: 'grid', gridTemplateColumns: 'minmax(0, 3fr) minmax(300px, 2fr)', gap: '16px', alignItems: 'start', '@media (max-width: 1000px)': { gridTemplateColumns: 'minmax(0, 1fr)' } },
+  frame: { display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) clamp(320px, 30%, 520px)', gap: '16px', alignItems: 'start', '@media (max-width: 1000px)': { gridTemplateColumns: 'minmax(0, 1fr)' } },
   row: { display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' },
   column: { display: 'flex', flexDirection: 'column', gap: '12px', minWidth: 0 },
   list: { display: 'flex', flexDirection: 'column', gap: '4px', maxHeight: '55vh', overflowY: 'auto' },
@@ -141,7 +141,7 @@ export default function Steps({ definition, values, onChange, run, when, problem
       <div className={s.column}>
         <div className={s.row}>{edit && <Button icon={<AddRegular />} onClick={() => setAdding(true)}>{step ? 'Add a step after this one' : 'Add a step'}</Button>}
           <Soft>{edit ? 'Choose a step to change it. Draw a line from one step to another to connect them, double-click a line to remove it.' : 'You can look at the steps. Changing them needs another role.'}</Soft></div>
-        <Suspense fallback={<Spinner />}><FlowPicture steps={drawn} run={run} when={when || STARTS.find(([k]) => k === definition.trigger.kind)?.[1] || ''} changes={edit ? { picked, pick: setPicked, join, part } : { picked, pick: setPicked, join: () => undefined, part: () => undefined }} /></Suspense>
+        <Suspense fallback={<Spinner />}><FlowPicture tall steps={drawn} run={run} when={when || STARTS.find(([k]) => k === definition.trigger.kind)?.[1] || ''} changes={edit ? { picked, pick: setPicked, join, part } : { picked, pick: setPicked, join: () => undefined, part: () => undefined }} /></Suspense>
         {/* The same choice without a mouse. */}
         <Field label="Step"><Select value={step?.id ?? ''} onChange={(_, d) => setPicked(d.value)}><option value="">Start of the app</option>{drawn.map((x) => <option key={x.id} value={x.id}>{x.title}</option>)}</Select></Field>
         {problems.map((p) => <MessageBar key={p} intent="warning" layout="multiline"><MessageBarBody>{p}</MessageBarBody></MessageBar>)}

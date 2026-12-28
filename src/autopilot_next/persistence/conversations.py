@@ -54,6 +54,10 @@ class Conversations:
         )
         return [Conversation(r[0], r[1], r[2], bool(r[3]), bool(r[4])) for r in rows]
 
+    def title(self, ident: str) -> str:
+        rows = self._database.read('select title from conversations where id=?', ident)
+        return rows[0][0] if rows else ''
+
     def rename(self, ident: str, title: str) -> None:
         if not title.strip():
             raise ValueError('Enter a name.')
@@ -82,7 +86,8 @@ class Conversations:
             )
             c.execute('update conversations set updated=? where id=?', (now, ident))
             if role == 'user':
-                title = ' '.join(clean(text).split())[:60]
+                title = ' '.join(clean(text).split())
+                title = title if len(title) <= 60 else title[:60].rsplit(' ', 1)[0].rstrip(' ,;:') + '…'
                 c.execute("update conversations set title=? where id=? and title='New chat'", (title or 'New chat', ident))
             return row.lastrowid or 0
 

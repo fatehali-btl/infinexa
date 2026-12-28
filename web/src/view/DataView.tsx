@@ -3,10 +3,11 @@ import {
   Button, Card, Checkbox, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Field, Input, makeStyles, MessageBar, MessageBarBody, Select,
   Tab, Table, TableBody, TableCell, TableHeader, TableHeaderCell, TableRow, TabList, Text, Textarea, tokens, Tooltip,
 } from '@fluentui/react-components';
-import { AddRegular, ArrowDownloadRegular, ArrowUploadRegular, DeleteRegular, EditRegular, HistoryRegular, SearchRegular } from '@fluentui/react-icons';
+import { AddRegular, ArrowDownloadRegular, ArrowUploadRegular, DeleteRegular, EditRegular, HistoryRegular } from '@fluentui/react-icons';
 import { type ReactNode, useRef, useState } from 'react';
 import { call, post, put } from '../api';
 import { ago, Ask, Loading, Soft } from '../parts';
+import { Find } from '../layout';
 import { useData, useStudio } from '../studio';
 import type { DataField, DataInfo, DataRow, DataRows, Json, Values } from '../types';
 
@@ -124,7 +125,7 @@ function Records({ app, entity, people, archived, changed }: { app: string; enti
     <div className={s.all}>
       <div className={s.row}>
         {entity.can.create && !archived && <Button appearance="primary" icon={<AddRegular />} onClick={() => setForm({ row: null })}>New {entity.label.toLowerCase()}</Button>}
-        <Input value={find} onChange={(_, d) => setFind(d.value)} contentBefore={<SearchRegular />} placeholder="Search" aria-label={`Search ${entity.plural.toLowerCase()}`} />
+        <Find value={find} onFind={setFind} label={`Search ${entity.plural.toLowerCase()}`} placeholder="Search" />
         {entity.flow && <Select value={state} onChange={(_, d) => setState(d.value)} aria-label="Status"><option value="">Every status</option>{entity.flow.states.map((x) => <option key={x.name} value={x.name}>{x.label}</option>)}</Select>}
         <span style={{ flex: 1 }} />
         {entity.can.create && !archived && <><input ref={picker} type="file" hidden accept=".csv,.xlsx" onChange={(e) => { const f = e.target.files?.[0]; if (f) load(f); e.target.value = ''; }} />
@@ -234,7 +235,7 @@ export default function DataView({ app, archived }: { app: string; archived: boo
     <div className={s.all}>
       <div className={s.scroll}><TabList selectedValue={tab} onTabSelect={(_, d) => setChosen(String(d.value))}>{tabs.map(([k, label]) => <Tab key={k} value={k}>{label}</Tab>)}</TabList></div>
       {tab === 'overview' && <>
-        <div className={s.tiles}>{data.figures.map((f) => <Card key={f.label} className={s.tile}><span className={s.big}>{f.value}</span><Soft>{f.label}</Soft></Card>)}</div>
+        <div className={s.tiles}>{data.figures.map((f) => <Card key={f.label} className={s.tile}><Soft>{f.label}</Soft><span className={s.big}>{f.value}</span></Card>)}</div>
         {data.tallies.map((t) => <Balance key={t.name} app={app} name={t.name} label={t.label} />)}
       </>}
       {entity && <Records key={entity.name} app={app} entity={entity} people={data.people} archived={archived} changed={again} />}

@@ -40,7 +40,7 @@ def settings() -> str:
         )
         needs = f'{BY_KEY[p.needs[0]].label}: {"on" if p.needs[1] is True else p.needs[1]}' if p.needs else ''
         name = p.label + (' (kept by the interface, not on the page)' if p.hidden else '')
-        lines.append(f'| `{p.key}` | {p.group} | {name} | {default} | {values} | {", ".join(SCOPES[s] for s in p.scopes)} | {needs} |')
+        lines.append(f'| `{p.key}` | {p.group}, {p.section} | {name} | {default} | {values} | {", ".join(SCOPES[s] for s in p.scopes)} | {needs} |')
     return '\n'.join(lines) + '\n' + OTHERS
 
 
@@ -54,7 +54,9 @@ Other settings are not preferences, because they concern the computer, the works
 | Settings, Assistant | Provider, model, key (vault), consent for paid providers |
 | Settings, People | Name, password, workspaces, members and roles |
 | Settings, Records | List of approvals, changes and installations |
-| Settings, System | Logs, end of the program |
+| Settings, General | Order of the places in the navigation, and which are shown |
+| Settings, System | Way to the background process, end of the interface |
+| Settings, About | Version and place of the data |
 | Devices | Start with Windows |
 | Connections, Extensions | Addresses and keys of services |
 | Automations | Pause all, stop all |

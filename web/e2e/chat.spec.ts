@@ -21,7 +21,7 @@ test('a chat takes a folder along, and is renamed, pinned and found', async ({ a
   await expect(app.getByRole('region', { name: 'App from this chat' })).toBeVisible();
   await expect(app.getByRole('region', { name: 'App from this chat' }).getByText('Still missing: Where to keep copies')).toBeVisible();
   await expect(app.getByLabel('Who answers')).toBeVisible();
-  const list = app.getByRole('complementary', { name: 'Chats' });
+  const list = app.getByRole('navigation', { name: 'Chats' });
   await list.getByRole('button', { name: /^More for/ }).first().click();
   await app.getByRole('menuitem', { name: 'Rename' }).click();
   await app.getByRole('dialog').getByLabel('Name').fill('Evening copy');

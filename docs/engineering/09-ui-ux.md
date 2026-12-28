@@ -14,7 +14,8 @@ People see what will happen, what happened and what to do next, without knowing 
 
 ## Mandatory
 
-- One frame: navigation on the left, search at the top, page in the middle. Below 640 pixels the navigation is at the bottom.
+- One frame: navigation on the left, search at the top, page in the middle. Up to 760 pixels the navigation is at the bottom.
+- The structure follows [10-design-system](10-design-system.md): which layout a page has, its sidebar, symbols, type and controls. A new page is added to the table there.
 - Every page has a state for loading, for nothing there, for an error with a next step.
 - Use one primary button for a page. What cannot be undone is confirmed with the name of the thing.
 - Words for people: “app”, “step”, “approve”. Technical words only in the technical view.
@@ -35,7 +36,7 @@ People see what will happen, what happened and what to do next, without knowing 
 
 ## Definition of done
 
-- Pictures of the page in light and dark were looked at (`SHOTS=<folder>` for the browser tests)
+- The page is in `sizes.spec.ts`, and its pictures in light and dark at all five sizes were looked at (`SHOTS=<folder>`). Tests that pass do not replace looking
 
 ## Related rules
 

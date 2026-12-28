@@ -19,8 +19,9 @@ test('back and forward, all commands and the kept width of a panel', async ({ ap
   const line = app.getByRole('separator', { name: 'Width of the list of chats' });
   await line.focus(); await app.keyboard.press('ArrowRight'); await app.keyboard.press('ArrowRight');
   await expect(line).toHaveAttribute('aria-valuenow', '300');
+  // Loaded again at once, while the change is still on its way. It must arrive, though this first page may still show the old value.
   await app.reload();
-  await expect(line).toHaveAttribute('aria-valuenow', '300');
+  await expect(async () => { await app.reload(); await expect(line).toHaveAttribute('aria-valuenow', '300', { timeout: 2000 }); }).toPass();
   await app.keyboard.press('Control+B');
   await expect(line).toHaveCount(0);
   await app.keyboard.press('Control+B');
@@ -29,20 +30,20 @@ test('back and forward, all commands and the kept width of a panel', async ({ ap
 
 test('settings depend on each other, can be linked to and restored', async ({ app }) => {
   await app.goto(to('/settings?group=Notifications', app.url()));
-  const from = app.getByLabel('Quiet from');
+  const from = app.getByLabel('Quiet from', { exact: true });
   await expect(from).toBeDisabled();
   await app.getByRole('switch', { name: 'Quiet hours' }).click();
   await expect(from).toBeEnabled();
   await from.fill('21:30');
   await app.reload();
-  await expect(app.getByLabel('Quiet from')).toHaveValue('21:30');
+  await expect(app.getByLabel('Quiet from', { exact: true })).toHaveValue('21:30');
   await app.getByRole('button', { name: 'Restore this group' }).click();
-  await expect(app.getByLabel('Quiet from')).toHaveValue('20:00');
+  await expect(app.getByLabel('Quiet from', { exact: true })).toHaveValue('20:00');
   await app.goto(to('/settings?find=accent', app.url()));
-  await app.getByLabel('Accent colour').selectOption('teal');
+  await app.getByRole('radio', { name: 'Teal' }).click();
   await expect(app.getByText('Your choice')).toBeVisible();
-  await app.getByLabel('Search settings').fill('retention history');
-  await app.getByLabel('Keep the history of runs').selectOption('90');
+  await app.getByLabel('Find in Settings').fill('retention history');
+  await app.getByLabel('Keep the history of runs', { exact: true }).selectOption('90');
   await expect(app.getByText('Set for this computer')).toBeVisible();
 });
 

@@ -11,7 +11,7 @@ import pytest
 
 from autopilot_next.ai import guide
 from autopilot_next.ai.planner import Planner, instructions, read, visible
-from autopilot_next.ai.providers import Billing, ClaudeApi, ClaudeCode, ConsentNeeded, Ollama, OpenAi, ProviderError, Stop, Turn
+from autopilot_next.ai.providers import Billing, ClaudeApi, ClaudeCode, ConsentNeeded, Ollama, OpenAi, ProviderError, Stop, Turn, _said_failure
 from autopilot_next.app.assistant import Assistant, attachment
 from autopilot_next.domain.validation import problems
 from autopilot_next.domain.workflow import Owner, Workflow
@@ -284,7 +284,7 @@ def say(x): print(json.dumps(x), flush=True)
 if MODE == 'broken': sys.stderr.write('it broke'); sys.exit(3)
 say({'type': 'stream_event', 'event': {'delta': {'type': 'text_delta', 'text': question}}})
 if MODE == 'slow': time.sleep(60)
-say({'type': 'result', 'is_error': MODE == 'limit', 'result': 'You have reached your limit'})
+say({'type': 'result', 'is_error': MODE in ('limit', 'login'), 'result': {'limit': 'You have reached your limit', 'login': 'Please run /login'}.get(MODE, '')})
 """
 
 
@@ -305,10 +305,17 @@ def test_claude_code_uses_the_subscription_without_tools(tmp_path, monkeypatch):
     assert ''.join(code.stream('rules', TURNS, 'opus', Stop())) == 'नमस्ते'
 
 
-@pytest.mark.parametrize(('mode', 'text'), [('out', 'sign in'), ('paid', 'charges'), ('limit', 'limit'), ('broken', 'it broke')])
+@pytest.mark.parametrize(
+    ('mode', 'text'), [('out', 'sign in'), ('paid', 'charges'), ('limit', 'subscription limit'), ('login', 'not signed in'), ('broken', 'it broke')]
+)
 def test_claude_code_says_what_is_wrong(tmp_path, monkeypatch, mode, text):
     with pytest.raises(ProviderError, match=text):
         list(fake_claude(tmp_path, monkeypatch, mode).stream('rules', TURNS, '', Stop()))
+
+
+@pytest.mark.parametrize('text', ['It could not generate a separate answer', 'Output exceeds the token limit of this request', 'The certificate has expired'])
+def test_other_failures_are_not_called_a_limit_or_a_sign_in(text):
+    assert _said_failure(text) == f'Claude Code could not answer. {text}'
 
 
 def test_claude_code_can_be_stopped(tmp_path, monkeypatch):

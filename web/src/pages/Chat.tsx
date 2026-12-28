@@ -3,12 +3,13 @@ import {
   Badge, Button, Card, Input, useArrowNavigationGroup, makeStyles, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, mergeClasses, MessageBar, MessageBarActions, MessageBarBody, Select, Spinner, Text, Textarea, tokens, Tooltip,
 } from '@fluentui/react-components';
 import {
-  AddRegular, ArrowClockwiseRegular, ArrowDownRegular, AttachRegular, CopyRegular, DismissRegular, EditRegular, FolderAddRegular, HistoryRegular, MoreHorizontalRegular, PanelRightRegular, PinFilled, SearchRegular, SendRegular, StopRegular,
+  AddRegular, ArchiveRegular, ArrowClockwiseRegular, ArrowDownRegular, ArrowRepeatAllRegular, AttachRegular, ChatRegular, ClockRegular, CopyRegular, DeleteRegular, DismissRegular, EditRegular, FolderAddRegular, FolderRegular, MoreHorizontalRegular, PanelLeftRegular, PanelRightRegular, PinFilled, PinRegular, RenameRegular, SendRegular, StopRegular, WarningRegular,
 } from '@fluentui/react-icons';
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { get, patch, post, put, remove } from '../api';
 import { useCommand } from '../commands';
-import { ago, Ask, Icon, Loading, Soft } from '../parts';
+import { ago, Ask, Icon, Loading, Prompt, Soft, StateMark } from '../parts';
+import { Find, Sidebar, SideItem } from '../layout';
 import { useData, useStudio } from '../studio';
 import type { AppDetail, Run, RunCard, Chat as ChatData, ChatCard, Definition, DraftSteps, Message, Values } from '../types';
 import { AppView } from '../view/AppView';
@@ -19,29 +20,47 @@ import { Splitter, useWidth } from '../view/Splitter';
 import { Surface } from '../view/Surface';
 
 const FlowPicture = lazy(() => import('../view/Flow'));
-const EXAMPLES = [
-  'I have five repositories. Every morning at 9 AM, reverse merge them, skip dirty repositories and show me a consolidated report.',
-  'Check my websites every 5 minutes and tell me when one is slow.',
-  'Open my work apps on weekdays at 9 AM.',
-  'Every evening copy my documents to a backup folder and show me a report.',
+/** Example requests, each with the icon of what it is about. */
+const EXAMPLES: [string, typeof ArrowRepeatAllRegular][] = [
+  ['I have five repositories. Every morning at 9 AM, reverse merge them, skip dirty repositories and show me a consolidated report.', ArrowRepeatAllRegular],
+  ['Check my websites every 5 minutes and tell me when one is slow.', WarningRegular],
+  ['Open my work apps on weekdays at 9 AM.', ClockRegular],
+  ['Every evening copy my documents to a backup folder and show me a report.', FolderRegular],
 ];
 const useStyles = makeStyles({
   // The widths come from the person. A narrow window gives the middle its room first.
   frame: { display: 'flex', height: '100%', minHeight: 0 },
   withApp: { '@media (max-width: 900px)': { flexDirection: 'column', height: 'auto' } },
   panel: { position: 'relative', display: 'flex', flexDirection: 'column', flexShrink: 0, minHeight: 0, '@media (max-width: 900px)': { display: 'none' } },
-  side: { display: 'flex', flexDirection: 'column', gap: '8px', padding: '12px', borderRight: `1px solid ${tokens.colorNeutralStroke2}`, overflowY: 'auto', minHeight: 0, flex: 1 },
   sideApp: { '@media (max-width: 1200px)': { display: 'none' } },
   open: { '@media (max-width: 1200px)': { display: 'flex', position: 'absolute', zIndex: 5, top: '48px', bottom: 0, left: 0, maxWidth: '80vw', backgroundColor: tokens.colorNeutralBackground1, boxShadow: tokens.shadow28 } },
-  item: { display: 'flex', alignItems: 'center' },
-  pick: { flex: 1, minWidth: 0, justifyContent: 'flex-start', fontWeight: tokens.fontWeightRegular, '& span': { overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } },
+  // The menu of a chat appears where the pointer or the keyboard is.
+  item: { position: 'relative', '& > .fui-Button': { position: 'absolute', right: '6px', top: '8px', opacity: 0 }, ':hover > .fui-Button, :focus-within > .fui-Button, & > .fui-Button[aria-expanded=true]': { opacity: 1 }, '@media (hover: none)': { '& > .fui-Button': { opacity: 1 } }, '& > button:first-child': { paddingRight: '36px' } },
+  group: { padding: '8px 12px 4px' },
+  bar: { display: 'flex', alignItems: 'center', gap: '8px', minHeight: '48px', padding: '0 16px', borderBottom: `1px solid ${tokens.colorNeutralStroke2}`, flexShrink: 0 },
+  title: { flex: 1, minWidth: 0, margin: 0, fontSize: tokens.fontSizeBase400, lineHeight: tokens.lineHeightBase400, fontWeight: tokens.fontWeightSemibold, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+  // A new chat has question, box and examples together in the middle, as people know it from other assistants.
+  fresh: { justifyContent: 'safe center', overflowY: 'auto', paddingBottom: '6vh' },
+  still: { flex: '0 0 auto', overflowY: 'visible' },
   middle: { display: 'flex', flexDirection: 'column', minHeight: 0, minWidth: 0, flex: '1 1 320px', position: 'relative' },
+  room: { display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, position: 'relative' },
+  ask: { margin: '10px 0 4px', fontSize: tokens.fontSizeHero700, lineHeight: tokens.lineHeightHero700, fontWeight: tokens.fontWeightSemibold },
   scroll: { flex: 1, overflowY: 'auto', padding: '16px', minHeight: 0 },
   column: { margin: '0 auto', width: '100%', display: 'flex', flexDirection: 'column', gap: '16px' },
   mine: { alignSelf: 'flex-end', maxWidth: '85%', padding: '10px 14px', borderRadius: tokens.borderRadiusXLarge, backgroundColor: tokens.colorBrandBackground2, whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' },
   answer: { overflowWrap: 'anywhere', '& p': { margin: '0 0 8px' }, '& table': { borderCollapse: 'collapse', display: 'block', overflowX: 'auto' }, '& td, & th': { padding: '4px 8px', border: `1px solid ${tokens.colorNeutralStroke2}` } },
   tools: { display: 'flex', gap: '2px', alignItems: 'center' },
   composer: { padding: '8px 16px 14px' },
+  // One line at every width: the status gives way first, and Send keeps its place at the end.
+  // What does not fit beside the draft becomes a symbol. The title and the name for screen readers stay.
+  tray: { containerType: 'inline-size', display: 'flex', gap: '6px', alignItems: 'center', minWidth: 0, '& > button': { flexShrink: 0 } },
+  send: { flexShrink: 0, '@container (max-width: 400px)': { minWidth: '32px', padding: '5px', '& > span:last-child:not(:first-child)': { display: 'none' }, '& .fui-Button__icon': { marginRight: 0 } } },
+  who: { flex: '0 1 auto', minWidth: '96px' },
+  model: { flex: '0 1 auto', minWidth: '84px', '@media (max-width: 760px)': { display: 'none' } },
+  status: { flex: '0 1 auto', minWidth: '16px', overflow: 'hidden', color: tokens.colorNeutralForeground3, fontSize: tokens.fontSizeBase200, whiteSpace: 'nowrap', '@container (max-width: 560px)': { flex: '0 0 16px' }, '& > span': { maxWidth: '100%' }, '& > span > span:last-child': { overflow: 'hidden', textOverflow: 'ellipsis' } },
+  examples: { display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '8px', width: '100%', maxWidth: '760px', margin: '4px auto 0', padding: '0 16px', boxSizing: 'border-box', flexShrink: 0, '@media (max-width: 760px)': { gridTemplateColumns: 'minmax(0, 1fr)' } },
+  example: { display: 'flex', alignItems: 'flex-start', gap: '10px', padding: '12px 14px', textAlign: 'start', fontFamily: 'inherit', fontSize: tokens.fontSizeBase300, lineHeight: tokens.lineHeightBase300, color: tokens.colorNeutralForeground1, backgroundColor: tokens.colorNeutralBackground1, border: `1px solid ${tokens.colorNeutralStroke2}`, borderRadius: tokens.borderRadiusLarge, cursor: 'pointer', ':hover': { backgroundColor: tokens.colorNeutralBackground1Hover, border: `1px solid ${tokens.colorNeutralStroke1}` }, ':active': { backgroundColor: tokens.colorNeutralBackground1Pressed }, ':focus-visible': { outline: `2px solid ${tokens.colorStrokeFocus2}`, outlineOffset: '2px' } },
+  exampleIcon: { flexShrink: 0, marginTop: '2px', fontSize: '20px', color: tokens.colorBrandForeground1 },
   down: { position: 'absolute', bottom: '130px', left: '50%', transform: 'translateX(-50%)' },
   // Hidden, not removed: what was just typed is still on its way to the server.
   gone: { display: 'none' },
@@ -69,13 +88,13 @@ function List({ id, open, app }: { id: string; open: boolean; app: boolean }) {
   if (!open && !pref<boolean>('chat.list')) return null;
   const row = (c: ChatCard) => (
     <div key={c.id} className={s.item}>
-      <Button appearance={c.id === id ? 'secondary' : 'subtle'} size="small" className={s.pick} icon={c.pinned ? <PinFilled /> : undefined} onClick={() => go(`/chat/${c.id}`)} title={c.title} onFocus={() => setMarked(c.id)}><span>{c.title}</span></Button>
+      <SideItem icon={c.pinned ? PinFilled : ChatRegular} text={c.title} title={c.title} on={c.id === id} onClick={() => go(`/chat/${c.id}`)} onFocus={() => setMarked(c.id)} />
       <Menu><MenuTrigger disableButtonEnhancement><Button size="small" appearance="subtle" icon={<MoreHorizontalRegular />} aria-label={`More for ${c.title}`} /></MenuTrigger>
         <MenuPopover><MenuList>
-          <MenuItem onClick={() => mark(c, { pinned: !c.pinned })}>{c.pinned ? 'Unpin' : 'Pin'}</MenuItem>
-          <MenuItem onClick={() => { setName(c.title); setRename(c); }}>Rename</MenuItem>
-          <MenuItem onClick={() => mark(c, { archived: !c.archived })}>{c.archived ? 'Restore' : 'Archive'}</MenuItem>
-          <MenuItem onClick={() => setGone(c)}>Delete</MenuItem>
+          <MenuItem icon={<PinRegular />} onClick={() => mark(c, { pinned: !c.pinned })}>{c.pinned ? 'Unpin' : 'Pin'}</MenuItem>
+          <MenuItem icon={<RenameRegular />} onClick={() => { setName(c.title); setRename(c); }}>Rename</MenuItem>
+          <MenuItem icon={<ArchiveRegular />} onClick={() => mark(c, { archived: !c.archived })}>{c.archived ? 'Restore' : 'Archive'}</MenuItem>
+          <MenuItem icon={<DeleteRegular />} onClick={() => setGone(c)}>Delete</MenuItem>
         </MenuList></MenuPopover></Menu>
     </div>
   );
@@ -84,18 +103,16 @@ function List({ id, open, app }: { id: string; open: boolean; app: boolean }) {
   return (
     <div className={mergeClasses(s.panel, app && s.sideApp, open && s.open)} style={{ width: size.width }}>
     <Splitter label="Width of the list of chats" side="right" size={size} />
-    <aside className={s.side} aria-label="Chats">
-      <Button icon={<AddRegular />} onClick={() => go('/chat')}>New chat</Button>
-      <Input size="small" value={find} onChange={(_, d) => setFind(d.value)} contentBefore={<SearchRegular />} placeholder="Search chats" aria-label="Search chats" />
-      <div {...arrows} style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-        {pinned.length > 0 && <Soft>Pinned</Soft>}{pinned.map(row)}
-        {pinned.length > 0 && others.length > 0 && <Soft>Recent</Soft>}{others.map(row)}
-      </div>
-      {data?.length === 0 && <Soft>{find ? 'No chat fits.' : 'No chats yet.'}</Soft>}
-      <Button size="small" appearance="transparent" onClick={() => setArchived(!archived)}>{archived ? 'Show current chats' : 'Show archived chats'}</Button>
+    <Sidebar title={archived ? 'Archived chats' : 'Chats'} label="Chats" width="100%" listProps={arrows}
+      tools={<><Button appearance="primary" icon={<AddRegular />} style={{ width: '100%' }} onClick={() => go('/chat')}>New chat</Button><Find main value={find} onFind={setFind} label="Search chats" style={{ width: '100%' }} /></>}
+      foot={<SideItem icon={archived ? ChatRegular : ArchiveRegular} text={archived ? 'Show current chats' : 'Show archived chats'} onClick={() => setArchived(!archived)} />}>
+      {pinned.length > 0 && <div className={s.group}><Soft>Pinned</Soft></div>}{pinned.map(row)}
+      {others.length > 0 && <div className={s.group}><Soft>Recent</Soft></div>}{others.map(row)}
+      {!!data && chats.length === 0 && <div className={s.group}><Soft>{find ? 'No chat fits.' : archived ? 'Nothing is archived.' : 'No chats yet.'}</Soft></div>}
+    </Sidebar>
       <Ask open={!!rename} title="Rename chat" yes="Rename" blocked={!name.trim()} onNo={() => setRename(null)} onYes={() => { if (rename) mark(rename, { name }); setRename(null); }}><Input value={name} onChange={(_, d) => setName(d.value)} aria-label="Name" style={{ width: '100%' }} /></Ask>
       <Ask open={!!gone} danger title="Delete this chat?" text="Its messages are deleted for good. Apps that you saved stay." yes="Delete" onNo={() => setGone(null)} onYes={() => { const c = gone; setGone(null); if (c) void act(() => remove(`chats/${c.id}`)).then((ok) => { again(); if (ok && c.id === id) go('/chat'); }); }} />
-    </aside></div>
+    </div>
   );
 }
 
@@ -180,19 +197,22 @@ function DraftPanel({ id, chat, again, shown, onHide }: { id: string; chat: Chat
   );
 }
 
-/** Who answers, and with which model. A paid one can be chosen only after its costs were agreed to, in Settings. */
+/** Who answers, with which model, and whether it can answer now. A paid one can be chosen only after its costs were agreed to, in Settings. */
 function Models() {
+  const s = useStyles();
   const { act, may, go } = useStudio();
-  const { data, again } = useData<{ providers: { name: string; title: string; ready: boolean; paid: boolean; agreed: boolean }[]; provider: string; model: string }>('models');
+  const { data, again } = useData<{ providers: { name: string; title: string; ready: boolean; text: string; paid: boolean; agreed: boolean }[]; provider: string; model: string }>('models');
   const { data: models } = useData<string[]>(data ? `models/${data.provider}` : null);
-  if (!data) return null;
+  if (!data) return <span className={s.status}>Checking the assistant…</span>;
   const choose = (body: object) => void act(() => put('models', body)).then(again);
+  const chosen = data.providers.find((p) => p.name === data.provider);
   return (
     <>
-      <Select size="small" aria-label="Who answers" value={data.provider} disabled={!may('manage')} onChange={(_, d) => { const p = data.providers.find((x) => x.name === d.value); if (p?.paid && !p.agreed) go('/settings?group=Assistant'); else choose({ provider: d.value }); }}>
+      <Select size="small" className={s.who} aria-label="Who answers" value={data.provider} disabled={!may('manage')} onChange={(_, d) => { const p = data.providers.find((x) => x.name === d.value); if (p?.paid && !p.agreed) go('/settings?group=Assistant'); else choose({ provider: d.value }); }}>
         {data.providers.map((p) => <option key={p.name} value={p.name} disabled={!p.ready && p.name !== data.provider}>{p.title}{p.ready ? '' : ' (not set up)'}</option>)}
       </Select>
-      {!!models?.length && <Select size="small" aria-label="Model" value={data.model} disabled={!may('manage')} onChange={(_, d) => choose({ provider: data.provider, model: d.value })}><option value="">Standard model</option>{models.map((m) => <option key={m}>{m}</option>)}</Select>}
+      {!!models?.length && <Select size="small" className={s.model} aria-label="Model" value={data.model} disabled={!may('manage')} onChange={(_, d) => choose({ provider: data.provider, model: d.value })}><option value="">Standard model</option>{models.map((m) => <option key={m}>{m}</option>)}</Select>}
+      {chosen && <span className={s.status} title={chosen.text}><StateMark group={chosen.ready ? 'good' : 'bad'} text={chosen.text} /></span>}
     </>
   );
 }
@@ -256,19 +276,16 @@ export default function Chat({ id }: { id: string }) {
   const withEnter = pref<string>('chat.send') === 'enter';
   const messages = data?.messages ?? [];
   const consent = trouble.startsWith('consent:');
+  const fresh = !id && !asked;
   return (
     <div className={mergeClasses(s.frame, !!data?.draft && s.withApp)}>
       <List id={id} open={open} app={!!data?.draft} />
       <div className={s.middle}>
-        <div className={s.row} style={{ padding: '8px 16px 0' }}><Button size="small" appearance="subtle" icon={<HistoryRegular />} aria-expanded={open || list} onClick={showList}>Chats</Button><span style={{ flex: 1 }} /><Models />{data?.draft && <Button size="small" appearance="subtle" icon={<PanelRightRegular />} aria-pressed={details} onClick={showDetails}>Draft</Button>}</div>
-        <div className={s.scroll} ref={scroll} onScroll={(e) => { const x = e.currentTarget; setEnd(x.scrollHeight - x.scrollTop - x.clientHeight < 60); }}>
+        <div className={s.bar}><Button size="small" appearance="subtle" icon={<PanelLeftRegular />} aria-expanded={open || list} onClick={showList}>Chats</Button>{data ? <h1 className={s.title}>{data.title}</h1> : <span className={s.title} />}{data?.draft && <Button size="small" appearance="subtle" icon={<PanelRightRegular />} aria-pressed={details} onClick={showDetails}>Draft</Button>}</div>
+        <div className={mergeClasses(s.room, fresh && s.fresh)}>
+        <div className={mergeClasses(s.scroll, fresh && s.still)} ref={scroll} onScroll={(e) => { const x = e.currentTarget; setEnd(x.scrollHeight - x.scrollTop - x.clientHeight < 60); }}>
           <div className={s.column} style={column} aria-live="polite">
-            {!id && !asked && (
-              <div style={{ textAlign: 'center', paddingTop: '8vh' }}>
-                <img src="/mark.png" alt="" width={120} height={60} /><h1 style={{ fontSize: 24, margin: '12px 0' }}>What should happen by itself?</h1>
-                {pref<boolean>('chat.suggestions') && <div style={{ display: 'grid', gap: 8 }}>{EXAMPLES.map((e) => <Card key={e} size="small" onClick={() => { setText(e); box.current?.focus(); }}><Text align="start">{e}</Text></Card>)}</div>}
-              </div>
-            )}
+            {fresh && <div style={{ textAlign: 'center' }}><img src="/mark.png" alt="" width={104} height={52} /><h1 className={s.ask}>What should happen by itself?</h1></div>}
             {id && !data && !problem && <Loading />}
             {problem && <MessageBar intent="error"><MessageBarBody>{problem}</MessageBarBody></MessageBar>}
             {messages.map((m, n) => <Bubble key={m.id} m={m} last={n === messages.length - 1} busy={busy} onAnswers={(v) => void act(() => post(`chats/${id}/answers`, { values: v })).then(again)} onEdit={() => { setReplace(m.id); setText(m.text); box.current?.focus(); }} onAgain={() => void act(() => post(`chats/${id}/again`)).then(again)} />)}
@@ -286,17 +303,21 @@ export default function Chat({ id }: { id: string }) {
         <div className={s.composer}><div className={s.column} style={{ gap: 6, ...column }}>
           {replace !== null && <MessageBar><MessageBarBody>You are changing an earlier message. What came after it is replaced.</MessageBarBody><MessageBarActions><Button size="small" onClick={() => { setReplace(null); setText(''); }}>Cancel</Button></MessageBarActions></MessageBar>}
           {files.length > 0 && <div className={s.row}>{files.map((f, n) => <Button key={n} size="small" icon={<DismissRegular />} iconPosition="after" aria-label={`Remove ${f.name}`} onClick={() => setFiles(files.filter((_, i) => i !== n))}>{f.name}</Button>)}</div>}
+          <Prompt>
           <Textarea ref={box} value={text} disabled={!may('edit')} onChange={(_, d) => setText(d.value)} rows={3} resize="vertical" aria-label="Message" placeholder={data?.draft ? 'Say what to change, for example: Add a chart of execution duration' : 'Say what should happen by itself'}
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing && (withEnter ? !e.shiftKey && !e.ctrlKey : e.ctrlKey)) { e.preventDefault(); e.stopPropagation(); if (!busy) void send(text); } }} />
-          <div className={s.row}>
+          <div className={s.tray}>
             <input ref={picker} type="file" multiple hidden accept=".txt,.md,.csv,.json,.yaml,.yml,.xml,.log,.ini,.toml,text/*" onChange={(e) => { void attach(e.target.files); e.target.value = ''; }} />
             <Tooltip content="Attach text files" relationship="label"><Button appearance="subtle" icon={<AttachRegular />} disabled={!may('edit')} onClick={() => picker.current?.click()} /></Tooltip>
             {may('computer') && <Tooltip content="Add a folder of this computer" relationship="label"><Button appearance="subtle" icon={<FolderAddRegular />} disabled={!may('edit')} onClick={() => setPicking(true)} /></Tooltip>}
             {picking && <PlaceDialog kind="folder" start="" onClose={() => setPicking(false)} onPick={addFolder} />}
-            <Soft>{withEnter ? 'Enter sends, Shift+Enter makes a new line' : 'Ctrl+Enter sends'}</Soft><span style={{ flex: 1 }} />
-            {busy ? <Button icon={<StopRegular />} onClick={() => void act(() => post(`chats/${id}/stop`))}>Stop</Button> : <Button appearance="primary" icon={<SendRegular />} disabled={!text.trim() || !may('edit')} onClick={() => void send(text)}>Send</Button>}
+            <Models /><span style={{ flex: 1 }} />
+            {busy ? <Button icon={<StopRegular />} onClick={() => void act(() => post(`chats/${id}/stop`))}>Stop</Button> : <Button appearance="primary" className={s.send} aria-label="Send" icon={<SendRegular />} title={withEnter ? 'Enter sends, Shift+Enter makes a new line' : 'Ctrl+Enter sends'} disabled={!text.trim() || !may('edit')} onClick={() => void send(text)}><span>Send</span></Button>}
           </div>
+          </Prompt>
         </div></div>
+        {fresh && pref<boolean>('chat.suggestions') && <div className={s.examples}>{EXAMPLES.map(([e, Icon]) => <button key={e} type="button" className={s.example} onClick={() => { setText(e); box.current?.focus(); }}><Icon className={s.exampleIcon} /><span>{e}</span></button>)}</div>}
+        </div>
       </div>
       {data?.draft && <DraftPanel key={id} id={id} chat={data} again={again} shown={details} onHide={showDetails} />}
     </div>

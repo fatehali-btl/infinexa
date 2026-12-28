@@ -12,6 +12,9 @@ import { useData, useStudio } from '../studio';
 import type { AppCard, Column, Input as InputSpec, Json, Schedule, Values } from '../types';
 
 const useStyles = makeStyles({
+  // As many fields beside each other as can be read well. Tables, schedules and long texts keep the whole line.
+  fields: { display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(min(100%, 340px), 1fr))', gap: '14px 20px', alignItems: 'start' },
+  whole: { gridColumn: '1 / -1', minWidth: 0 },
   row: { display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' },
   grow: { flex: '1 1 160px', minWidth: 0 },
   list: { maxHeight: '340px', overflowY: 'auto', display: 'flex', flexDirection: 'column' },
@@ -266,16 +269,17 @@ export function ScheduleEditor({ value, onChange, disabled }: { value: Schedule;
 }
 
 export function FormFields({ inputs, values, onChange, disabled, missing }: { inputs: InputSpec[]; values: Values; onChange: (v: Values) => void; disabled?: boolean; missing: Set<string> }) {
+  const s = useStyles();
   const folder = inputs.find((i) => i.kind === 'folder');
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+    <div className={s.fields}>
       {inputs.filter((i) => !i.show_if || values[i.show_if.input] === i.show_if.equals).map((spec) => {
         const value = values[spec.name] ?? spec.default;
         const set = (v: Json) => onChange({ ...values, [spec.name]: v });
-        if (spec.kind === 'table') return <TableEditor key={spec.name} spec={spec} value={Array.isArray(value) ? (value as Row[]) : []} onChange={set} disabled={disabled} />;
-        if (spec.kind === 'schedule') return <ScheduleEditor key={spec.name} value={(value as unknown as Schedule) || { on: false, cron: '0 9 * * *', zone: '', missed: 'run_once' }} onChange={(v) => set(v as unknown as Json)} disabled={disabled} />;
+        if (spec.kind === 'table') return <div key={spec.name} className={s.whole}><TableEditor spec={spec} value={Array.isArray(value) ? (value as Row[]) : []} onChange={set} disabled={disabled} /></div>;
+        if (spec.kind === 'schedule') return <div key={spec.name} className={s.whole}><ScheduleEditor value={(value as unknown as Schedule) || { on: false, cron: '0 9 * * *', zone: '', missed: 'run_once' }} onChange={(v) => set(v as unknown as Json)} disabled={disabled} /></div>;
         return (
-          <Field key={spec.name} label={spec.label} required={spec.required} hint={spec.help || undefined} validationState={missing.has(spec.name) ? 'warning' : 'none'} validationMessage={missing.has(spec.name) ? 'Still missing' : undefined}>
+          <Field key={spec.name} className={spec.kind === 'long_text' || spec.kind === 'code' ? s.whole : undefined} label={spec.label} required={spec.required} hint={spec.help || undefined} validationState={missing.has(spec.name) ? 'warning' : 'none'} validationMessage={missing.has(spec.name) ? 'Still missing' : undefined}>
             <Editor spec={spec} value={value} folder={folder ? String(values[folder.name] ?? '') : ''} onChange={set} disabled={disabled} />
           </Field>
         );

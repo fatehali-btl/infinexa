@@ -4,6 +4,7 @@ import json
 import os
 import subprocess
 import sys
+import threading
 from pathlib import Path
 
 import httpx
@@ -12,6 +13,7 @@ from fastapi.testclient import TestClient
 
 from autopilot_next.ai.providers import Ready
 from autopilot_next.app.agent_client import command
+from autopilot_next.app.conversation import Conversation
 from autopilot_next.app.services import Services
 from autopilot_next.domain import preferences
 from autopilot_next.domain.roles import Role
@@ -403,6 +405,28 @@ class Running:
 
 def done(http: httpx.Client, run: str) -> dict:
     return wait_for(lambda: (r := http.get(f'/api/runs/{run}').json())['finished'] and r, 40, 'the run')
+
+
+def test_an_answer_that_ends_while_it_is_read_is_never_shown_with_the_old_draft(owner, monkeypatch):
+    """The page asks again only while an answer is busy. An old draft that is called finished would stay on the screen."""
+    chat = ask(owner, 'Back up D:\\Work every day at 8 PM')['id']
+    answer, draft, go_on, reading = Conversation.answer, Conversation.draft, threading.Event(), threading.current_thread
+
+    def slow(self, *args):
+        assert go_on.wait(20)
+        answer(self, *args)
+
+    def ends_meanwhile(self, ident):
+        found = draft(self, ident)
+        if not reading().name.startswith('chat-') and not go_on.is_set():
+            go_on.set()
+            wait_for(lambda: not any(t.name.startswith('chat-') for t in threading.enumerate()), 20, 'the end of the answer')
+        return found
+
+    monkeypatch.setattr(Conversation, 'answer', slow)
+    monkeypatch.setattr(Conversation, 'draft', ends_meanwhile)
+    changed = ask(owner, 'Change the schedule to weekdays only.', chat)['draft']
+    assert changed['values']['schedule']['cron'] == '0 20 * * 1-5'
 
 
 def test_the_repository_journey(root, tmp_path, monkeypatch):

@@ -8,6 +8,7 @@ export const COMMANDS: Command[] = [
   { id: 'palette', title: 'Search and run a command', group: 'General', keys: 'Ctrl+K' },
   { id: 'commands', title: 'Show all commands', group: 'General', keys: 'Ctrl+Shift+P', words: 'palette menu' },
   { id: 'shortcuts', title: 'Show keyboard shortcuts', group: 'General', keys: 'Ctrl+/', to: '/settings?group=Shortcuts' },
+  { id: 'find', title: 'Find on this page', group: 'General', keys: 'Ctrl+Shift+F', words: 'filter settings search' },
   { id: 'theme', title: 'Switch between light and dark', group: 'General', keys: 'Ctrl+Shift+L', words: 'colour night' },
   { id: 'dnd', title: 'Switch Do not disturb on or off', group: 'General', keys: '', words: 'silent mute notifications' },
   { id: 'back', title: 'Back', group: 'Go to', keys: 'Alt+ArrowLeft', words: 'previous page' },

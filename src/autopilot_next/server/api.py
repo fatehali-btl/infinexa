@@ -351,7 +351,8 @@ def create(host: Host) -> FastAPI:
             'workspaces': people.workspaces(who.user), 'version': __version__, 'preferences': preferences.resolve(stored, who.user, who.workspace),
             'shortcuts': services.settings.get('shortcuts').get(who.user, {}), 'local': who.user == 'owner',
             'schema': [
-                {'key': p.key, 'group': p.group, 'label': p.label, 'help': p.help, 'kind': p.kind, 'options': p.options, 'low': p.low, 'high': p.high,
+                {'key': p.key, 'group': p.group,
+                'section': p.section, 'label': p.label, 'help': p.help, 'kind': p.kind, 'options': p.options, 'low': p.low, 'high': p.high,
                  'scopes': p.scopes, 'words': p.words, 'default': p.default, 'needs': p.needs, 'restart': p.restart,
                  'may': May.MANAGE in ALLOWED[who.role] if 'device' in p.scopes else not p.permission or p.permission in ALLOWED[who.role]}
                 for p in preferences.PREFERENCES if not p.hidden and (not p.platforms or sys.platform in p.platforms)
@@ -613,6 +614,8 @@ def create(host: Host) -> FastAPI:
     @app.get('/api/chats/{ident}')
     def chat(ident: str, who: Member = view) -> dict:
         mine(ident, who)
+        # Asked first. An answer that ends while the rest is read then still counts as busy, and the old draft never as the finished one.
+        answer = live.get(ident)
         found = talk.draft(ident)
         draft = None
         if found:
@@ -623,9 +626,8 @@ def create(host: Host) -> FastAPI:
                     draft['pending'] = saved.app != found[0] or saved.values != found[1]
                 except ValueError:
                     draft['saved'] = ''
-        answer = live.get(ident)
         return {
-            'id': ident, 'messages': [m.__dict__ for m in services.conversations.messages(ident)], 'draft': draft,
+            'id': ident, 'title': services.conversations.title(ident), 'messages': [m.__dict__ for m in services.conversations.messages(ident)], 'draft': draft,
             'busy': answer is not None and not answer.problem, 'text': answer.text if answer else '', 'problem': answer.problem if answer else '',
         }  # fmt: skip
 

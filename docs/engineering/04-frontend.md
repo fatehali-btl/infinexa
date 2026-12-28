@@ -18,13 +18,14 @@ One React interface that stays small, typed and safe.
 - React with Fluent UI React v9 and Fluent icons. React Flow only for the picture of a workflow.
 - Server data comes through `useData`, changes go through `post`, `put`, `patch`, `remove` in `api.ts`. Types are in `types.ts`.
 - Styles use `makeStyles` and Fluent `tokens`. Colours of charts are in `theme.ts`.
+- Every page is a `Page`, alone or in a `Split`, with the layout that [10-design-system](10-design-system.md) names for it. A page sets no width of its own.
 - Rules about who may do what are decided by the server. The interface only hides what would be refused.
 - Unsaved input is registered in `unsaved`, so leaving asks first.
 - Every place has an address, so reloading and the back button work.
 
 ## Recommended
 
-- Extend a part in `parts.tsx` or `view/` before you make another one, and show it under `/components`.
+- Extend a part in `layout.tsx`, `parts.tsx` or `view/` before you make another one, and show it under `/components`.
 - Load a heavy part with `lazy`, as the picture of the workflow does.
 
 ## Prohibited
@@ -36,14 +37,15 @@ One React interface that stays small, typed and safe.
 
 ## Shared components and services
 
-- `parts.tsx`: Page, Empty, Loading, StateMark, Ask
+- `layout.tsx`: Page, Split, Sidebar, SideItem, Section, Columns, Heading, Find. `media.ts`: useMedia, PHONE
+- `parts.tsx`: Empty, Loading, StateMark, Ask, Soft
 - `view/fields.tsx`: Editor, FormFields, ScheduleEditor, TableEditor
 - `view/AppView.tsx`, `Surface.tsx`, `Chart.tsx`, `Flow.tsx`, `Review.tsx`
 
 ## Definition of done
 
 - A test in `web/e2e` uses the change like a person does
-- It was looked at in light, dark and at 375 pixels
+- It was looked at in light, dark and in the five sizes of `sizes.spec.ts`
 
 ## Related rules
 

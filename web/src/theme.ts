@@ -23,13 +23,16 @@ export const ACCENTS: Record<string, BrandVariants> = {
     90: '#bc3562', 100: '#c94d72', 110: '#d46683', 120: '#de7d95', 130: '#e794a7', 140: '#efacba', 150: '#f6c4ce', 160: '#fbdce2',
   },
 };
+/** Small text one step larger than Fluent has it, softer corners, and lines that part areas without standing out. For every page alike. */
+const SHAPE: Partial<Theme> = { fontSizeBase200: '13px', lineHeightBase200: '18px', borderRadiusMedium: '6px', borderRadiusLarge: '8px', borderRadiusXLarge: '12px' };
+const LINES = { day: { colorNeutralStroke1: '#d6d6d6', colorNeutralStroke2: '#e8e8e8' }, night: { colorNeutralStroke1: '#575757', colorNeutralStroke2: '#3d3d3d' } };
 const made = new Map<string, Theme>();
 function themeOf(accent: string, night: boolean): Theme {
   const key = `${accent} ${night}`;
   const found = made.get(key);
   if (found) return found;
   const brand = ACCENTS[accent] ?? (ACCENTS.violet as BrandVariants);
-  const theme = night ? { ...createDarkTheme(brand), colorBrandForeground1: brand[120], colorBrandForeground2: brand[130] } : createLightTheme(brand);
+  const theme = night ? { ...createDarkTheme(brand), ...SHAPE, ...LINES.night, colorBrandForeground1: brand[120], colorBrandForeground2: brand[130] } : { ...createLightTheme(brand), ...SHAPE, ...LINES.day };
   made.set(key, theme);
   return theme;
 }

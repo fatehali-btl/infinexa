@@ -1,10 +1,11 @@
 /** One app: its own interface in the normal view, its steps, versions and definition in the technical view. Both are the same version. */
 import { Button, Card, Field, Input, makeStyles, MessageBar, MessageBarBody, Select, SpinButton, Spinner, Switch, Tab, TabList, Text, Textarea, tokens, Tooltip } from '@fluentui/react-components';
-import { ArrowLeftRegular, ArrowRedoRegular, ArrowUndoRegular, KeyRegular, PlayRegular, SaveRegular, SparkleRegular, StopRegular } from '@fluentui/react-icons';
+import { ArrowRedoRegular, ArrowUndoRegular, HistoryRegular, InfoRegular, KeyRegular, PlayRegular, SaveRegular, SparkleRegular, StopRegular, TextboxRegular } from '@fluentui/react-icons';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { get, patch, post, put } from '../api';
 import { useCommand } from '../commands';
-import { AppState, ago, Ask, Loading, Page, Soft, StateMark } from '../parts';
+import { AppState, ago, Ask, Loading, Soft, StateMark } from '../parts';
+import { Columns, Page, Section } from '../layout';
 import { useData, useStudio } from '../studio';
 import type { AppDetail, Definition, DraftSteps, Run, RunCard, Values } from '../types';
 import { AppView } from '../view/AppView';
@@ -27,7 +28,7 @@ function Versions({ app, again }: { app: AppDetail; again: () => void }) {
   const [shown, setShown] = useState<{ version: number; lines: string[] } | null>(null);
   const [back, setBack] = useState<number | null>(null);
   return (
-    <Card><Text as="h2" size={400} weight="semibold" style={{ margin: 0 }}>Versions</Text>
+    <Section title="Versions" icon={HistoryRegular}>
       {data?.map((v) => (
         <div key={v.version}>
           <div className={s.row}><Text weight={v.version === app.version ? 'semibold' : 'regular'}>Version {v.version}{v.version === app.version ? ' (now)' : ''}</Text><Soft>{v.author}, {ago(v.created)}{v.note ? `: ${v.note}` : ''}</Soft>
@@ -37,7 +38,7 @@ function Versions({ app, again }: { app: AppDetail; again: () => void }) {
         </div>
       ))}
       <Ask open={back !== null} title={`Restore version ${back}?`} text="It becomes a new version. If its steps differ from what you approved, it needs approval again." yes="Restore" onNo={() => setBack(null)} onYes={() => { const n = back; setBack(null); void act(() => post(`apps/${app.id}/restore`, { version: n }), 'Restored.').then(again); }} />
-    </Card>
+    </Section>
   );
 }
 
@@ -66,14 +67,14 @@ function Technical({ app, at, onChange, run, again }: { app: AppDetail; at: Plac
   })();
   return (
     <>
-      <TabList selectedValue={tab} onTabSelect={(_, d) => { setTab(String(d.value)); if (d.value === 'code') setCode(JSON.stringify(definition, null, 2)); }}><Tab value="steps">Steps</Tab><Tab value="settings">Behaviour</Tab><Tab value="exact">What runs</Tab><Tab value="code">Definition</Tab><Tab value="versions">Versions</Tab></TabList>
+      <div style={{ overflowX: 'auto', flexShrink: 0 }}><TabList selectedValue={tab} onTabSelect={(_, d) => { setTab(String(d.value)); if (d.value === 'code') setCode(JSON.stringify(definition, null, 2)); }}><Tab value="steps">Steps</Tab><Tab value="settings">Behaviour</Tab><Tab value="exact">What runs</Tab><Tab value="code">Definition</Tab><Tab value="versions">Versions</Tab></TabList></div>
       {tab === 'steps' && <Suspense fallback={<Spinner />}><Steps definition={definition} values={values} onChange={onChange} run={run} when={steps?.when ?? ''} problems={steps?.problems ?? []} /></Suspense>}
-      {tab === 'settings' && <Card>
+      {tab === 'settings' && <Columns><Section title="About this app" icon={InfoRegular}>
         <Field label="Name"><Input value={definition.name} disabled={!edit} onChange={(_, d) => set({ name: d.value })} /></Field>
         <Field label="What it is for"><Textarea value={definition.description} disabled={!edit} onChange={(_, d) => set({ description: d.value })} /></Field>
         <Field label="When a step fails"><Select value={definition.on_failure} disabled={!edit} onChange={(_, d) => set({ on_failure: d.value })}><option value="continue">Go on with the other steps</option><option value="stop">Stop</option></Select></Field>
         <Field label="Steps at the same time"><SpinButton min={1} max={8} value={definition.parallel} disabled={!edit} onChange={(_, d) => { const n = d.value ?? Number(d.displayValue); if (n >= 1 && n <= 8) set({ parallel: n }); }} style={{ width: 120 }} /></Field>
-        <Text as="h3" weight="semibold" style={{ margin: 0 }}>Fields of the app</Text>
+        </Section><Section title="Fields of the app" icon={TextboxRegular}>{definition.inputs.length === 0 && <Soft>It has no fields.</Soft>}
         {definition.inputs.map((x) => <div key={x.name} className={s.row}><Field label={`Label of ${x.name}`} style={{ flex: '1 1 220px' }}><Input value={x.label} disabled={!edit} onChange={(_, d) => set({ inputs: definition.inputs.map((y) => (y.name === x.name ? { ...y, label: d.value } : y)) })} /></Field>
           <Field label="Shown when"><Select value={x.show_if ? `${x.show_if.input}=${String(x.show_if.equals)}` : ''} disabled={!edit} onChange={(_, d) => {
             const [name = '', wanted = ''] = d.value.split('=');
@@ -81,7 +82,7 @@ function Technical({ app, at, onChange, run, again }: { app: AppDetail; at: Plac
             set({ inputs: definition.inputs.map((y) => (y.name === x.name ? { ...y, show_if: by ? { input: name, equals: by.kind === 'flag' ? wanted === 'true' : wanted } : null } : y)) });
           }}><option value="">always</option>
             {definition.inputs.filter((y) => y.name !== x.name).flatMap((y) => (y.kind === 'flag' ? ['true', 'false'] : y.kind === 'choice' ? y.options : []).map((v) => <option key={`${y.name}=${v}`} value={`${y.name}=${v}`}>{y.label} is {v === 'true' ? 'on' : v === 'false' ? 'off' : v}</option>))}</Select></Field></div>)}
-      </Card>}
+      </Section></Columns>}
       {tab === 'exact' && <Card><Soft>These are the steps with your settings filled in, exactly as they are approved and run.</Soft>
         {steps?.lines.length ? steps.lines.map((l) => <div key={l.id}><Text weight="semibold">{l.title}</Text><br /><Soft>{l.settings}</Soft></div>) : <Soft>The steps appear here as soon as nothing is missing.</Soft>}</Card>}
       {tab === 'code' && <Card>
@@ -141,8 +142,7 @@ export default function AppPage({ id }: { id: string }) {
   // An app that only keeps records has nothing to run.
   const runnable = definition.steps.length > 0;
   return (
-    <Page wide title={app.name} text={app.description} actions={<>
-      <Button appearance="subtle" icon={<ArrowLeftRegular />} aria-label="Back to My Apps" onClick={() => go('/apps')} />
+    <Page layout={technical ? 'editor' : 'workspace'} back={{ label: 'Back to My Apps', go: () => go('/apps') }} title={app.name} text={app.description} actions={<>
       <Button onClick={() => setTechnical(!technical)} aria-pressed={technical}>{technical ? 'Normal view' : 'Technical view'}</Button>
       {editing && <Button icon={<SparkleRegular />} onClick={() => void act(async () => { go(`/chat/${(await post<{ id: string }>(`chats?app_id=${id}`)).id}`); })}>Change with the assistant</Button>}
       {editing && (runnable || technical) && <><Tooltip content="Undo (Ctrl+Z)" relationship="label"><Button appearance="subtle" icon={<ArrowUndoRegular />} disabled={!history.canUndo} onClick={history.undo} /></Tooltip>

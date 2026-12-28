@@ -1,6 +1,6 @@
 """Installs, updates, rolls back and removes the built program in a folder of its own: python scripts/check_install.py
 
-It uses dist/AutoPilotStudioNext, runs the real program and touches neither the start menu nor the data of the user.
+It uses the last build, runs the real program and touches neither the start menu nor the data of the user.
 """
 
 import json
@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 from pathlib import Path
 
@@ -17,7 +18,8 @@ import httpx
 import quiet
 
 ROOT = Path(__file__).resolve().parents[1]
-BUILT = ROOT / 'dist/AutoPilotStudioNext'
+# The last build. It lies beside dist/AutoPilotStudioNext when somebody was using that one.
+BUILT = Path(json.loads((ROOT / 'dist/build.json').read_text(encoding='utf-8'))['program']).parent
 sys.path.insert(0, str(ROOT / 'src'))
 from autopilot_next.kernel.link import LOCK, NOTE
 from autopilot_next.kernel.single import Lock
@@ -75,7 +77,15 @@ def main() -> None:
         assert refused.returncode != 0, 'An incomplete program must not be installed.'
         assert not target.exists()
         result['incomplete program refused'] = True
+        # What an earlier try left behind is removed, also when a virus scanner still holds a file of it for some seconds.
+        left = target.with_name('Studio-new')
+        (left / '_internal').mkdir(parents=True)
+        (left / program.name).write_bytes(b'')
+        held = (left / '_internal/held.dll').open('wb')
+        threading.Timer(4, held.close).start()
         install()
+        assert held.closed
+        result['installed over a rest that was still held'] = True
         assert program.exists()
         assert link.exists()
         result['installed'] = True

@@ -58,6 +58,25 @@ def test_numbers_and_conditions_are_read_from_the_words():
     assert any(b.component == 'chart' and b.value == 'ms' for t in x.app.view for b in t.blocks)
 
 
+@pytest.mark.parametrize(
+    ('text', 'keep', 'unclear'),
+    [
+        ('Every day at 8 PM back up my Documents folder and keep the newest 3 copies', 3, []),
+        ('Back up D:\\Work every day at 8 PM and keep the last seven copies', 7, []),
+        ('Back up D:\\Work daily and keep 5 copies', 5, []),
+        # Asking for more than the number is not taken as understood.
+        ('Back up D:\\Work daily and keep the newest 5 copies on my phone', 7, ['keep the newest 5 copies on my phone']),
+    ],
+)
+def test_a_number_in_a_later_part_belongs_to_the_step_before(text, keep, unclear):
+    x = made(text)
+    assert (x.values['keep'], x.unclear) == (keep, unclear)
+
+
+def test_the_name_says_the_work_and_not_the_time():
+    assert made('Every day at 8 PM back up my Documents folder and keep the newest 3 copies').app.name == 'Back up Documents folder'
+
+
 def test_what_is_not_possible_is_said_and_not_replaced():
     assert compose('Book a flight to Paris') is None
     x = made('Check my websites every hour and book a flight to Paris')
@@ -143,6 +162,21 @@ def test_a_wish_changes_only_what_it_says(wish, expected):
     assert [s.id for s in y.app.steps][:1] == ['reverse_merge']
     if not wish.startswith(('Send', 'Call')):
         assert len(found) == 1
+
+
+@pytest.mark.parametrize(
+    'wish, dropped',
+    [
+        ('Also email me the report every Friday.', ['Also email me the report every Friday']),
+        ('Run it every night, skip old files and tell me about it', ['skip old files', 'tell me about it']),
+        ('Please run it every weekday at 6 pm instead', []),
+        ('Change the schedule: Mondays at 7:30', []),
+    ],
+)
+def test_a_wish_about_more_than_the_time_says_what_it_did_not_do(wish, dropped):
+    x = made(FIVE)
+    y = change(x.app, x.values, wish)
+    assert y and y.unclear == dropped
 
 
 def test_adding_a_filter():

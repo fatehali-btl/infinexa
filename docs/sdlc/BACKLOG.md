@@ -90,6 +90,15 @@ All are fixed and have a test unless noted.
 | BUG-025 | Fast key presses on the line between two panels were lost |
 | BUG-026 | "Copy this folder" and "web address" were not understood |
 | BUG-028 | The picture of the steps could stay empty: React Flow hides steps until it has measured them, and the sizes got lost when the page drew itself again. Found by an accessibility test that failed once |
+| BUG-030 | A wish with a time in it ("also email me the report every Friday") changed the schedule and dropped the rest in silence. An earlier acceptance run had counted this as a success |
+| BUG-031 | Answers of the built-in rules carried the name of the chosen assistant |
+| BUG-032 | On a phone the last labels of the navigation were cut off |
+| BUG-033 | Two fast key presses on the line between two panels counted as one, although BUG-025 was closed |
+| BUG-034 | The built-in guide reported "keep the newest 7 copies" as not possible, although the step for backups has that setting, and named the app after the time |
+| BUG-035 | A change was lost when the page was loaded again or closed directly after it |
+| BUG-036 | A chat that was read just when an answer ended came back with the old draft and "finished". Found by a test that failed once under load |
+| BUG-037 | When a scanner held a file while the installer removed an incomplete copy, a folder without the program was left, and every later installation refused. Found by `check_install.py` once |
+| BUG-038 | On a phone the tabs of the technical view made the page wider than the window |
 | BUG-027 | Browser tests shared a server with other files, so that settings of one test changed another. Only the tests were wrong |
 
 ## Open defects

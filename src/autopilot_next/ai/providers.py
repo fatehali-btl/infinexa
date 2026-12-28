@@ -5,6 +5,7 @@ answers only after the user agreed to that.
 """
 
 import json
+import re
 import tempfile
 import threading
 from collections.abc import Callable, Iterator
@@ -380,7 +381,7 @@ class ClaudeCode:
             return Ready(False, 'Run “claude” in a terminal and sign in.')
         if state.get('authMethod') != 'claude.ai':
             return Ready(False, 'Claude Code is signed in with an API account, which charges for each use. Sign in with your subscription.')
-        return Ready(True, 'Signed in')
+        return Ready(True, 'Signed in with your Claude subscription')
 
     def models(self) -> list[str]:
         return ['opus', 'sonnet', 'haiku']
@@ -429,10 +430,20 @@ class ClaudeCode:
             elif part.get('type') == 'result':
                 ended = True
                 if part.get('is_error'):
-                    raise ProviderError(f'Claude Code: {clean(part.get("result") or "It could not answer.")[:300]}')
+                    raise ProviderError(_said_failure(str(part.get('result') or '')))
         if not ended and not stop.is_set():
             said = clean(errors.read_text(encoding='utf-8', errors='replace')).strip()[-300:]
             raise ProviderError(f'Claude Code stopped without an answer. {said}'.strip())
+
+
+def _said_failure(text: str) -> str:
+    """What a person should do about a failure that Claude Code reported. The words of the program are kept out of the message."""
+    lower = text.lower()
+    if re.search(r'\b(?:usage|rate|session|weekly|hour|opus|sonnet) limit|\blimit (?:reached|exceeded)|\b(?:hit|reached|exceeded) your\b.*\blimit', lower):
+        return 'Your Claude subscription limit is reached for now. It resets on its own schedule. Try again later, or choose another assistant.'
+    if re.search(r'/login\b|\blog ?in\b|\bsign(?:ed)? in\b|\bnot logged\b|\bauthenticat|\b401\b|\btoken\b.*\bexpired\b', lower):
+        return 'Claude Code is not signed in any more. Run “claude” in a terminal, sign in with your subscription, then try again.'
+    return f'Claude Code could not answer. {clean(text)[:200]}'.strip()
 
 
 def _as_text(turns: list[Turn]) -> str:

@@ -81,7 +81,7 @@ export interface AppDetail extends AppCard { definition: Definition; values: Val
 export interface DraftSteps { workflow: Flow | null; gaps: Gap[]; problems: string[]; lines: { id: string; title: string; settings: string }[]; when?: string }
 
 export interface PreferenceSpec {
-  key: string; group: string; label: string; help: string; kind: 'choice' | 'flag' | 'number' | 'list' | 'time'; options: [string, string][]; low: number; high: number;
+  key: string; group: string; section: string; label: string; help: string; kind: 'choice' | 'flag' | 'number' | 'list' | 'time'; options: [string, string][]; low: number; high: number;
   scopes: string[]; words: string; default: Json; needs: [string, Json] | null; restart: string; may: boolean;
 }
 export interface Me {
@@ -103,7 +103,7 @@ export interface Message {
   };
 }
 export interface Chat {
-  id: string; messages: Message[]; draft: { definition: Definition; values: Values; saved: string; pending: boolean } | null; busy: boolean; text: string; problem: string;
+  id: string; title: string; messages: Message[]; draft: { definition: Definition; values: Values; saved: string; pending: boolean } | null; busy: boolean; text: string; problem: string;
 }
 export interface ChatCard { id: string; title: string; updated: number; pinned: boolean; archived: boolean }
 export interface Capability {
