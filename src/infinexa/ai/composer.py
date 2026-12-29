@@ -95,7 +95,10 @@ _HINDI = tuple(
 
 
 def plain(text: str) -> str:
-    """Hindi and Hinglish in the English words that everything below looks for. Paths and quoted texts stay as they are."""
+    """Known wordings of Hindi and Hinglish that the built-in guide turns into the English words it looks for.
+
+    Paths and quoted texts stay as they are. Other wordings may still be guessed at (BUG-116).
+    """
     kept: list[str] = []
 
     def hide(m: re.Match[str]) -> str:

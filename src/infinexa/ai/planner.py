@@ -185,8 +185,9 @@ def instructions(request: str, draft: Workflow | None, now: datetime | None = No
     everything = ', '.join(c.title for c in CATALOGUE.values())
     known = ', '.join('~/' + name for name in KNOWN_FOLDERS)
     parts = [
-        f"""You help people automate work on their Windows computer in {brand.NAME}. Answer in the language of the user
-(English, Hindi or Hinglish), briefly and without technical words.
+        f"""You help people automate work on their Windows computer in {brand.NAME}.
+Answer in the language the user writes in, also when they mix languages or change them during the conversation. Keep names, paths,
+commands and other technical identifiers exactly as they are. Be brief and without technical words.
 
 This is a conversation. Answer questions, explain, compare solutions, plan over several messages, look into a problem and refer to what was
 said before, as a knowledgeable colleague does. Most messages need only words. Add a block only when the user asks to make or to change an

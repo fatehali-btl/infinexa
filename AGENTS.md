@@ -50,6 +50,7 @@ A requirement stays when its task is finished, and only its state changes. An id
 - Never repeat an operation whose earlier outcome is unknown.
 - Never disturb the person at this computer: run tests, builds and browsers only through `dev.ps1`, `scripts/check.py` or `scripts/quiet.py`. See [the rule](docs/engineering/42-non-intrusive-development.md).
 - Never write the name, tagline, publisher or address of the product anywhere but in `src/infinexa/brand.json`. Earlier names only in `kernel/legacy.py`. See [the rule](docs/engineering/35-compatibility.md).
+- Never a language decides what a person may write. No list of languages in a prompt or a rule, no regular expression that only knows some scripts, and no language offered that is not implemented. See [the rule](docs/engineering/38-localisation.md).
 - Never add a page or a branch for one use case. Apps are made from capabilities ([ADR-009](docs/decisions/ADR-009-apps-as-data.md)).
 - Never call simulated results live, report an untested system as verified, or weaken a test to make it pass.
 - Tests use temporary folders and `INFINEXA_HOME`, never real repositories or data.

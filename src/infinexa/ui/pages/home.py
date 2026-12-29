@@ -24,7 +24,7 @@ class Home(Page):
         hero.setSpacing(12)
         hero.addSpacing(18)
         hero.addWidget(label('What would you like to automate?', 'hero'))
-        hero.addWidget(label('Describe it in your own words, in English, Hindi or Hinglish. You review everything before it runs.', 'muted', True))
+        hero.addWidget(label('Describe your task in your own words. You review everything before it runs.', 'muted', True))
         box = QFrame()
         box.setObjectName('composer')
         inner = QHBoxLayout(box)
