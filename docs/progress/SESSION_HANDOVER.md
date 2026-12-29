@@ -4,11 +4,13 @@
 
 **State.** Everything is on `main` and pushed. The owner allowed on 2026-12-28 that finished and tested work is committed and pushed without asking again. Since `18c727d` (0.5.0): the workspace evolution, phases 1 to 5, a part of 8, and 10 of the [roadmap](../sdlc/ROADMAP.md).
 The live conversation and the pictures of every change ([sprint](../sdlc/CURRENT_SPRINT.md)). Projects, scoped memory, the assistant beside every page, finding what is there, own templates, unknown results, the way back for data. All checks passed, see [TEST_RESULTS](../testing/TEST_RESULTS.md#workspace-evolution-2026-12-28).
-`dist` holds the checked build `28c156e73935`, which is older than TASK-302, 303, 305, 306, 307, 308, 309, 313 and 314. The owner's computer still has `5de145be0521`; a copy is in `.work/builds`.
+`dist` holds the checked build `28c156e73935`, which is older than TASK-302, 303, 305, 306, 307, 308, 309, 313, 314, 315 and 317. The owner's computer still has `5de145be0521`; a copy is in `.work/builds`.
 
-**To continue.** `git status`, then TASK-315 in the [backlog](../sdlc/BACKLOG.md). Migration 6 is in the build in `dist`, so it stays. Migrations 7 and 8 may be changed until a build with them is given to somebody. The open question is whether a real model can design good apps ([ADR-011](../decisions/ADR-011-records.md)).
+**To continue.** `git status`, then TASK-316 in the [backlog](../sdlc/BACKLOG.md). Migration 6 is in the build in `dist`, so it stays. Migrations 7 and 8 may be changed until a build with them is given to somebody. The open question is whether a real model can design good apps ([ADR-011](../decisions/ADR-011-records.md)).
 
 **Worth knowing**
+
+- Agents run with the model of their role, two or three at a time ([rule](../engineering/47-models-and-effort.md)). `python scripts/usage.py` measures what a session used. The weekly limit of the subscription was at 81 % on 2026-12-29.
 
 - Work goes through [the team](../team/COLLABORATION.md). A session finds the agents by name only when `.claude/agents` was there at its start. Try that first and write the result into [TEST_RESULTS](../testing/TEST_RESULTS.md#task-309-with-the-team).
 - The folder is `D:\Utilities\Infinexa` since 2026-12-28. `dist/AutoPilotStudioNext` is the old program of 0.4; ask the owner before it is deleted.

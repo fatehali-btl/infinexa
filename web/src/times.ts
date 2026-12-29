@@ -6,6 +6,8 @@ export const setClock = (next: Clock) => { chosen = next; };
 export function timeOf(when: Date, clock = chosen.clock): string {
   return when.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', ...(clock === 'system' ? {} : { hourCycle: clock === '24' ? 'h23' : 'h12' }) });
 }
+/** The day and the time of something that has to be told apart from others. */
+export const stamp = (at: number) => `${new Date(at * 1000).toLocaleDateString()} ${timeOf(new Date(at * 1000))}`;
 /** A day that is near, as people say it. */
 export function dayOf(when: Date, now = new Date()): string {
   const days = Math.round((new Date(when.toDateString()).getTime() - new Date(now.toDateString()).getTime()) / 86_400_000);

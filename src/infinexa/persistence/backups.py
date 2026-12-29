@@ -4,36 +4,64 @@ The file holds everything but keys and passwords. When it is put back, nothing i
 makes itself, and every approval is withdrawn. So a file from somewhere else can start nothing. Existing data are never overwritten.
 
 Putting back happens at the next start, before anything opens the data. Until then the checked file waits in `restore`.
+
+With a password the same content is written into a sealed file (sealed.py). Readable copies are needed for a moment while one is made or looked at. They
+are only in the data folder, where the data are readable anyway, and `tidy` removes what an interruption left.
 """
 
+import errno
 import json
 import logging
+import lzma
+import os
 import re
 import shutil
 import sqlite3
+import struct
+import tempfile
+import threading
 import time
 import uuid
 import zipfile
-from collections.abc import Iterator
-from contextlib import closing
+import zlib
+from collections.abc import Callable, Iterator
+from contextlib import closing, contextmanager
 from hashlib import sha256
 from pathlib import Path, PurePosixPath
 from typing import IO, Any
 
 from infinexa import __version__, brand
+from infinexa.domain import preferences
 from infinexa.extensions import manifest
+from infinexa.persistence import sealed
 from infinexa.persistence.database import COPIES, FILE, MIGRATIONS, WAIT, Database
 from infinexa.persistence.runs import Runs
+from infinexa.persistence.sealed import DAMAGED, BadBackup, WrongPassword
 
 log = logging.getLogger(__name__)
 
 FORMAT = f'{brand.IDENTIFIER}-backup/1'
+_ANY_FORMAT = re.compile(rf'{re.escape(brand.IDENTIFIER)}-backup/\d{{1,8}}')
 LARGEST = 2_000_000_000
 # Unpacked. A small file can hold an endless one.
 LARGEST_DATA = 8_000_000_000
 LARGEST_NOTE = 1_000_000
 MOST_FILES = 5_000
 RESTORE, AGREED, PROBLEM = 'restore', 'agreed', 'problem.txt'
+# A sealed file that was chosen and waits for its password.
+HELD = f'restore{sealed.ENDING}'
+# Backups that stay on this computer, and the list of those that this program made itself.
+KEPT, _LIST = f'{COPIES}/made', 'made.json'
+# What an entry in the list of kept ones needs.
+_ENTRY = {'made': int | float, 'version': str, 'holds': dict, 'sealed': bool, 'sha256': str}
+_KEPT_NAME = re.compile(rf'{re.escape(brand.IDENTIFIER)}-backup-\d{{8}}-\d{{6}}-[0-9a-f]{{8}}(\.zip|{re.escape(sealed.ENDING)})')
+# Not whole yet, whatever the rest of the name says.
+PART = '.part'
+# The background process empties folders that begin with studio- when it starts, and `tidy` those of a backup.
+WORK = 'studio-backup-'
+# Left free on the drive beyond what is needed.
+SPARE = 20_000_000
+_LATEST = 32_503_680_000  # The year 3000. A computer cannot show every number as a date.
 _ABOUT, _DATA = 'about.json', 'data.sqlite'
 _EXTENSION = re.compile(r'extensions/([a-z][a-z0-9.-]{0,79})/(\d{1,4}\.\d{1,4}\.\d{1,4})/(extension\.json|README\.md)')
 # What belongs to one computer or was agreed to on it. The addresses go as well: a key that is still in the vault must not be sent to
@@ -46,13 +74,65 @@ _COUNTED = {
     'apps': 'select count(*) from apps where removed is null', 'runs': 'select count(*) from runs', 'chats': 'select count(*) from conversations',
     'projects': 'select count(*) from projects where removed is null', 'records': 'select count(*) from records',
     'people': "select count(*) from users where id<>'owner'", 'extensions': 'select count(*) from extensions',
+    'memories': 'select count(*) from memories',
 }  # fmt: skip
+# What a person has to know before they decide.
+LEFT_OUT = (
+    'Stored keys, sign-in passwords and the addresses of services are not in a backup. Enter them again afterwards.',
+    'Automations stay switched off until you approve them again.',
+    'Extensions are switched off. What belongs to one computer, such as running in the background, has to be set up again.',
+)
 # A new data folder has these: the owner, their workspace, and what the program notes about itself.
 _ALWAYS_THERE = {'settings', 'audit', 'notices', 'suggestions', 'users', 'workspaces', 'members'}
 
 
-class BadBackup(ValueError):
+_NONE = 'This file is damaged, or it is no backup.'
+_NEWER = f'A newer version made this backup. Update {brand.NAME} first.'
+# What the libraries say about a file that is not as it should be.
+_BROKEN = (
+    zipfile.BadZipFile, sqlite3.Error, zlib.error, lzma.LZMAError, struct.error, EOFError, KeyError, TypeError, ValueError, OverflowError, RecursionError,
+    NotImplementedError, RuntimeError,
+)  # fmt: skip
+
+
+class NoRoom(ValueError):
     pass
+
+
+class Busy(ValueError):
+    pass
+
+
+_turn = threading.RLock()
+
+
+@contextmanager
+def _alone() -> Iterator[None]:
+    """Two at the same time would write into the same places."""
+    if not _turn.acquire(blocking=False):
+        raise Busy('Another backup is being made or read. Try it again when it is done.')
+    try:
+        yield
+    finally:
+        _turn.release()
+
+
+def need_room(folder: Path, size: int) -> None:
+    free = shutil.disk_usage(folder).free
+    if free < size + SPARE:
+        need = (size + SPARE) // 1_000_000 + 1
+        raise NoRoom(f'There is not enough room on the drive of the data. {need:,} MB are needed and {free // 1_000_000:,} MB are free. Nothing was changed.')
+
+
+@contextmanager
+def enough_room() -> Iterator[None]:
+    """A full drive is no damaged file, and its message must not name a path."""
+    try:
+        yield
+    except (OSError, sqlite3.Error) as error:
+        if getattr(error, 'errno', 0) == errno.ENOSPC or getattr(error, 'sqlite_errorcode', 0) == sqlite3.SQLITE_FULL:
+            raise NoRoom('The drive is full. Nothing was changed. Make room and try it again.') from error
+        raise
 
 
 def _tables(c: sqlite3.Connection) -> list[str]:
@@ -66,43 +146,208 @@ def _columns(c: sqlite3.Connection, table: str) -> list[str]:
 # Making one.
 
 
-def make(root: Path, target: Path) -> dict[str, Any]:
-    """Write a backup of the data as they are now. Others may go on working meanwhile."""
-    copy = target.with_suffix('.sqlite')
-    copy.unlink(missing_ok=True)
-    try:
-        with closing(sqlite3.connect(copy, isolation_level=None)) as c:
-            with closing(sqlite3.connect(root / FILE, timeout=WAIT)) as now:
-                now.backup(c)
-            c.execute('pragma journal_mode=delete')
-            c.execute('update users set password=null')
-            c.executemany('delete from settings where name=?', [(n,) for n in _LEFT_OUT])
-            # Deleted text stays in the file until it is written anew.
-            c.execute('vacuum')
-            about = {
-                'format': FORMAT, 'id': uuid.uuid4().hex, 'made': time.time(), 'version': __version__, 'schema': len(MIGRATIONS),
-                'holds': {name: c.execute(sql).fetchone()[0] for name, sql in _COUNTED.items()},
-            }  # fmt: skip
-            versions = [(r[0], v) for r in c.execute('select id,version,previous from extensions') for v in (r[1], *json.loads(r[2]))]
-        with copy.open('rb') as file:
-            about['sha256'] = _digest(file)
-        with zipfile.ZipFile(target, 'w', zipfile.ZIP_DEFLATED) as pack:
-            pack.writestr(_ABOUT, json.dumps(about, indent=1))
-            pack.write(copy, _DATA)
-            for ident, version in versions:
-                for name in ('extension.json', 'README.md'):
-                    if (path := root / 'extensions' / ident / version / name).is_file():
-                        pack.write(path, f'extensions/{ident}/{version}/{name}')
-    finally:
-        copy.unlink(missing_ok=True)
+@_alone()
+def make(root: Path, target: Path, password: str | None = None) -> dict[str, Any]:
+    """Write a backup of the data as they are now, sealed when there is a password. Others may go on working meanwhile.
+    An empty password is refused and is not the same as none, so that nobody gets a readable file by mistake.
+
+    It gets its name only after all of it was read back. Until then, and after any failure, there is nothing under this name that was not there before.
+    """
+    if password is not None:
+        sealed.usable(password)
+    work, part = root / 'work', target.with_name(target.name + PART)
+    work.mkdir(mode=0o700, exist_ok=True)
+    with enough_room(), tempfile.TemporaryDirectory(prefix=WORK, dir=work, ignore_cleanup_errors=True) as folder:
+        data = Path(folder) / _DATA
+        about, versions = _copy(root, data)
+        try:
+            with part.open('wb') as out:
+                if password is not None:
+                    inside = sealed.Writer(out, password)
+                    _pack(root, inside, about, data, versions)
+                    inside.finish()
+                else:
+                    _pack(root, out, about, data, versions)
+                out.flush()
+                os.fsync(out.fileno())
+            if part.stat().st_size > LARGEST or data.stat().st_size > LARGEST_DATA:
+                raise ValueError('There are too many data for one backup. Delete old runs or chats first.')
+            data.unlink()
+            if _unpack(part, None, password or '')['id'] != about['id']:
+                raise BadBackup(DAMAGED)
+            part.replace(target)
+        except BaseException:
+            part.unlink(missing_ok=True)
+            raise
     return about
 
 
-def _digest(file: IO[bytes]) -> str:
-    made = sha256()
+def _copy(root: Path, data: Path) -> tuple[dict[str, Any], list[tuple[str, str]]]:
+    """The database without what belongs to this computer, and which extensions belong to it."""
+    whole = data.with_name('whole.sqlite')
+    with closing(sqlite3.connect(whole, isolation_level=None)) as c:
+        with closing(sqlite3.connect(root / FILE, timeout=WAIT)) as now:
+            need_room(data.parent, 2 * now.execute('pragma page_count').fetchone()[0] * now.execute('pragma page_size').fetchone()[0])
+            now.backup(c)
+        c.execute('pragma journal_mode=delete')
+        c.execute('update users set password=null')
+        c.executemany('delete from settings where name=?', [(n,) for n in _LEFT_OUT])
+        about = {
+            'format': FORMAT, 'id': uuid.uuid4().hex, 'made': time.time(), 'version': __version__, 'schema': len(MIGRATIONS),
+            'holds': {name: c.execute(sql).fetchone()[0] for name, sql in _COUNTED.items()},
+        }  # fmt: skip
+        versions = [(r[0], v) for r in c.execute('select id,version,previous from extensions') for v in (r[1], *json.loads(r[2]))]
+        # Deleted text stays in the file until it is written anew.
+        c.execute('vacuum into ?', (str(data),))
+    whole.unlink()
+    with closing(sqlite3.connect(data)) as c:
+        if c.execute('pragma integrity_check').fetchone()[0] != 'ok':
+            raise ValueError('The data here are damaged, so this would be a backup that cannot be put back. None was made.')
+    with data.open('rb') as file:
+        about['sha256'] = _digest(file)
+    return about, versions
+
+
+def _pack(root: Path, out: Any, about: dict[str, Any], data: Path, versions: list[tuple[str, str]]) -> None:
+    with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as pack:
+        pack.writestr(_ABOUT, json.dumps(about, indent=1))
+        pack.write(data, _DATA)
+        for ident, version in versions:
+            for name in ('extension.json', 'README.md'):
+                if (path := root / 'extensions' / ident / version / name).is_file():
+                    pack.write(path, f'extensions/{ident}/{version}/{name}')
+
+
+def _digest(file: IO[bytes], write: Callable[[bytes], object] | None = None) -> str:
+    """Of the whole file. Meanwhile it can be written somewhere, up to the size that is allowed."""
+    made, size = sha256(), 0
     while part := file.read(1_000_000):
+        size += len(part)
+        if size > LARGEST_DATA:
+            raise BadBackup('This backup is too large.')
         made.update(part)
+        if write:
+            write(part)
     return made.hexdigest()
+
+
+# Those that stay on this computer. Only what is in the list, and still is what was written then, is ever removed by itself.
+
+
+def _complete(entry: dict[str, Any]) -> bool:
+    named = _KEPT_NAME.fullmatch(str(entry.get('name'))) and type(entry.get('size')) is int
+    return bool(named) and all(isinstance(entry.get(k), kind) for k, kind in _ENTRY.items())
+
+
+def _listed(root: Path) -> list[dict[str, Any]]:
+    try:
+        found = json.loads((root / KEPT / _LIST).read_text(encoding='utf-8'))
+        # An entry that is not complete counts for nothing, and the others stay.
+        return [e for e in found if isinstance(e, dict) and _complete(e)]
+    except FileNotFoundError:
+        return []
+    except (ValueError, KeyError, TypeError):
+        # Then nothing counts as made here, and nothing is removed. A list that only cannot be read at the moment is not written over: the error goes on.
+        log.exception('The list of the backups cannot be read')
+        return []
+
+
+def _list(root: Path, entries: list[dict[str, Any]]) -> None:
+    part = root / KEPT / (_LIST + PART)
+    part.write_text(json.dumps(entries, indent=1), encoding='utf-8')
+    part.replace(root / KEPT / _LIST)
+
+
+def _present(root: Path, entry: dict[str, Any]) -> bool:
+    path = root / KEPT / entry['name']
+    return path.is_file() and not path.is_symlink() and path.stat().st_size == entry['size']
+
+
+def kept(root: Path) -> list[dict[str, Any]]:
+    """The newest first."""
+    try:
+        entries = _listed(root)
+    except OSError:
+        log.exception('The list of the backups cannot be read')
+        return []
+    return [{k: v for k, v in e.items() if k != 'sha256'} for e in reversed(entries) if _present(root, e)]
+
+
+def keep(root: Path, password: str | None = None, newest: int = 0) -> dict[str, Any]:
+    """Make one that stays here. Older ones beyond this number go afterwards. 0 keeps all."""
+    with _alone(), enough_room():
+        folder = root / KEPT
+        try:
+            folder.mkdir(mode=0o700, parents=True, exist_ok=True)
+        except FileExistsError:
+            raise ValueError('Backups cannot be kept here, because a file stands where their folder should be: backups/made in the data folder.') from None
+        name = f'{brand.IDENTIFIER}-backup-{time.strftime("%Y%m%d-%H%M%S")}-{uuid.uuid4().hex[:8]}{".zip" if password is None else sealed.ENDING}'
+        ready = folder / (name + PART)
+        try:
+            about = make(root, ready, password)
+            with ready.open('rb') as file:
+                digest = _digest(file)
+            entry = {k: about[k] for k in ('made', 'version', 'holds')} | {'name': name, 'size': ready.stat().st_size, 'sealed': password is not None}
+            # The list is first. A file that is not in it would never be shown or removed.
+            _list(root, [*_listed(root), entry | {'sha256': digest}])
+            ready.replace(folder / name)
+        except BaseException:
+            ready.unlink(missing_ok=True)
+            raise
+        return entry | {'removed': _fewer(root, newest)}
+
+
+def _fewer(root: Path, newest: int) -> list[str]:
+    entries = [e for e in _listed(root) if _present(root, e)]
+    old, stay, removed = entries[:-newest] if newest > 0 else [], [], []
+    for entry in old:
+        path = root / KEPT / entry['name']
+        try:
+            with path.open('rb') as file:
+                same = _digest(file) == entry['sha256']
+            if same:
+                path.unlink()
+                removed.append(entry['name'])
+        except OSError:
+            log.exception('An old backup could not be removed')
+            stay.append(entry)
+    if old:
+        _list(root, stay + entries[-newest:])
+    return removed
+
+
+def kept_file(root: Path, name: str) -> Path:
+    """The name comes from outside, so only one that is in the list becomes a path."""
+    if not any(e['name'] == name and _present(root, e) for e in _listed(root)):
+        raise ValueError('This backup is no longer there.')
+    return root / KEPT / name
+
+
+def remove(root: Path, name: str) -> None:
+    with _alone():
+        try:
+            kept_file(root, name).unlink()
+        except PermissionError:
+            raise ValueError('This backup is being used. Try it again in a moment.') from None
+        _list(root, [e for e in _listed(root) if e['name'] != name])
+
+
+def tidy(root: Path) -> None:
+    """At the start of the program, when no backup can be going on: remove what an interruption left. Readable data of a sealed backup do not wait for long."""
+    left = [f for f in (root / 'work').glob(f'{WORK}*') if not f.is_symlink() and not f.is_junction()]
+    left += [f for f in (root / KEPT).glob(f'*{PART}') if _KEPT_NAME.fullmatch(f.name.removesuffix(PART).removesuffix(PART))]
+    found = waiting(root)
+    if not agreed(root) and (found.get('sealed') if found else not problem(root)):
+        left.append(root / RESTORE)
+    left.append(root / HELD)
+    for path in left:
+        try:
+            if path.is_dir():
+                shutil.rmtree(path)
+            else:
+                path.unlink(missing_ok=True)
+        except OSError:
+            log.exception('Something that a backup left could not be removed')
 
 
 # Looking at one, and keeping it for the next start.
@@ -132,98 +377,159 @@ def problem(root: Path) -> str:
         return ''
 
 
+def locked(root: Path) -> dict[str, Any] | None:
+    """The sealed file that waits for its password."""
+    try:
+        return {'size': (root / HELD).stat().st_size}
+    except OSError:
+        return None
+
+
 def drop(root: Path) -> None:
-    shutil.rmtree(root / RESTORE, ignore_errors=True)
+    with _alone():
+        shutil.rmtree(root / RESTORE, ignore_errors=True)
+        (root / HELD).unlink(missing_ok=True)
 
 
 def agree(root: Path) -> None:
-    if waiting(root) is None:
-        raise ValueError('Choose the backup again.')
-    if not empty(root / FILE):
-        raise ValueError(NOT_EMPTY)
-    (root / RESTORE / AGREED).touch()
+    with _alone():
+        if waiting(root) is None:
+            raise ValueError('Choose the backup again.')
+        if not empty(root / FILE):
+            raise ValueError(NOT_EMPTY)
+        (root / RESTORE / AGREED).touch()
 
 
 NOT_EMPTY = 'There are already data here, and a backup never overwrites them. Put it back on a computer or into a data folder where nothing was made yet.'
 
 
-def check(root: Path, file: Path) -> dict[str, Any]:
-    """Read a backup completely and keep what can be used of it. Nothing of it counts before `apply`."""
-    if not empty(root / FILE):
-        raise ValueError(NOT_EMPTY)
-    drop(root)
-    place = root / RESTORE
-    place.mkdir(parents=True)
-    try:
-        about = _unpack(file, place)
-        _rebuild(place / _DATA, place / FILE, about, place)
-        (place / _DATA).unlink()
-        with closing(sqlite3.connect(place / FILE)) as c:
-            # Counted here and not taken from the file.
-            about['holds'] = {name: c.execute(sql).fetchone()[0] for name, sql in _COUNTED.items()}
-        (place / _ABOUT).write_text(json.dumps(about), encoding='utf-8')
-    except BaseException as error:
+def receive(root: Path, file: Path) -> dict[str, Any]:
+    """A file that a person chose. A sealed one is taken away and waits for its password, so that it is sent only once."""
+    if not sealed.is_sealed(file):
+        return check(root, file) | {'locked': False}
+    with _alone():
+        if not empty(root / FILE):
+            raise ValueError(NOT_EMPTY)
+        sealed.check_head(file)
         drop(root)
-        if isinstance(error, (zipfile.BadZipFile, sqlite3.Error, KeyError, TypeError, OverflowError, RecursionError, NotImplementedError, RuntimeError)):
-            raise BadBackup('This file is damaged, or it is no backup.') from error
-        raise
-    return about
+        file.replace(root / HELD)
+        return {'locked': True, 'size': (root / HELD).stat().st_size}
 
 
-def _unpack(file: Path, place: Path) -> dict[str, Any]:
-    with zipfile.ZipFile(file) as pack:
+def unlock(root: Path, password: str) -> dict[str, Any]:
+    """Look into the file that waits. After a wrong password it goes on waiting, and a damaged one is of no use."""
+    with _alone():
+        held = root / HELD
+        if not held.is_file():
+            raise ValueError('Choose the backup again.')
+        try:
+            about = check(root, held, password)
+        except BadBackup:
+            held.unlink()
+            raise
+        held.unlink()
+        return about | {'locked': False}
+
+
+def check(root: Path, file: Path, password: str = '') -> dict[str, Any]:
+    """Read a backup completely and keep what can be used of it. Nothing of it counts before `apply`."""
+    with _alone():
+        if not empty(root / FILE):
+            raise ValueError(NOT_EMPTY)
+        place = root / RESTORE
+        shutil.rmtree(place, ignore_errors=True)
+        place.mkdir(mode=0o700, parents=True)
+        try:
+            with enough_room():
+                about = _unpack(file, place, password)
+                about['off'] = _rebuild(place / _DATA, place / FILE, about, place)
+                (place / _DATA).unlink()
+                with closing(sqlite3.connect(place / FILE)) as c:
+                    # Counted here and not taken from the file.
+                    about['holds'] = {name: c.execute(sql).fetchone()[0] for name, sql in _COUNTED.items()}
+                about |= {'size': file.stat().st_size, 'sealed': sealed.is_sealed(file), 'left_out': LEFT_OUT}
+                (place / _ABOUT).write_text(json.dumps(about), encoding='utf-8')
+        except BaseException as error:
+            shutil.rmtree(place, ignore_errors=True)
+            if isinstance(error, _BROKEN) and not isinstance(error, (BadBackup, WrongPassword, NoRoom, sealed.Unavailable)):
+                # Only its kind. The text of such an error can hold a part of the file.
+                log.warning('A backup could not be read: %s', type(error).__name__)
+                raise BadBackup(_NONE) from error
+            raise
+        return about
+
+
+@contextmanager
+def _opened(file: Path, password: str) -> Iterator[zipfile.ZipFile]:
+    if sealed.is_sealed(file):
+        with sealed.opened(file, password) as inside, zipfile.ZipFile(inside) as pack:
+            yield pack
+    else:
+        with zipfile.ZipFile(file) as pack:
+            yield pack
+
+
+def _unpack(file: Path, place: Path | None, password: str = '') -> dict[str, Any]:
+    """Read all of it, and put it into this folder. Without one it is only looked whether it is whole."""
+    with _opened(file, password) as pack:
         names = pack.namelist()
-        if len(names) > MOST_FILES or len(set(names)) != len(names) or not {_ABOUT, _DATA} <= set(names):
+        if _ABOUT not in names:
             raise BadBackup(f'This is no backup of {brand.NAME}.')
         with pack.open(_ABOUT) as note:
             try:
                 about = json.loads(note.read(LARGEST_NOTE))
             except ValueError:
-                raise BadBackup('This file is damaged, or it is no backup.') from None
+                raise BadBackup(_NONE) from None
         if not isinstance(about, dict) or about.get('format') != FORMAT:
-            raise BadBackup(f'This is no backup of {brand.NAME}, or a newer version made it.')
+            newer = isinstance(about, dict) and _ANY_FORMAT.fullmatch(str(about.get('format')))
+            raise BadBackup(_NEWER if newer else f'This is no backup of {brand.NAME}.')
+        if len(names) > MOST_FILES or len(set(names)) != len(names) or _DATA not in names:
+            raise BadBackup(_NONE)
         schema, made, ident = about.get('schema'), about.get('made'), about.get('id')
-        if not isinstance(schema, int) or not isinstance(made, (int, float)) or not re.fullmatch('[0-9a-f]{32}', str(ident)):
-            raise BadBackup('This file is damaged, or it is no backup.')
+        if not isinstance(schema, int) or not isinstance(made, (int, float)) or not 0 <= made < _LATEST or not re.fullmatch('[0-9a-f]{32}', str(ident)):
+            raise BadBackup(_NONE)
         if schema > len(MIGRATIONS):
-            raise BadBackup(f'A newer version made this backup. Update {brand.NAME} first.')
+            raise BadBackup(_NEWER)
         for name in names:
             if name in (_ABOUT, _DATA):
                 continue
             if not _EXTENSION.fullmatch(name):
                 raise BadBackup('This backup holds a file that does not belong there.')
-            target = place.joinpath(*PurePosixPath(name).parts)
-            target.parent.mkdir(parents=True, exist_ok=True)
             with pack.open(name) as inside:
                 data = inside.read(LARGEST_NOTE + 1)
             if len(data) > LARGEST_NOTE:
                 raise BadBackup('This backup holds a file that is too large.')
-            target.write_bytes(data)
-        size = 0
-        with pack.open(_DATA) as inside, (place / _DATA).open('wb') as out:
-            while part := inside.read(1_000_000):
-                size += len(part)
-                if size > LARGEST_DATA:
-                    raise BadBackup('This backup is too large.')
-                out.write(part)
-        with (place / _DATA).open('rb') as written:
-            if _digest(written) != about.get('sha256'):
-                raise BadBackup('This backup is damaged. Use another copy of it.')
+            if place:
+                target = place.joinpath(*PurePosixPath(name).parts)
+                target.parent.mkdir(parents=True, exist_ok=True)
+                target.write_bytes(data)
+        if place:
+            # The file, the database that is made from it, and what is written while that is converted.
+            need_room(place, 3 * min(pack.getinfo(_DATA).file_size, LARGEST_DATA))
+        with pack.open(_DATA) as inside:
+            if place:
+                with (place / _DATA).open('wb') as out:
+                    digest = _digest(inside, out.write)
+            else:
+                digest = _digest(inside)
+        if digest != about.get('sha256'):
+            raise BadBackup(DAMAGED)
     return {k: about[k] for k in ('id', 'made', 'schema')} | {'version': str(about.get('version', ''))[:20]}
 
 
-def _rebuild(source: Path, target: Path, about: dict[str, Any], place: Path) -> None:
-    """A database of our own with the rows of the file. Triggers, views and conditions that somebody put into the file stay behind."""
+def _rebuild(source: Path, target: Path, about: dict[str, Any], place: Path) -> dict[str, int]:
+    """A database of our own with the rows of the file. Triggers, views and conditions that somebody put into the file stay behind.
+    Gives what was on before."""
     schema = about['schema']
     with closing(sqlite3.connect(f'{source.as_uri()}?mode=ro&immutable=1', uri=True)) as old, closing(sqlite3.connect(target, isolation_level=None)) as new:
         old.execute('pragma trusted_schema=off')
         old.execute('pragma cell_size_check=on')
         if old.execute('pragma user_version').fetchone()[0] != schema or schema < 1:
-            raise BadBackup('This file is damaged, or it is no backup.')
+            raise BadBackup(_NONE)
         if old.execute("select 1 from sqlite_master where type not in ('table','index') or sql like 'create virtual%'").fetchone():
             raise BadBackup('This backup holds something that does not belong there.')
         if old.execute('pragma integrity_check').fetchone()[0] != 'ok':
-            raise BadBackup('This backup is damaged. Use another copy of it.')
+            raise BadBackup(DAMAGED)
         new.execute('begin')
         for statements in MIGRATIONS[:schema]:
             for statement in statements:
@@ -243,7 +549,7 @@ def _rebuild(source: Path, target: Path, about: dict[str, Any], place: Path) -> 
     # From here on it is converted like the data of any earlier version.
     made = Database(target)
     made._open.close()
-    _disarm(target, place)
+    off = _disarm(target, place)
     runs = Runs(made)
     for run in runs.open():
         runs.finish(run.id)
@@ -252,20 +558,31 @@ def _rebuild(source: Path, target: Path, about: dict[str, Any], place: Path) -> 
         if not c.execute("select 1 from members where user='owner' and role='owner'").fetchone():
             raise BadBackup('This backup is not complete.')
     shutil.rmtree(place / COPIES, ignore_errors=True)
+    return off
 
 
 def _rows(c: sqlite3.Connection, sql: str) -> Iterator[tuple]:
     yield from c.execute(sql)
 
 
-def _disarm(target: Path, place: Path) -> None:
-    """Nothing starts by itself or counts as agreed to only because a file says so."""
+_ON = {
+    'automations': 'select count(*) from workflows where active<>0 and removed is null',
+    'approvals': 'select count(distinct workflow) from approvals where revoked is null',
+    'extensions': 'select count(*) from extensions where enabled<>0',
+}
+
+
+def _disarm(target: Path, place: Path) -> dict[str, int]:
+    """Nothing starts by itself or counts as agreed to only because a file says so. Gives how many of each were on."""
     now = time.time()
     with closing(sqlite3.connect(target, isolation_level=None)) as c:
         c.execute('begin immediate')
+        on = {name: c.execute(sql).fetchone()[0] for name, sql in _ON.items()}
         c.execute('update approvals set revoked=? where revoked is null', (now,))
         c.execute('update workflows set active=0')
         c.execute('delete from watching')
+        for (stored,) in c.execute("select value from settings where name='preferences'").fetchall():
+            c.execute("update settings set value=? where name='preferences'", (json.dumps(preferences.fitting(json.loads(stored))),))
         # A workflow in n8n belongs to the computer that made it.
         c.execute('delete from engine_links')
         c.execute('update users set password=null')
@@ -280,6 +597,7 @@ def _disarm(target: Path, place: Path) -> None:
                 'update extensions set enabled=0,permissions=?,previous=? where id=?', (json.dumps(manifest.permissions(found[0])), json.dumps(kept), ident)
             )
         c.execute('commit')
+    return on
 
 
 def _there(place: Path, ident: str, version: str) -> tuple[manifest.Manifest, str] | None:
@@ -310,12 +628,14 @@ def apply(root: Path) -> bool:
         if not _done(root, about['id']):
             if (root / FILE).exists() and not empty(root / FILE):
                 raise ValueError(NOT_EMPTY)
+            # Two copies of the data, and a third while SQLite writes.
+            need_room(root, 3 * (place / FILE).stat().st_size)
             if (place / 'extensions').is_dir():
                 # Nothing is installed here, so what is left in this folder belongs to nothing.
                 shutil.rmtree(root / 'extensions', ignore_errors=True)
                 shutil.copytree(place / 'extensions', root / 'extensions')
             when = time.strftime('%d %b %Y %H:%M', time.localtime(about['made']))
-            with closing(sqlite3.connect(root / FILE, timeout=WAIT)) as now, closing(sqlite3.connect(place / FILE)) as back:
+            with enough_room(), closing(sqlite3.connect(root / FILE, timeout=WAIT)) as now, closing(sqlite3.connect(place / FILE)) as back:
                 back.execute('insert into audit(at,event,detail) values(?,?,?)', (time.time(), 'Backup put back', f'Made on {when}. {about["id"]}'))
                 back.commit()
                 # The settings and the history of the empty folder are replaced as well, so a copy of them is kept.
@@ -335,7 +655,10 @@ def apply(root: Path) -> bool:
 
 def failed(root: Path, why: str) -> None:
     """The person reads this in the settings and decides again."""
-    place = root / RESTORE
+    place, found = root / RESTORE, waiting(root)
+    if found and found.get('sealed'):
+        # They would lie there readable. The file is opened again with its password.
+        shutil.rmtree(place, ignore_errors=True)
     place.mkdir(exist_ok=True)
     (place / PROBLEM).write_text(why, encoding='utf-8')
     (place / AGREED).unlink(missing_ok=True)

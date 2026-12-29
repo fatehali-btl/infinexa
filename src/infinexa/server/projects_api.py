@@ -199,6 +199,12 @@ def add(app: FastAPI, room: Workroom, view: Any, mine: Callable[[str, Member], N
         services.memories.forget(at, ident, scope)
         return services.memories.all(at, scope)
 
+    @app.post('/api/chats/{ident}/messages/{message}/pin')
+    def pin(ident: str, message: int, body: Use, who: Member = view) -> dict:
+        mine(ident, who)
+        services.assistant.pin(ident, message, body.on)
+        return {}
+
     @app.get('/api/chats/{ident}/context')
     def context(ident: str, who: Member = view, q: str = '') -> dict:
         """What would go to the assistant with the next message, so that a person can look before sending."""

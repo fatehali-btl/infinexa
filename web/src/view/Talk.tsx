@@ -3,7 +3,7 @@
 import {
   Button, Card, makeStyles, MessageBar, MessageBarActions, MessageBarBody, Popover, PopoverSurface, PopoverTrigger, ProgressBar, Spinner, Text, tokens, Tooltip,
 } from '@fluentui/react-components';
-import { ArrowClockwiseRegular, AttachRegular, CheckmarkRegular, ChevronDownRegular, ChevronRightRegular, CopyRegular, DismissRegular, EditRegular, FolderRegular, OpenRegular, PlayRegular } from '@fluentui/react-icons';
+import { ArrowClockwiseRegular, AttachRegular, CheckmarkRegular, ChevronDownRegular, ChevronRightRegular, CopyRegular, DismissRegular, EditRegular, FolderRegular, OpenRegular, PinFilled, PinRegular, PlayRegular } from '@fluentui/react-icons';
 import { memo, type ReactNode, type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { post } from '../api';
 import { useCommand } from '../commands';
@@ -71,7 +71,7 @@ function Doing({ steps, live, whole }: { steps: { text: string; seconds?: number
 
 /** Messages that are drawn at once. */
 const DRAWN = 60;
-interface Acts { say: (text: string) => void; answers: (v: Values) => void; edit: (m: Message) => void; again: () => void }
+interface Acts { say: (text: string) => void; answers: (v: Values) => void; edit: (m: Message) => void; pin: (m: Message) => void; again: () => void }
 /** On its own, so that a long chat is not drawn again when an answer begins. */
 function EditIt({ m, chat, acts }: { m: Message; chat: string; acts: Acts }) {
   const writes = useWriting(chat, (w) => !!w && !w.over && !w.problem);
@@ -90,7 +90,8 @@ function Mine({ m, chat, may, acts }: { m: Message; chat: string; may: boolean; 
         {!!m.extra.files?.length && <div className={s.row} style={{ marginTop: 6 }}>{m.extra.files.map((f) => <Attached key={f.name} file={f} />)}</div>}</div>
       <div className={s.tools}>
         {m.id ? <><Tooltip content="Copy" relationship="label"><Button size="small" appearance="subtle" icon={<CopyRegular />} onClick={() => copy(m.text)} /></Tooltip>
-          {may && <EditIt m={m} chat={chat} acts={acts} />}<Soft>{ago(m.at)}</Soft></> : <Soft>Sending</Soft>}
+          <Tooltip content="Always keep in mind in this chat" relationship="label"><Button size="small" appearance="subtle" aria-pressed={!!m.extra.pinned} icon={m.extra.pinned ? <PinFilled /> : <PinRegular />} onClick={() => acts.pin(m)} /></Tooltip>
+          {may && <EditIt m={m} chat={chat} acts={acts} />}<Soft>{ago(m.at)}{m.extra.pinned ? ', kept in mind' : ''}</Soft></> : <Soft>Sending</Soft>}
       </div>
     </div>
   );
@@ -130,7 +131,7 @@ const Place = memo(function Place({ m, chat, last, busy, may, missing, acts }: {
   if (m?.role === 'user') return <Mine m={m} chat={chat} may={may} acts={acts} />;
   const live = m ? undefined : { since: w?.steps[0]?.at ?? 0, steps: w?.steps ?? [], streams: w?.streams ?? true };
   return <Theirs m={m ?? { id: 0, role: 'assistant', text: w?.text ?? '', at: 0, extra: {} }} live={live} last={last} busy={busy} may={may} missing={missing} acts={acts} />;
-}, (a, b) => a.chat === b.chat && a.last === b.last && (a.busy === b.busy || !a.last) && a.may === b.may && (a.missing === b.missing || !a.last) && a.when === b.when && (a.m === b.m || (!!a.m && !!b.m && nameOf(a.m) === nameOf(b.m))));
+}, (a, b) => a.chat === b.chat && a.last === b.last && (a.busy === b.busy || !a.last) && a.may === b.may && (a.missing === b.missing || !a.last) && a.when === b.when && (a.m === b.m || (!!a.m && !!b.m && nameOf(a.m) === nameOf(b.m) && a.m.extra.pinned === b.m.extra.pinned)));
 
 /** The app that this chat became: what it waits for, what it does now, and how it ended. */
 function InChat({ id, beside }: { id: string; beside: boolean }) {
@@ -253,6 +254,7 @@ export function useTalk(where: string, chat: Chat | null, again: () => void, tex
     if (to) void act(async () => { await post(`chats/${to}/stop`); ended(to, number); }).then(again);
   };
   const edit = (m: Message) => { setReplace(m); text.set(m.text); text.box.current?.focus(); };
+  const pin = (m: Message) => void act(() => post(`chats/${id}/messages/${m.id}/pin`, { on: !m.extra.pinned })).then(again);
   const answers = (values: Values) => void act(() => post(`chats/${id}/answers`, { values })).then(again);
   const copy = useCopy();
   const answered = messages.findLast((m) => m.role !== 'user' && m.text);
@@ -260,7 +262,7 @@ export function useTalk(where: string, chat: Chat | null, again: () => void, tex
   useCommand('chat.again', !busy && id && messages.length > 0 && may('edit') ? repeat : null);
   useCommand('chat.copy', answered ? () => copy(answered.text) : null);
   useCommand('chat.write', () => text.box.current?.focus());
-  return { id, messages, busy, open, trouble, waiting, replace, cancel: () => { setReplace(null); text.set(''); }, say, repeat, stop, edit, answers };
+  return { id, messages, busy, open, trouble, waiting, replace, cancel: () => { setReplace(null); text.set(''); }, say, repeat, stop, edit, pin, answers };
 }
 export type Conversation = ReturnType<typeof useTalk>;
 
@@ -270,7 +272,7 @@ export function Talk({ talk, chat, again, onSay, beside = false, children }: { t
   const now = useRef({ talk, onSay });
   useEffect(() => { now.current = { talk, onSay }; });
   // The same for ever, so that a new word does not draw all messages again.
-  const [acts] = useState<Acts>(() => ({ say: (t) => now.current.onSay(t), answers: (v) => now.current.talk.answers(v), edit: (m) => now.current.talk.edit(m), again: () => now.current.talk.repeat() }));
+  const [acts] = useState<Acts>(() => ({ say: (t) => now.current.onSay(t), answers: (v) => now.current.talk.answers(v), edit: (m) => now.current.talk.edit(m), pin: (m) => now.current.talk.pin(m), again: () => now.current.talk.repeat() }));
   const { messages, busy, open, trouble } = talk;
   const common = { chat: talk.id, busy, may: may('edit'), missing: chat?.draft?.missing ?? 0, acts };
   // The newest are drawn. Earlier ones come when the person asks for them.

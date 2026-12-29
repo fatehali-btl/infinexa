@@ -22,11 +22,14 @@ from infinexa.domain.capabilities import relevant
 from infinexa.domain.roles import Role
 from infinexa.domain.workflow import Step, Workflow
 from infinexa.engine.local import LocalEngine
+from infinexa.extensions import manifest
 from infinexa.persistence import database
 from infinexa.persistence.database import FILE, Database
 from infinexa.persistence.memories import Memories
 from infinexa.persistence.projects import Projects
 from test_server import Server, ask
+
+GIT_EXTENSION = 'autopilot.git-insights'
 
 
 @pytest.fixture
@@ -474,7 +477,7 @@ def test_a_look_at_branches_starts_no_program_of_the_repository(tmp_path):
     assert not mark.exists()
 
 
-@pytest.mark.parametrize('way', ['filter', 'word', 'uploadpack', 'ssh', 'proxy', 'helper'])
+@pytest.mark.parametrize('way', ['filter', 'word', 'beside', 'submodule', 'lfs', 'merge', 'extension', 'uploadpack', 'ssh', 'proxy', 'helper'])
 def test_trying_a_step_starts_no_program_of_the_repository(server, owner, tmp_path, way):
     folder, mark = repository(tmp_path / 'r', 'web'), tmp_path / 'started'
     order = f'echo x > "{mark.as_posix()}"; cat'
@@ -484,6 +487,26 @@ def test_trying_a_step_starts_no_program_of_the_repository(server, owner, tmp_pa
         (folder / '.git' / 'info' / 'attributes').write_text('* filter=x\n', encoding='utf-8')
         (folder / 'file.txt').write_text('two\n', encoding='utf-8')
         capability, params = 'git.status', {'folder': str(folder)}
+    elif way == 'beside':
+        other = repository(tmp_path / 'other', 'web')
+        git(other, 'config', 'remote.origin.uploadpack', order)
+        git(folder, 'config', 'remote.origin.url', other.as_posix())
+    elif way == 'submodule':
+        inner = repository(folder / 'inner', 'web')
+        git(inner, 'config', 'filter.x.clean', order)
+        git(folder, 'add', 'inner')
+        capability, params = 'git.status', {'folder': str(folder)}
+    elif way == 'lfs':
+        git(folder, 'config', 'lfs.extension.x.clean', order)
+    elif way == 'merge':
+        git(folder, 'config', 'merge.x.driver', order)
+    elif way == 'extension':
+        # Its own Git action, with a commit that is missing and would be fetched.
+        server.services.registry.install_included(
+            GIT_EXTENSION, agreed=manifest.permissions(next(i for i in server.services.registry.available() if i.id == GIT_EXTENSION))
+        )
+        git(folder, 'config', 'remote.origin.uploadpack', order)
+        capability, params = f'{GIT_EXTENSION}/recent_commits', {'folder': str(folder)}
     elif way == 'word':
         git(folder, 'config', 'filter.x.clean', 'logoff')
     elif way == 'proxy':
@@ -499,8 +522,12 @@ def test_trying_a_step_starts_no_program_of_the_repository(server, owner, tmp_pa
     body = {'definition': app, 'values': {}, 'step': 'a'}
     answer = owner.post('/api/draft/try', json=body).json()
     assert not mark.exists()
-    assert not answer['good']
-    assert 'name a program of their own' in str(answer), answer
+    if way == 'beside':
+        # The other repository is not asked at all, so its settings are read by nobody.
+        assert 'which a preview does not ask' in str(answer), answer
+    else:
+        assert not answer['good']
+        assert 'name a program of their own' in str(answer), answer
     _, operator = person(server, Role.OPERATOR)
     assert operator.post('/api/draft/try', json=body).status_code == 403, 'who may only run apps does not make up steps'
 

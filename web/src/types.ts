@@ -119,7 +119,7 @@ export interface Message {
   extra: {
     by?: string; app?: Definition; changes?: string[]; questions?: Surface | null; extensions?: string[]; unclear?: string[]; stopped?: boolean;
     broken?: 'stopped' | 'broken' | 'ended'; why?: string; activity?: { text: string; seconds: number }[]; whole?: boolean; next?: string[];
-    files?: { name: string; text: string; size?: number }[]; used?: Record<string, number>; known?: { source: string; name: string }[]; existing?: { id: string; name: string; text: string }[];
+    files?: { name: string; text: string; size?: number }[]; used?: Record<string, number>; known?: { source: string; name: string }[]; existing?: { id: string; name: string; text: string }[]; pinned?: boolean;
   };
 }
 export interface Chat {

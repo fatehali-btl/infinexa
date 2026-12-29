@@ -55,7 +55,13 @@ def merge(task, a, dry):
     task.log('Original ' + start)
     url = _address(task, remote, a.get('push'))
     task.log('Checking remote branches')
-    heads = _remote_heads(task, remote, source, ref)
+    try:
+        heads = _remote_heads(task, remote, source, ref)
+    except RuntimeError as failed:
+        if not (task.looks and 'not allowed' in str(failed)):
+            raise
+        task.log('Preview only. The remote is a folder on this computer, which a preview does not ask. The run checks its branches, divergence and conflicts.')
+        return Status.PREVIEW
     wanted = heads.get('refs/heads/' + source)
     if not wanted:
         raise ValueError('Source branch missing on ' + remote)

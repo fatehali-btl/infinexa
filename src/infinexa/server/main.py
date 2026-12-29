@@ -118,6 +118,7 @@ def run(root: Path, how: str = 'window', port: int = 0, ready: threading.Event |
     from infinexa.server.api import Host, create
 
     _put_back(root)
+    backups.tidy(root)
     services = Services(root)
     sessions, key = Sessions(lambda: 3600 * _device(services, 'security.hours')), secrets.token_urlsafe(32)
     threading.Thread(target=_tidy, args=(services,), name='tidy', daemon=True).start()

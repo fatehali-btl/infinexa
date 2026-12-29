@@ -14,7 +14,8 @@ import { Empty, Soft } from '../parts';
 import { useStudio } from '../studio';
 import type { Json, PreferenceSpec } from '../types';
 import { Choices, PICTURED, pictureOf } from '../view/Choices';
-import { About, Assistant, Backup, Common, Memory, Navigation, People, Records, Shortcuts, SignIns, System } from './SettingsParts';
+import { About, Assistant, Common, Memory, Navigation, People, Records, Shortcuts, SignIns, System } from './SettingsParts';
+import { Backup } from '../view/Backup';
 
 /** The categories in their order, each with its symbol and what is found there. A category of the server that is missing here comes after them. */
 const GROUPS: Record<string, [ComponentType, string]> = {

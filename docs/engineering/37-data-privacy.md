@@ -17,6 +17,7 @@ People know what is stored, and can delete it.
 
 - What leaves the computer is shown before: provider, address, content.
 - What is stored about a person is theirs: shown, changed and deleted in Settings.
+- What is hidden by `kernel/redaction.py` is lost for good. A new rule there needs examples of ordinary sentences that stay, in `tests/test_redaction.py`.
 - A backup holds no key, password or address of a service. What comes from one is untrusted: rows go into a database of our own, approvals are withdrawn, nothing starts by itself (`persistence/backups.py`). A new table or setting that starts, allows or addresses something is handled there too.
 - Old runs and chats are deleted after the time that was chosen. Runs with an unknown result stay.
 

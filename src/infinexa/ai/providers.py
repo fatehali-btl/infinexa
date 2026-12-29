@@ -45,10 +45,16 @@ class ConsentNeeded(ProviderError):
     """The provider charges for use, and the user has not agreed to that yet."""
 
 
+# Of a message that a person keeps in mind: how long one may be, and all of them of one chat together. More would not all reach the model.
+PINNED_EACH, PINNED_ALL = 1_000, 5_000
+
+
 @dataclass(frozen=True)
 class Turn:
     role: str
     text: str
+    # The person wants it kept in mind, however long the chat becomes.
+    pinned: bool = False
 
 
 @dataclass(frozen=True)

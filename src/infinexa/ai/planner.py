@@ -18,13 +18,14 @@ from langgraph.graph import END, START, StateGraph
 from pydantic import ValidationError
 
 from infinexa import brand
-from infinexa.ai import records_prompt
+from infinexa.ai import recall, records_prompt
 from infinexa.ai.guide import DRAFT
-from infinexa.ai.providers import Provider, Stop, Turn
+from infinexa.ai.providers import PINNED_EACH, Provider, Stop, Turn
 from infinexa.domain import validation
 from infinexa.domain.apps import App
 from infinexa.domain.capabilities import CATALOGUE, Capability, relevant
 from infinexa.domain.workflow import FileTrigger, GitTrigger, Owner, RecordTrigger, RunTrigger, Workflow
+from infinexa.kernel.redaction import clean
 
 # LangChain can send every conversation to its own service when these are set somewhere on the computer.
 for _name in ('LANGSMITH_TRACING', 'LANGCHAIN_TRACING_V2', 'LANGSMITH_TRACING_V2', 'LANGCHAIN_TRACING'):
@@ -40,6 +41,8 @@ REMEMBERED = 20
 LONGEST = 120_000
 # Of what the person wrote before that: letters of one message, and of all together.
 OLDER_EACH, OLDER = 400, 6_000
+# Five words or more with a full stop, and nothing in it that mixes letters, digits and signs as a password does.
+_SENTENCE = re.compile(r"(?:(?:[^\W\d_]+(?:['’-][^\W\d_]+)*|\d{1,3})[,;:.!?]? ){4,}[^\W\d_]+[.!?]")
 KNOWN_FOLDERS = ('Downloads', 'Documents', 'Desktop', 'Pictures', 'Videos', 'Music')
 
 
@@ -58,10 +61,11 @@ class Answer:
 
 
 def window(turns: list[Turn]) -> tuple[list[Turn], int]:
-    """What of a conversation is sent: the newest turns as they are, and before them the person's own older words in short.
+    """What of a conversation is sent: the newest turns as they are, and before them older words of the person in short.
 
-    Those are what a long chat loses otherwise: a rule that was said once. They are cut and never retold, so no model can change what somebody said,
-    and it costs no further request. Older answers are left out. What came of them is in the draft, which is always sent.
+    Those are what a long chat loses otherwise: a rule that was said once. ai/recall.py picks them. They are cut and never retold, so no model can change
+    what somebody said, and it costs no further request. Older answers are only sent when the person asks for them. What came of them is in the draft,
+    which is always sent.
     """
     recent = turns[-REMEMBERED:]
     while len(recent) > 1 and sum(len(t.text) for t in recent) > LONGEST:
@@ -69,26 +73,61 @@ def window(turns: list[Turn]) -> tuple[list[Turn], int]:
     # A conversation starts with the user.
     while recent and recent[0].role != 'user':
         recent = recent[1:]
-    said = [_line(t.text) for t in turns[: len(turns) - len(recent)] if t.role == 'user']
-    if not said or not recent:
+    if not recent:
         return recent, 0
-    # The first message says what all of it is about. After it the newest count most.
-    kept, room = {0: said[0]}, OLDER - len(said[0])
-    for n in range(len(said) - 1, 0, -1):
-        if len(said[n]) > room:
-            break
-        kept[n] = said[n]
-        room -= len(said[n])
-    left = f' {len(said) - len(kept)} more are left out.' if len(kept) < len(said) else ''
-    lines = '\n'.join(f'- {kept[n]}' for n in sorted(kept))
+    *shortly, request = [_line(t.text, LONGEST) for t in recent if t.role == 'user']
+    answers = recall.asks_for_answers(request)
+    older = [_older(t) for t in turns[: len(turns) - len(recent)] if t.role == 'user' or answers]
+    kept = recall.pick(older, request, OLDER, shortly)
+    said, sent = sum(not line.answer for line in older), sum(not older[n].answer for n in kept)
+    if not kept:
+        return recent, 0
+    left = f' {said - sent} more are left out.' if sent < said else ''
+    lines = '\n'.join(kept.values())
     before = f'What I wrote earlier in this chat, shortened. Where it differs from something later, the later one counts.{left}\n{lines}'
-    return [Turn('user', f'{before}\n\nThe chat goes on here:\n\n{recent[0].text}'), *recent[1:]], len(kept)
+    return [Turn('user', f'{before}\n\nThe chat goes on here:\n\n{recent[0].text}'), *recent[1:]], sent
 
 
-def _line(text: str) -> str:
-    """One older message in one line, without the content of files."""
-    text = ' '.join(text.split('<attached_file name=', 1)[0].split()) or '(only files)'
-    return text if len(text) <= OLDER_EACH else f'{text[: OLDER_EACH - 1]}…'
+def _older(turn: Turn) -> recall.Line:
+    if turn.role != 'user':
+        return recall.Line(_line(visible(turn.text)), answer=True)
+    return recall.Line(_line(turn.text, PINNED_EACH if turn.pinned else OLDER_EACH), turn.pinned)
+
+
+def _line(text: str, longest: int = OLDER_EACH) -> str:
+    """One older message in one line, without the content of files and without what looks like a password or key."""
+    # Only the beginning can be sent, so the rest of a huge message is not searched.
+    text = _in_one_line(clean(text.split('<attached_file name=', 1)[0][: 20 * longest])) or '(only files)'
+    return text if len(text) <= longest else f'{text[: longest - 1]}…'
+
+
+def _in_one_line(text: str) -> str:
+    """The lines after each other. A password may stand below its name, where the rules for one line do not see it: then that line is hidden, and no other."""
+    lines = [' '.join(line.split()) for line in text.splitlines()]
+    joined = ' '.join(filter(None, lines))
+    if sum(map(bool, lines)) < 2 or clean(joined) == joined:
+        return joined
+    parts: list[str] = []
+    before, gap, spared = '', False, False
+    for line in lines:
+        # A line of signs alone, as between two parts, says as little as an empty one.
+        if not re.search(r'[^\W_]', line) and not line.endswith(':'):
+            parts += [line] if line else []
+            gap = True
+            continue
+        both = f'{before} {line}'
+        spans = before and clean(before) == before and clean(both) != f'{before} {clean(line)}'
+        # After an empty line a whole sentence is no password any more, as in “Set a new password:” above another rule.
+        sentence = bool(_SENTENCE.fullmatch(line)) and len(re.findall(r'\b[^\W\d_]{2,}\b', line)) >= 4
+        # The password may still follow the sentence that took its place: then it is one word that looks like one.
+        word = ' ' not in line and bool(re.search(r'\d|[^\w.]', line))
+        hide = spans and (word if spared else not (gap and sentence))
+        parts.append('[hidden]' if hide else line)
+        spared = bool(spans and not hide and not spared)
+        gap = False
+        if not spared:
+            before = line
+    return ' '.join(parts)
 
 
 class _State(TypedDict):

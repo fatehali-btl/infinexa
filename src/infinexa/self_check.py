@@ -89,6 +89,16 @@ def main(args: list[str]) -> int:
         window.hide()
         return f'{len(window.pages)} pages'
 
+    def password() -> None:
+        """A backup with a password, made and opened with the OpenSSL that this program carries."""
+        from infinexa.persistence import backups, sealed
+
+        if why := sealed.missing():
+            raise OSError(why)
+        made = backups.keep(services.root, 'only for this check')
+        if not made['sealed'] or not sealed.is_sealed(backups.kept_file(services.root, made['name'])):
+            raise ValueError('The backup is not encrypted.')
+
     def providers() -> str:
         # The libraries of the online services must be in the package, although nothing is sent.
         import anthropic
@@ -142,7 +152,7 @@ def main(args: list[str]) -> int:
             raise TimeoutError('The program did not end.')
         return found['base']
 
-    parts = {'agent': agent, 'backup': back_up, 'secrets': secrets, 'second start': again, 'assistant': assistant}
+    parts = {'agent': agent, 'backup': back_up, 'backup with a password': password, 'secrets': secrets, 'second start': again, 'assistant': assistant}
     parts |= {'providers': providers, 'screens': screens, 'interface': interface}
     for name, act in parts.items():
         check(name, act)

@@ -20,6 +20,8 @@ Verified: used for real by a test or by hand. Tested: passed against simulated s
 | Folder of the project | `D:\Utilities\Infinexa`, renamed by the owner on 2026-12-28 with `scripts/move_project.ps1` |
 | Projects, memory by place, assistant beside pages, own templates, unknown results | Verified with the built-in guide. Live AI not tried with them |
 | A project as a place of work: one sentence takes its repositories and branches | Verified with the built-in guide and real Git |
+| Memory of long chats, pin a message, hiding of passwords | Tested with a simulated model |
+| Backup with a password, kept backups | Verified on this computer |
 | Triggers, suggestions, steps by hand | Verified |
 | Several computers, central server, PostgreSQL | Planned |
 | Focus, taskbar, real notifications, screen reader | [Pending](../testing/INTERACTIVE.md), needs a person |

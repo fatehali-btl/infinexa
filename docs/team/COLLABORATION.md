@@ -46,8 +46,8 @@ stop the change. A disagreement is settled by a test or by the code, and then by
 ## Saving effort
 
 - An agent gets the files that matter and not the whole project. What one found is handed on and not looked for again.
-- Two to four agents at a time. The others wait. An agent that is done is not kept.
-- The model of each role is in [TEAM_STRUCTURE](TEAM_STRUCTURE.md). All run on the subscription of the owner, never on paid credits.
+- Two agents at a time, three when their work is independent. An agent that knows the part is asked again.
+- Which model does what, when a stronger one is called, and what is reported: [Models and effort](../engineering/47-models-and-effort.md). The one of each role is in [TEAM_STRUCTURE](TEAM_STRUCTURE.md). Never paid credits.
 
 ## States of a task
 

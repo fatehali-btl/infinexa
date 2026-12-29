@@ -2,7 +2,7 @@
 name: security-engineer
 group: Quality
 access: test
-model: inherit
+model: opus
 use: Use after a change of rights, isolation, credentials, AI context, approvals, extensions, scripts, backup or input from outside. Read-only.
 owns:
   - "docs/architecture/SECURITY_ARCHITECTURE.md"

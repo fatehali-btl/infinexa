@@ -53,6 +53,7 @@ Read [00-global](00-global.md) and then only the rules whose paths fit your file
 | [What starts an app](44-triggers.md) | 44 triggers | `src/infinexa/scheduling/**`<br>`src/infinexa/domain/workflow.py`<br>`src/infinexa/agent/server.py` | `python scripts/quiet.py python -m pytest tests/test_starts.py tests/test_record_starts.py tests/test_scheduling.py -n 6 -q` |
 | [Installing and updating](45-deployment.md) | 45 deployment | `scripts/check_install.py`<br>`packaging/**`<br>`src/infinexa/__main__.py` | `python scripts/check.py package` |
 | [Pictures of every change](46-visual-review.md) | 46 visual review | `web/src/**`<br>`web/e2e/**`<br>`scripts/gallery.py`<br>`scripts/gallery.html` | `.\dev.ps1 screenshots` |
+| [Models and effort](47-models-and-effort.md) | 47 models and effort | `docs/team/**`<br>`scripts/team.py`<br>`scripts/usage.py` | `python scripts/team.py check` |
 
 Each area has one file and one number, 00 to 45.
 

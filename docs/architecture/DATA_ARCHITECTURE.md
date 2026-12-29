@@ -30,6 +30,9 @@ Nothing is shared with AutoPilotStudio.
 
 ## A backup by a person
 
+With a password the file is encrypted (`persistence/sealed.py`): AES-256-GCM of the OpenSSL that Python brings along, in parts of 1 MiB with their number and an end mark, and a key from scrypt. The unencrypted form is
+never written to the disk for that. Nobody can open it without the password. A few backups can stay in `backups/made`; how many is a preference, and only files that the program made there itself and has not seen changed are deleted.
+
 `persistence/backups.py`. The file is a zip with `about.json`, `data.sqlite` and the descriptions of extensions. Passwords, addresses of services and what belongs to one computer are taken out, and the
 copy is written anew so that nothing deleted stays in it. Keys are in the vault and never in the data. The file is not encrypted.
 

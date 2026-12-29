@@ -9,6 +9,7 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).parents[1] / 'scripts'))
 import team  # pyright: ignore[reportMissingImports]
+import usage  # pyright: ignore[reportMissingImports]
 
 
 @pytest.fixture
@@ -223,3 +224,20 @@ def test_only_writers_can_write_and_everybody_with_a_shell_has_a_guard(roles):
         assert ('Edit' in made.split('---')[1]) == (role.access == 'write')
         assert (f'guard {role.name}' in made) == (role.access != 'read')
         assert 'bypassPermissions' not in made
+
+
+def test_each_role_names_its_own_model_and_the_strongest_is_the_exception(roles):
+    models = {name: role.model for name, role in roles.items()}
+    assert set(models.values()) <= {'haiku', 'sonnet', 'opus'}, 'none is inherited, and no version is named'
+    assert sum(m == 'opus' for m in models.values()) <= 3
+    for name, role in roles.items():
+        assert f'\nmodel: {models[name]}\n' in team.agent(role)
+
+
+def test_usage_counts_an_answer_once_and_shows_no_text(tmp_path):
+    part = {'message': {'id': 'a', 'model': 'm', 'usage': {'output_tokens': 5, 'input_tokens': 2}, 'content': 'private'}}
+    whole = {'message': part['message'] | {'usage': {'output_tokens': 9, 'input_tokens': 2, 'cache_read_input_tokens': None}}}
+    file = tmp_path / 'agent.jsonl'
+    file.write_text('\n'.join([json.dumps(part), json.dumps(whole), json.dumps({'message': 'x'}), '[]', '{"mess']), encoding='utf-8')
+    found = usage.measure(file)
+    assert found == {'m': {'requests': 1, 'output_tokens': 9, 'input_tokens': 2, 'cache_creation_input_tokens': 0, 'cache_read_input_tokens': 0}}

@@ -180,3 +180,21 @@ After the last repairs nobody but the lead looked again: tests hold each of them
 
 The full check before the commit: 786 of 787 Python tests and 85 of 96 browser tests passed. The 12 others expected what had been changed on purpose, and no fault of the program was behind them: an app of a project now has the places of
 the project beside it, one label has new words, and the guard names the other product. After those tests were brought up to date, the files with them passed (5 and 11 tests). No source was changed after the full check, so the others were not repeated.
+
+## TASK-315 and 317
+
+2026-12-29, with [the team](../team/COLLABORATION.md) as general agents on the files of their roles. All simulated: the model, and no real business account.
+
+| Role | Found, and repaired unless it says otherwise |
+|---|---|
+| `code-reviewer` | First look at TASK-315: valid rules marked as replaced, gaps in the hiding of passwords. Second look: two more P1 in the preview (a credential helper through an alias, old-style and `gitdir` remotes) and a slow rule, all closed. Its probes were run again by the lead |
+| `security-engineer` | Two P1 in the preview, then two more ways after the repair (local remote, submodule). Both closed, seen with its own probes by the lead |
+| `functional-qa` | TASK-315 not accepted the first time: passwords said in other ways, a draft with edited words, pins that did not arrive. Repaired, not tried again by QA |
+| `visual-qa` | No P0 or P1. Words and states of the backup screen |
+
+Memory, measured with made-up chats by `tests/long_chats.py`: a fact "reached the model", which says nothing about being understood. On the held-out set a fact arrived in 138 of 140 cases at 1,000 messages when the question used the same words, and
+in 51 of 140 with other words. What must always count belongs in a pinned message or the memory.
+
+Backup: 1.2 GB of data became 684 MB sealed, with a peak of 177 MB of memory; make, check and put back took 52, 12 and 9 seconds (measured by `database-engineer`). Not tried: the built program, Linux and macOS, a really full drive.
+
+The full check on the final state (`check.py all`): 1,010 Python and 97 browser tests passed, types and style were clean.

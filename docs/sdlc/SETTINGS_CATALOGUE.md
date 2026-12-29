@@ -42,6 +42,7 @@ Source: `domain/preferences.py`. Order of values: project, then person, then wor
 | `privacy.drafts` | Privacy, What is kept | Keep messages that I have not sent | on | on, off | person |  |
 | `privacy.keep_runs` | Privacy, What is kept | Keep the history of runs | For ever | For ever, One year, 90 days, 30 days | computer |  |
 | `privacy.keep_chats` | Privacy, What is kept | Keep chats | For ever | For ever, One year, 90 days, 30 days | computer |  |
+| `privacy.keep_backups` | Privacy, What is kept | Keep backups on this computer | All | All, The newest 10, The newest 5, The newest 3 | computer |  |
 | `security.hours` | Privacy, Signing in | Sign out after | 12 | 1 to 168 | computer |  |
 | `developer.on` | Developer, Extensions | Developer mode | off | on, off | person |  |
 

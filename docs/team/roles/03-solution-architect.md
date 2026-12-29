@@ -2,7 +2,7 @@
 name: solution-architect
 group: Architecture
 access: read
-model: inherit
+model: opus
 use: Use before a change that touches several modules, adds a table, a contract, a dependency or a new way of doing something.
 owns:
   - "docs/architecture/**"

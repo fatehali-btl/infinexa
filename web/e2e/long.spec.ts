@@ -24,6 +24,14 @@ test('what was said at the start of a long chat is not forgotten', async ({ app 
     await expect(app.getByRole('button', { name: 'Send', exact: true })).toBeVisible();
   };
   await say('Every report of mine goes to the folder Reports', 1);
+  const pin = app.locator('[data-message=user]').first().getByRole('button', { name: 'Always keep in mind in this chat' });
+  await expect(pin).toHaveAttribute('aria-pressed', 'false');
+  await pin.click();
+  await expect(pin).toHaveAttribute('aria-pressed', 'true');
+  await expect(app.getByText('kept in mind', { exact: false })).toBeVisible();
+  await pictures(app, 'long-chat')('pinned');
+  await app.reload();
+  await expect(pin).toHaveAttribute('aria-pressed', 'true');
   for (let n = 2; n <= 10; n++) await say(`Question number ${n}`, n);
   await expect(app.getByText('your earlier messages, shortened')).toHaveCount(0);
   for (let n = 11; n <= 13; n++) await say(`Question number ${n}`, n);

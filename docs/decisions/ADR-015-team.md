@@ -14,5 +14,7 @@ refuses it, and a hook of each agent refuses writes outside of what it was given
 | A worktree for each agent | They begin without what is not committed, and interface and server are tested together. Allowed for work that may be thrown away |
 | Rules in words only | An agent once needs a file that another one has. A hook refuses it, a sentence does not |
 
+**Models.** Asked for by the owner on the same day: each role names its own model, `opus` only where a mistake is expensive or hard to undo, two or three agents at a time ([rule](../engineering/47-models-and-effort.md)).
+
 **Consequences.** The roles are for one tool; the rules in `docs/engineering` stay for all of them. The hook takes a command apart and refuses what it cannot take apart. It prevents mistakes of an
 honest agent and is no sandbox. The first change that went through it is TASK-309: the independent reviews found three P1 faults that its own tests had not found.

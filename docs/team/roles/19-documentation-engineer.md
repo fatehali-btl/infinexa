@@ -2,7 +2,7 @@
 name: documentation-engineer
 group: Delivery
 access: write
-model: sonnet
+model: haiku
 use: Use at the end of a change to make the documents true again: decisions, results, backlog, handover, help.
 owns:
   - "docs/**"

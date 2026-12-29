@@ -149,6 +149,13 @@ All are fixed and have a test unless noted.
 | BUG-084 | P1. The next message changed a branch that the person had named. `test_a_branch_that_a_person_named_stays_with_the_next_message` |
 | BUG-085 | “every morning at 8” ran at 9, and “make it 8 am” was not understood. `test_the_hour_that_was_named_counts` |
 | BUG-086 | “When a file arrives in A, copy it to B” copied to A. `test_the_folder_that_is_watched_is_not_the_one_to_copy_to` |
+| BUG-090 | P1. A preview still ran a program of a repository that was reached through a local remote, Git LFS, a submodule or an extension's Git action. `test_trying_a_step_starts_no_program_of_the_repository` |
+| BUG-091 | P1. A password said in a sentence (“my password is …”) was stored and sent to the model. `test_redaction.py`. Messages stored before stay as they are |
+| BUG-092 | P2. The draft of a chat kept the words of a message that was edited away. `test_words_said_when_a_draft_was_made_are_gone_with_the_message` |
+| BUG-093 | Open, P3. A password on the line below its name is hidden in older messages only, not in the newest 20 |
+| BUG-095 | Open, P3. Some ordinary sentences lose words (“Passcode: ask Marta”), and some ways of saying a password still pass (“Winter-77-Elk is the password”) |
+| BUG-096 | Open, P4. A preview does not check the branches of a remote that is a folder on this computer, and says so. The run does |
+| BUG-094 | Open, P3. After a message was edited, a draft that an earlier answer also made can keep words of the old one |
 | BUG-081 | Folder names with words such as “from”, “and” or a comma were read as part of the request. `test_each_repository_that_does_not_fit_gets_its_own_sentence` |
 | BUG-080 | P1. Two preferences saved at the same moment: one was lost, also one of another person. All are changed in one transaction now. `test_choices_of_two_people_at_once_are_both_kept` |
 | BUG-079 | P1. Looking at the branches of a repository could start a program that its own `.git/config` names, because Git fetched a missing commit by itself. `test_a_look_at_branches_starts_no_program_of_the_repository` |
@@ -172,9 +179,9 @@ The phases and their state are in the [roadmap](ROADMAP.md). What can be done ne
 | ID | Task | Accepted when |
 |---|---|---|
 | TASK-319 | The same time format in the words of a schedule and beside them. Focus stays in the choice of the project. The main navigation marks Projects while an app of a project is open. The chosen tab of a project scrolls into view on a phone. Names of apps such as “Reverse merge all repositories main”. A local link to a folder on the network is not recognised as such. Up to eight looks at folders that do not answer can delay the end of the program | Found by `visual-qa`, `functional-qa` and `security-engineer` in TASK-309, P3 and P4 |
-| TASK-315 | Memory of long chats that finds what matters | Measured with 100, 200, 500 and 1,000 messages: found, wrongly found, words sent, time. What was corrected or deleted does not come back. No secrets. Reaching the model is not called understanding |
+| TASK-315 | Done: older words of a long chat are chosen by what is asked, a message can be kept in mind, what was corrected is marked. Roles: `ai-engineer`, `code-reviewer`, `functional-qa`, `security-engineer`, `visual-qa`; findings and numbers in [TEST_RESULTS](../testing/TEST_RESULTS.md#task-315-and-317) |
 | TASK-316 | The live chat and the assistant beside each page, checked against the list of the owner of 2026-12-29 | Each point has a test or is named as missing |
-| TASK-317 | Backups: a password, a look before restoring, large and damaged files, an interruption, keeping only some | Old backups can still be read. Put back in another empty folder. No keys inside |
+| TASK-317 | Done: a password for a backup, a look before putting back, damaged and cut files, kept backups. Roles: `database-engineer`, `security-engineer`, `code-reviewer`, `functional-qa`, `visual-qa`; results in [TEST_RESULTS](../testing/TEST_RESULTS.md#task-315-and-317) |
 | TASK-318 | What each engine can do, in one table that the planner reads, and rows in n8n | A test compares the table with the engines. Nothing changes the engine by itself |
 | TASK-310 | Related chats | Found without AI, and never one that the person may not see |
 | TASK-311 | Files in records | Limits on size and kind, in the backup as well, gone with the record |

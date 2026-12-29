@@ -2,7 +2,7 @@
 name: ai-engineer
 group: Engineering
 access: write
-model: inherit
+model: sonnet
 use: Use for providers, prompts, planner, streaming, context and memory of the assistant.
 owns:
   - "src/infinexa/ai/**"
@@ -15,6 +15,8 @@ owns:
   - "src/infinexa/app/suggestions.py"
   - "tests/test_ai.py"
   - "tests/test_streaming.py"
+  - "tests/test_recall.py"
+  - "tests/long_chats.py"
 rules:
   - 13-ai-integration
   - 14-langgraph

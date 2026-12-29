@@ -9,7 +9,11 @@
 - **Go on with a run after you corrected its app.** Each step is compared: what worked stays, and only the rest is done. If something that took effect would have to happen twice, it says so and does not go on. A completely new run lists what happens a second time and asks first.
 - **An app can start when something happens to a record**: it is added, changed or deleted, reaches a state such as “Approved”, one field changes, it begins to meet a condition, or a balance such as stock gets low. A filter says which records count. It starts once for each record, one after the other, and its steps can use the values of the record, also those before the change. What happened while the program was closed or paused follows; what happened while the app was off does not.
 - **Long chats remember more.** What you wrote more than 20 messages ago still reaches the assistant, in short, and the answer says so.
-- **Make a backup** under Settings, System: one file with apps, chats, projects, records, extensions and history. It is put back into a data folder where nothing was made yet. Keys, passwords and addresses are asked for again, automations are off, and each app needs approval again. The file is not encrypted.
+- **Keep a message in mind.** A pin on your message sends it along for the whole chat. Older words are chosen by what you ask, and what you corrected is marked for the assistant.
+- A password or key that you say in a sentence is hidden before it is stored or sent. Messages from before stay as they are.
+- A preview starts no program that a repository names, also not through Git LFS, a submodule, a local remote or an extension.
+- **A backup can have a password**, and a few can be kept on the computer. Without the password nobody can open it.
+- **Make a backup** under Settings, System: one file with apps, chats, projects, records, extensions and history. It is put back into a data folder where nothing was made yet. Stored keys, sign-in passwords and addresses are asked for again, automations are off, and each app needs approval again.
 - The owner of the computer can set a new password for another person.
 - After the interface ended, the page says so at once (BUG-073).
 - **Propose a correction** on the page of a failed run. Where the run recorded that a limit stopped it, the draft needs no AI. Otherwise the chosen assistant is asked. You see what changes, apply it and approve it again.

@@ -2,7 +2,7 @@
 name: code-reviewer
 group: Quality
 access: test
-model: inherit
+model: sonnet
 use: Use after every significant implementation, by somebody who did not write it. Reads the change and the code around it.
 owns:
 rules:

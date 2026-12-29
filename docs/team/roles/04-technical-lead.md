@@ -2,7 +2,7 @@
 name: technical-lead
 group: Architecture
 access: read
-model: inherit
+model: sonnet
 use: Use to cut a large designed change into tasks with owners, order and contracts. The main session does the coordinating itself.
 owns:
   - "docs/team/**"

@@ -2,7 +2,7 @@
 name: automation-engineer
 group: Engineering
 access: write
-model: inherit
+model: sonnet
 use: Use for the executor, triggers, schedules, retries, recovery and n8n.
 owns:
   - "src/infinexa/engine/**"

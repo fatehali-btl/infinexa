@@ -2,6 +2,7 @@
 
 import re
 import threading
+import time
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -13,18 +14,25 @@ from infinexa.domain.capabilities import CATALOGUE
 from infinexa.domain.workflow import Step
 from infinexa.kernel.status import Status
 
-# Settings of a repository that make Git start a program, and values that are usual and harmless: Git LFS, and a helper that is installed with Git.
+# Settings of a repository that make Git, or the Git LFS that it starts, start a program. And values that are usual and harmless: Git LFS itself, and
+# a helper that is installed with Git.
 _STARTS = re.compile(
     r'core\.(?:sshcommand|gitproxy|askpass|alternaterefscommand)|credential\.(?:.*\.)?helper|filter\..*\.(?:clean|smudge|process)'
-    r'|diff\.(?:external|.*\.(?:command|textconv))|remote\..*\.(?:uploadpack|vcs)|gpg\.(?:.*\.)?program',
+    r'|lfs\.(?:extension|customtransfer)\..*|lfs\.(?:.*\.)?standalonetransferagent|merge\..*\.driver'
+    r'|alias\.credential-.*'
+    r'|diff\.(?:external|.*\.(?:command|textconv))|remote\..*\.(?:uploadpack|receivepack|vcs)|gpg\.(?:.*\.)?program',
     re.IGNORECASE | re.DOTALL,
 )
 _USUAL = {
     'filter': re.compile(r'git-lfs (?:clean|smudge|filter-process)(?: --skip)?(?: -- %f)?|"?git-crypt"? (?:clean|smudge)'),
-    'credential': re.compile(r'[a-z][a-z-]*|cache --timeout=\d+|!gh auth git-credential'),
+    'credential': re.compile(r'manager(?:-core)?|wincred|store|cache(?: --timeout=\d+)?|osxkeychain|libsecret|!gh auth git-credential'),
     # Another key for this repository. Nothing that could name a program for the connection.
     'core': re.compile(r'ssh(?: -i "?[\w./~:\\-]+"?| -o IdentitiesOnly=yes)*'),
 }
+
+
+# How many repositories a preview follows from the one that was named.
+_OTHERS = 20
 
 
 def branches(folder: str, stop: threading.Event | None = None, seconds: float = 10) -> dict[str, Any]:
@@ -56,20 +64,38 @@ def preview(step: Step, report: Callable[[object], None], stop: threading.Event 
         return Status.PREVIEW
     from infinexa.agent.operations import operation
 
-    if step.capability.startswith('git.'):
-        task.looks = True
-        _no_programs(task)
+    task.looks, task.before_git = True, _no_programs
     return Status(operation(step.capability)(task, action, True) or Status.PREVIEW)
 
 
-def _no_programs(task: Task) -> None:
-    """Refuses a look into a repository whose own settings name programs that Git would start. They were approved by nobody."""
+def _no_programs(task: Task, seen: set[Path] | None = None) -> None:
+    """Refuses a look into a repository whose own settings name programs that Git would start. They were approved by nobody.
+
+    Git reads the settings of a submodule too, so each one is looked at in the same way."""
+    seen = set() if seen is None else seen
+    if task.folder.resolve() in seen:
+        return
+    seen.add(task.folder.resolve())
+    if len(seen) > _OTHERS:
+        raise ValueError('This repository leads to too many others to look into them all, so there is no preview.')
     told = task.git('config', '--show-scope', '-z', '--list').split('\0')
     for scope, one in zip(told[::2], told[1::2], strict=False):
         key, _, value = one.partition('\n')
         usual = _USUAL.get(key.split('.')[0].lower())
         if scope.strip() in ('local', 'worktree') and _STARTS.fullmatch(key) and value and not (usual and usual.fullmatch(value)):
-            raise ValueError(f'The settings of this repository name a program of their own ({key}), and a preview starts none. Look at .git/config first.')
+            raise ValueError(
+                f'The settings of this repository name a program of their own ({key}), and a preview starts none. Look at .git/config in {task.folder} first.'
+            )
+    for other in _others(task):
+        beside = Task(other, task.stop, max(1, task.deadline - time.monotonic()), task.log)
+        beside.looks, beside.env = True, {'GIT_CEILING_DIRECTORIES': str(other.parent)}
+        _no_programs(beside, seen)
+
+
+def _others(task: Task) -> list[Path]:
+    """The submodules that are there. Remotes need no look: a preview does not ask one that is a folder, see Task.git."""
+    found = [task.folder / line.split('\t', 1)[1] for line in task.git('ls-files', '--stage', '-z').split('\0') if line.startswith('160000 ')]
+    return [f for f in found if f.is_dir() and (f / '.git').exists()]
 
 
 def parameters(step: Step) -> dict[str, Any]:

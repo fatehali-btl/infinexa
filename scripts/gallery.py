@@ -40,6 +40,7 @@ TESTS = (
     'rows',
     'corrections',
     'backup',
+    'sealed',
     'long',
     'starts',
     'recovery',

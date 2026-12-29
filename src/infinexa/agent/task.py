@@ -74,6 +74,8 @@ class Task:
         self.env: dict[str, str] = {}
         # Only a look, before anybody approved something: Git fetches nothing for it and runs no hook.
         self.looks = False
+        # Asked once before Git is used, whoever uses it: an action of ours or one of an extension.
+        self.before_git: Callable[[Task], None] | None = None
         # Values handed on, by the names that the capability declares.
         self.data: dict[str, Any] = {}
         # The run and step this belongs to. Empty in a preview.
@@ -149,12 +151,19 @@ class Task:
         binary = installed('git')
         if not binary:
             raise ValueError('Git is unavailable. Install Git from git-scm.com.')
+        if ask := self.before_git:
+            self.before_git = None
+            try:
+                ask(self)
+            except BaseException:
+                self.before_git = ask
+                raise
         look = []
         if self.looks:
             look = ['-c', f'core.hooksPath={os.devnull}']
             # A repository can be set up so that Git fetches a missing commit by itself, and starts a program of the repository's choice for it.
-            # An old Git knows only the first name.
-            self.env |= {'GIT_ALLOW_PROTOCOL': 'http:https:ssh:git:file' if args[0] == 'ls-remote' else 'none', 'GIT_NO_LAZY_FETCH': '1'}
+            # An old Git knows only the first name. A remote that is a folder is not asked either: Git would read that folder's settings and run what they name.
+            self.env |= {'GIT_ALLOW_PROTOCOL': 'http:https:ssh:git' if args[0] == 'ls-remote' else 'none', 'GIT_NO_LAZY_FETCH': '1'}
         return self.command(
             [
                 binary,

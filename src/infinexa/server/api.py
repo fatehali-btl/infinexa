@@ -22,11 +22,12 @@ from typing import Annotated, Any
 from urllib.parse import quote, urlsplit
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, StreamingResponse
 from pydantic import BaseModel, ConfigDict
 from pydantic import Field as Entry
-from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
+from starlette.types import Receive, Scope, Send
 
 from infinexa import __version__, brand
 from infinexa.ai.providers import Billing, ConsentNeeded, ProviderError
@@ -49,7 +50,7 @@ from infinexa.kernel import desktop
 from infinexa.kernel.itself import build, command
 from infinexa.kernel.link import PAGE_HEADER
 from infinexa.kernel.redaction import clean
-from infinexa.persistence import backups
+from infinexa.persistence import backups, sealed
 from infinexa.persistence.conversations import Message
 from infinexa.persistence.people import Member, People
 from infinexa.server import computer, data_api, projects_api
@@ -90,6 +91,22 @@ class TemplateName(_Body):
 class Login(_Body):
     name: str = Entry(max_length=80)
     password: str = Entry(max_length=200)
+
+
+class Sealing(_Body):
+    """The length is checked elsewhere, because an answer about a wrong field repeats its value."""
+
+    password: str | None = None
+
+
+class _Once(FileResponse):
+    """A file that is gone afterwards, also when the browser gave up in between."""
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        try:
+            await super().__call__(scope, receive, send)
+        finally:
+            shutil.rmtree(Path(self.path).parent, ignore_errors=True)
 
 
 class Draft(_Body):
@@ -304,6 +321,13 @@ def create(host: Host) -> FastAPI:
 
     for kind, status in ((AgentGone, 503), (PermissionError, 403), (ValueError, 400), (FileNotFoundError, 404), (OSError, 400), (ProviderError, 400)):
         app.add_exception_handler(kind, problem(status))
+
+    async def misshapen(request: Request, error: Exception) -> JSONResponse:
+        # Without the value: it can be a password in the wrong place.
+        found = error.errors() if isinstance(error, RequestValidationError) else []
+        return JSONResponse({'detail': [{'loc': [str(x) for x in e['loc']], 'msg': clean(e['msg']), 'type': e['type']} for e in found]}, 422)
+
+    app.add_exception_handler(RequestValidationError, misshapen)
 
     async def fault(request: Request, error: Exception) -> JSONResponse:
         log.error('Request %s failed', request.url.path, exc_info=error)
@@ -1195,7 +1219,7 @@ def create(host: Host) -> FastAPI:
         # The background process empties this folder of what a crash left behind.
         work = services.root / 'work'
         work.mkdir(exist_ok=True)
-        return tempfile.mkdtemp(prefix='studio-', dir=work)
+        return tempfile.mkdtemp(prefix=backups.WORK, dir=work)
 
     @app.get('/api/backup')
     def backup_state(who: Member = manage) -> dict:
@@ -1206,38 +1230,77 @@ def create(host: Host) -> FastAPI:
             'waiting': backups.waiting(root),
             'agreed': backups.agreed(root),
             'problem': backups.problem(root),
+            # A file with a password that was sent and waits for it.
+            'locked': backups.locked(root),
+            # Why no password is possible on this computer, or ''.
+            'no_password': sealed.missing(),
+            'kept': backups.kept(root),
         }
 
     @app.post('/api/backup')
-    def make_backup(who: Member = manage) -> FileResponse:
+    def make_backup(body: Sealing | None = None, who: Member = manage) -> FileResponse:
         owner_only(who)
+        password = body.password if body else None
         folder = Path(room_for_file())
         try:
-            backups.make(services.root, folder / 'backup.zip')
+            backups.make(services.root, folder / 'backup.zip', password)
         except BaseException:
             shutil.rmtree(folder, ignore_errors=True)
             raise
         services.database.audit('Backup made', who.name)
-        name = f'{brand.NAME}-backup-{time.strftime("%Y-%m-%d")}.zip'
-        gone = BackgroundTask(shutil.rmtree, folder, ignore_errors=True)
-        return FileResponse(folder / 'backup.zip', filename=name, media_type='application/zip', background=gone)
+        name = f'{brand.NAME}-backup-{time.strftime("%Y-%m-%d")}{".zip" if password is None else sealed.ENDING}'
+        return _Once(folder / 'backup.zip', filename=name, media_type='application/zip' if password is None else 'application/octet-stream')
+
+    def newest() -> int:
+        """How many of those that stay here are kept. 0 is all."""
+        chosen = services.settings.get('preferences').get('device', {}).get('privacy.keep_backups', 'always')
+        return int(chosen) if str(chosen).isdecimal() else 0
+
+    @app.post('/api/backup/kept')
+    def keep_backup(body: Sealing, who: Member = manage) -> dict:
+        """Make one that stays on this computer."""
+        owner_only(who)
+        made = backups.keep(services.root, body.password, newest())
+        services.database.audit('Backup made', f'{who.name}: {made["name"]}')
+        for name in made['removed']:
+            services.database.audit('Old backup deleted', name)
+        return made
+
+    @app.get('/api/backup/kept/{name}')
+    def kept_backup(name: str, who: Member = manage) -> FileResponse:
+        owner_only(who)
+        return FileResponse(backups.kept_file(services.root, name), filename=name, media_type='application/octet-stream')
+
+    @app.delete('/api/backup/kept/{name}')
+    def remove_backup(name: str, who: Member = manage) -> dict:
+        owner_only(who)
+        backups.remove(services.root, name)
+        services.database.audit('Backup deleted', f'{who.name}: {name}')
+        return {}
 
     @app.post('/api/backup/file')
     async def read_backup(request: Request, who: Member = manage) -> dict:
-        """Look at a backup and keep it. Nothing changes before the person agrees and the program starts again."""
+        """Look at a backup and keep it. Nothing changes before the person agrees and the program starts again. One with a password waits for that."""
         owner_only(who)
         folder = Path(room_for_file())
         try:
             size = 0
-            with (folder / 'backup.zip').open('wb') as out:
+            backups.need_room(folder, int(request.headers.get('content-length', 0)))
+            with backups.enough_room(), (folder / 'backup.zip').open('wb') as out:
                 async for part in request.stream():
                     size += len(part)
                     if size > backups.LARGEST:
                         raise ValueError('This is too large.')
                     out.write(part)
-            return await run_in_threadpool(backups.check, services.root, folder / 'backup.zip')
+            return await run_in_threadpool(backups.receive, services.root, folder / 'backup.zip')
         finally:
             shutil.rmtree(folder, ignore_errors=True)
+
+    @app.post('/api/backup/open')
+    def open_backup(body: Sealing, who: Member = manage) -> dict:
+        """The password for the file that waits. It is sent in the body, because addresses are written down in many places."""
+        owner_only(who)
+        return backups.unlock(services.root, body.password or '')
 
     @app.delete('/api/backup/file')
     def drop_backup(who: Member = manage) -> dict:

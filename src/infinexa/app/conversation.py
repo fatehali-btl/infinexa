@@ -297,7 +297,7 @@ class Conversation:
             except (BadApp, ValueError):
                 flow = None  # Too little is filled in. The conversation itself still tells the story.
         # An answer that was stopped before its first word has no text, and providers refuse an empty turn.
-        turns = [Turn(m.role, with_files(m) or '(This answer was stopped before its first word.)') for m in messages]
+        turns = [Turn(m.role, with_files(m) or '(This answer was stopped before its first word.)', bool(m.extra.get('pinned'))) for m in messages]
         tell, step = partial(self.answers.tell, live), partial(self.answers.step, live)
         answer = planner.answer(provider, settings.get('model'), turns, flow, tell, live.stop, known.text(), draft[0] if draft else None, step)
         if answer.app:

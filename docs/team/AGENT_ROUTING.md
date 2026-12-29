@@ -1,6 +1,6 @@
 # Which agents a task needs
 
-`python scripts/team.py for <files>` names the owners and who has to look at a change. The numbers count the lead and are a guide, not a duty. Never all twenty.
+`python scripts/team.py for <files>` names the owners and who has to look at a change. The numbers count the lead and are a guide, not a duty. Never all twenty, and two or three at a time: [Models and effort](../engineering/47-models-and-effort.md).
 
 | Change | Agents | Together |
 |---|---|---|

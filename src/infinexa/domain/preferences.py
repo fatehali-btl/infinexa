@@ -113,6 +113,10 @@ PREFERENCES = (
     Preference('privacy.keep_chats', 'Privacy', 'Keep chats', 'Older chats are deleted once a day. Pinned ones stay.', 'choice', 'always',
         (('always', 'For ever'), ('365', 'One year'), ('90', '90 days'), ('30', '30 days')), scopes=('device',), words='retention delete conversations',
         section='What is kept'),
+    Preference('privacy.keep_backups', 'Privacy', 'Keep backups on this computer',
+        'Older ones that this program made here are deleted after a new one was checked. Files of your own stay.', 'choice', 'always',
+        (('always', 'All'), ('10', 'The newest 10'), ('5', 'The newest 5'), ('3', 'The newest 3')), scopes=('device',), words='retention delete copies',
+        section='What is kept'),
     Preference('security.hours', 'Privacy', 'Sign out after', 'Hours without any use of the interface.', 'number', 12, low=1, high=168, scopes=('device',),
         words='session timeout expire', section='Signing in'),
     Preference('developer.on', 'Developer', 'Developer mode', 'Shows the tools for making extensions on the Extensions page.', 'flag', False, scopes=('user',),
@@ -154,6 +158,18 @@ def chosen(everything: dict[str, Any], place: str, key: str, value: Any) -> dict
     """All preferences with one of them changed at one place. None takes the choice back."""
     here = {k: v for k, v in everything.get(place, {}).items() if k != key}
     return everything | {place: here if value is None else here | {key: value}}
+
+
+def fitting(everything: Any) -> dict[str, dict[str, Any]]:
+    """Preferences from a file that anybody may have written, without what no person could have chosen here."""
+    good: dict[str, dict[str, Any]] = {}
+    for place, values in everything.items() if isinstance(everything, dict) else ():
+        for key, value in values.items() if isinstance(values, dict) else ():
+            try:
+                good.setdefault(place, {})[key] = check(key, value)
+            except (ValueError, TypeError):
+                continue
+    return good
 
 
 def of_project(stored: dict[str, dict[str, Any]], project: str) -> dict[str, Any]:

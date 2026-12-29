@@ -111,6 +111,17 @@ class Conversations:
         rows = self._database.read('select id,role,text,extra,created from messages where conversation=? order by id', ident)
         return [Message(r[0], r[1], r[2], json.loads(r[3]), r[4]) for r in rows]
 
+    def pin(self, ident: str, message: int, on: bool) -> None:
+        """Keep what a person said in mind for the whole chat, or no longer."""
+        # A number that the database cannot hold is the number of no message.
+        message = message if 0 < message < 2**62 else 0
+        with self._database.write() as c:
+            row = c.execute("select extra from messages where conversation=? and id=? and role='user'", (ident, message)).fetchone()
+            if row is None:
+                raise ValueError('This message is not there any more.')
+            extra = {k: v for k, v in json.loads(row[0]).items() if k != 'pinned'} | ({'pinned': True} if on else {})
+            c.execute('update messages set extra=? where id=?', (json.dumps(extra, ensure_ascii=False), message))
+
     def cut(self, ident: str, message: int) -> None:
         """Forget a message and all after it, to ask again or differently."""
         with self._database.write() as c:
