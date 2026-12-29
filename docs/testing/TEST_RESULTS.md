@@ -1,4 +1,4 @@
-# Test results, 2026-12-28
+# Test results, 2026-12-29
 
 Windows 11 (10.0.26300), 24 cores, 32 GB, Python 3.12.10, Node 24.15, Edge, n8n 2.49.9. Version 0.5.0, Infinexa, run with
 `scripts/check.py all --live` and `scripts/check.py package`, out of sight.
@@ -7,12 +7,12 @@ Windows 11 (10.0.26300), 24 cores, 32 GB, Python 3.12.10, Node 24.15, Edge, n8n 
 
 | Result | Number | What |
 |---|---|---|
-| Passed | 1096 Python, 99 browser, the unit tests of the interface | `check.py all` on 2026-12-29. The live tests of n8n and the package ran last on 2026-12-28 |
+| Passed | 1115 Python, 100 browser, the unit tests of the interface | `task.py check` (`check.py all`) for BUG-120 on 2026-12-29. The separate live n8n run passed 18 tests. The package last ran on 2026-12-28 |
 | Failed | 0 in the final run | While the guard was added, one full run had a failed test and two errors. All came from the new tests: a guard thread outlived its test, and a log was read before it was there. Fixed; the 18 tests of the guard then passed three times in a row, and all Python tests again. The browser tests had passed in that run, and only tests and documents changed afterwards. Earlier: While the name was changed, the installer check failed in two of five runs (BUG-040, older than the change). Fixed; then 9 of 9 runs passed, 6 of them two at a time. A full run of the browser tests had 4 failures: three because a scheduled task of this computer emptied Temp under the running servers (they have another folder now), one was BUG-042, fixed. Two browser tests failed once while a build ran beside them, and passed afterwards. In the last full run one of three real n8n ended by itself without a message, which failed 2 of the 16 live tests; the cause is not known. The next three runs passed completely, and the test names the exit code now. Before: On 2026-12-28 `test_the_repository_journey` failed once under load (BUG-036) and the installer check once (BUG-037). Both causes were fixed. The first has a test that fails without the fix; for the second the check now holds a file of a leftover folder. Earlier: Found on the way and fixed: an overlapping table and covered navigation on a phone, a build that could not rename its folder while a scanner held it |
 | Skipped | 0 | |
 | Blocked | – | Live AI, real business accounts, a second computer, PostgreSQL, Tauri, signature, clean computer, macOS, Linux: [BLOCKERS](../progress/BLOCKERS.md) |
 | Simulated | Part of the above | The AI model that designs and changes apps in `test_data.py` and `test_ai.py`, the MCP server in `test_mcp.py` and `mcp.spec.ts`, service desk, Jira, the outside sites that n8n calls |
-| Live verified | 16 of 16, also after the guard was added. Before: three times in a row, after one run with 14 | A real n8n. Real Git, files, processes, SQLite, HTTP and Edge in the other tests |
+| Live verified | 18 of 18 on 2026-12-29 | A real n8n. Real Git, files, processes, SQLite, HTTP and Edge in the other tests |
 | Pending interactive verification | IV-1 to IV-11 | [INTERACTIVE](INTERACTIVE.md). None was done |
 
 ## Kinds of app generation
@@ -26,6 +26,8 @@ Windows 11 (10.0.26300), 24 cores, 32 GB, Python 3.12.10, Node 24.15, Edge, n8n 
 | Real model, second round | Claude Code (Pro subscription, no key). "Keep my downloads folder tidy." gave a draft and a question. The follow-up added a step and a schedule. The app was saved and found again by a new server. Email, which is not available, was refused in words. Streaming and stopping work. Run by hand from `.work/accept`, once in this form |
 
 ## Other checks
+
+BUG-120: the reported Pylance errors in `test_mcp.py` and `test_n8n_live.py` were reproduced with pyright (33 errors); after repair, the routine pyright check includes both files and reports none. The targeted MCP and extension run passed 34 tests; architecture passed 22. Independent `code-reviewer` and `functional-qa` agents, both using their sonnet role model through the subscription, passed the review. QA independently reproduced the baseline and passed 31 MCP/live n8n tests and 21 extension tests. No assertions were removed. No package or interactive checks ran for this test-fixture repair.
 
 | Check | Result |
 |---|---|

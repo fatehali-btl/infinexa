@@ -5,7 +5,7 @@ lives on in its tests, the [changelog](../progress/CHANGELOG.md) and Git. Everyt
 
 Kinds: feature, change, fault, ui, upkeep. Priorities P0 to P4: [COLLABORATION](../team/COLLABORATION.md#states-of-a-task). BLOCK numbers: [BLOCKERS](../progress/BLOCKERS.md).
 
-Next free numbers: TASK-384, BUG-120 <!-- next -->
+Next free numbers: TASK-384, BUG-121 <!-- next -->
 
 | ID | Kind | Prio | What | Accepted when | State |
 |---|---|---|---|---|---|

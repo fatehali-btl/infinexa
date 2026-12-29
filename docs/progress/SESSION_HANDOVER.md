@@ -8,7 +8,7 @@ committed and pushed without asking again. The skill `work` goes through the [ba
 `dist` holds the checked build `28c156e73935`, which is older than migrations 7 and 8. The owner's computer still has `5de145be0521`; a copy is in `.work/builds`. Migration 6 is in the build in `dist`, so it
 stays. Migrations 7 and 8 may be changed until a build with them is given to somebody. The open question is whether a real model can design good apps ([ADR-011](../decisions/ADR-011-records.md)).
 
-**TASK-318 is in work and not committed.** The code, the table `domain/engines.py`, `tests/test_engines.py`, the live test `test_rows_in_a_workflow_of_n8n` (passed with the real n8n) and the documents are in the working tree. Still to do, in this order: the reviews by the role agents `code-reviewer` and `functional-qa` (the mark is in `python scripts/task.py state`), then `python scripts/task.py check`, then `python scripts/task.py done TASK-318`, then commit and push. The roles are found by name only from a session that began in `D:\Utilities\Infinexa`.
+**BUG-120:** the MCP and live n8n test fixtures now have compatible handler signatures, explicit server types and checks before optional values are used. Workflow owners use the enum, and the MCP log callback accepts objects. Both test files are included in the routine pyright check, with the scripts import path. The 33 reported errors were reproduced before the repair; pyright now reports none. Current checks and reviews are in `python scripts/task.py state` and [TEST_RESULTS](../testing/TEST_RESULTS.md). TASK-318 was already committed before this session.
 
 **Worth knowing**
 

@@ -34,11 +34,12 @@ class Notes(ThreadingHTTPServer):
 
 
 class _Handler(BaseHTTPRequestHandler):
-    def log_message(self, *args):
+    def log_message(self, format: str, *args: object) -> None:
         pass
 
     def do_POST(self):
         server = self.server
+        assert isinstance(server, Notes)
         message = json.loads(self.rfile.read(int(self.headers['Content-Length'])))
         server.keys.append(self.headers.get('Authorization', ''))
         method, params = message['method'], message.get('params', {})
@@ -67,6 +68,7 @@ class _Handler(BaseHTTPRequestHandler):
         self._answer(200, {'jsonrpc': '2.0', 'id': message['id'], 'result': result})
 
     def _answer(self, status, body, session=''):
+        assert isinstance(self.server, Notes)
         data = b'' if body is None else json.dumps(body).encode()
         stream = self.server.stream and status == 200 and data
         if stream:
@@ -116,7 +118,7 @@ def run(studio, dry=False, **values):
     capability = CATALOGUE['mcp.team-notes/search_notes']
     logged: list[str] = []
     task = Task.__new__(Task)
-    task.data, task.log, task.check = {}, logged.append, lambda: None
+    task.data, task.log, task.check = {}, lambda message: logged.append(str(message)), lambda: None
     task.deadline = 10**12
     task.secrets = lambda extension, name: studio.services.vault.get(f'extension:{extension}:{name}')
     declared.run(capability, task, values, dry)

@@ -40,6 +40,7 @@ def n8n():
     instance = DevN8n(PROJECT / '.work' / f'n8n-tests-{number}', free_ports(15790 + 200 * number))
     instance.start()
     yield instance
+    assert instance.process is not None
     ended = instance.process.poll()
     instance.stop()
     assert ended is None, f'n8n ended by itself with {ended}, so the tests after that say nothing about our side.'
@@ -77,15 +78,20 @@ def services():
             self.end_headers()
             self.wfile.write(b'{"key":"SIM-1"}')
 
-        def log_message(self, *args):
+        def log_message(self, format: str, *args: object) -> None:
             pass
 
-    server = HTTPServer(('127.0.0.1', 0), Handler)
+    class Server(HTTPServer):
+        received: list[tuple[str, object]]
+        url: str
+
+    server = Server(('127.0.0.1', 0), Handler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
     server.received = received
     server.url = f'http://127.0.0.1:{server.server_address[1]}'
     yield server
     server.shutdown()
+    server.server_close()
 
 
 def start(agent, workflow, key='k', files=()):
@@ -119,6 +125,7 @@ def test_every_node_of_the_catalogue_exists_in_this_version():
         entry[0].update(versions)
         entry[1].update(c['name'] for c in node.get('credentials', []))
     for capability in N8N:
+        assert capability.node is not None, capability.id
         versions, credentials = known[capability.node.type]
         assert capability.node.version in versions, capability.id
         assert not capability.node.credential or capability.node.credential in credentials, capability.id
@@ -130,7 +137,7 @@ def test_1_five_repositories(agent, tmp_path):
         'clean': repository(repos, 'clean'), 'current': repository(repos, 'current', ahead=False), 'dirty': repository(repos, 'dirty', dirty=True),
         'conflict': repository(repos, 'conflict', conflict=True), 'gone': repository(repos, 'gone'),
     }  # fmt: skip
-    plan = Workflow(name='Merge', owner='n8n', steps=tuple(merge_step(n, p) for n, p in folders.items()), on_failure='continue')
+    plan = Workflow(name='Merge', owner=Owner.N8N, steps=tuple(merge_step(n, p) for n, p in folders.items()), on_failure='continue')
     head = git(folders['conflict'], 'rev-parse', 'feature')
     (repos / 'gone.git').rename(repos / 'moved.git')
     run = start(agent, plan)
@@ -148,7 +155,7 @@ def test_2_n8n_keeps_the_schedule_of_a_backup(agent, tmp_path):
     copies.mkdir()
     (source / 'a.txt').write_text('a')
     step = Step(id='backup', capability='files.backup', params={'folder': str(source), 'destination': str(copies), 'keep': 2})
-    saved = approved(agent.executor, Workflow(name='Backup', owner='n8n', trigger=ScheduleTrigger(cron='* * * * *'), steps=(step,)))
+    saved = approved(agent.executor, Workflow(name='Backup', owner=Owner.N8N, trigger=ScheduleTrigger(cron='* * * * *'), steps=(step,)))
     agent.n8n.publish(saved)
     run = wait_for(lambda: next(iter(agent.executor.runs.recent(5, saved.id)), None), 75, 'the schedule of n8n')
     assert run.reason == 'Schedule'
@@ -168,7 +175,7 @@ def test_3_a_file_arrives(agent, tmp_path):
         Step(id='check', capability='files.check_table', params={'columns': 'Name'}, files_from='trigger'),
         Step(id='move', capability='files.move', params={'folder': str(done)}, after=('check',), files_from='check'),
     )
-    saved = approved(agent.executor, Workflow(name='Arrivals', owner='n8n', trigger=FileTrigger(folder=str(inbox), pattern='*.csv'), steps=steps))
+    saved = approved(agent.executor, Workflow(name='Arrivals', owner=Owner.N8N, trigger=FileTrigger(folder=str(inbox), pattern='*.csv'), steps=steps))
     time.sleep(2)
     (inbox / 'new.csv').write_text('Name\nA\n')
     run = wait_for(lambda: next(iter(agent.executor.runs.recent(5, saved.id)), None), 20, 'the file')
@@ -187,7 +194,7 @@ def test_4_a_simulated_mail_becomes_a_ticket_and_a_message(agent, services, tmp_
         Step(id='ticket', capability='http.request', params={'url': services.url + '/jira', 'body': body('New exception')}, after=('analyse',)),
         Step(id='tell', capability='http.request', params={'url': services.url + '/teams', 'body': body('Ticket prepared')}, after=('ticket',)),
     )
-    plan = Workflow(name='Exceptions', owner='n8n', trigger=FileTrigger(folder=str(mail), pattern='*.eml'), steps=steps)
+    plan = Workflow(name='Exceptions', owner=Owner.N8N, trigger=FileTrigger(folder=str(mail), pattern='*.eml'), steps=steps)
     assert owner_for(plan) == 'n8n'
     run = start(agent, plan, files=[str(mail / 'exception.eml')])
     assert finished(agent.executor, run).state is RunState.COMPLETED
@@ -201,7 +208,7 @@ def test_the_real_connector_creates_an_issue_in_a_simulated_site(agent, services
     account = client.create_credential(f'Test {site}', f'{site}Api', {'server': services.url, 'accessToken': 'test-value', **user})
     try:
         params = {'owner': 'team', 'repository': 'shop', 'title': 'Backup failed', 'description': 'No space left'}
-        run = start(agent, Workflow(name=site, owner='n8n', steps=(Step(id='issue', capability=f'{site}.create_issue', params=params),)))
+        run = start(agent, Workflow(name=site, owner=Owner.N8N, steps=(Step(id='issue', capability=f'{site}.create_issue', params=params),)))
         assert finished(agent.executor, run).state is RunState.COMPLETED, agent.executor.runs.steps(run)
         assert len(services.received) == 1
         path, body = services.received[0]
@@ -218,7 +225,7 @@ def test_the_result_of_a_step_reaches_a_message(agent, services, tmp_path):
         Step(id='find', capability='files.find', params={'folder': str(tmp_path), 'pattern': '*.txt'}),
         Step(id='tell', capability='http.request', params={'url': services.url + '/teams', 'body': '[[find]]'}, after=('find',)),
     )
-    run = start(agent, Workflow(name='Report', owner='n8n', steps=steps))
+    run = start(agent, Workflow(name='Report', owner=Owner.N8N, steps=steps))
     # The detail is plain text and not JSON, so n8n refuses the body. It must fail loudly and send nothing.
     assert finished(agent.executor, run).state is RunState.ATTENTION
     assert states(agent, run)['tell'] is Status.FAILED and not services.received
@@ -230,7 +237,7 @@ def test_a_failure_takes_the_other_way(agent, services, tmp_path):
         script(tmp_path, 'open("next.txt","w")', 'next', after=('bad',)),
         script(tmp_path, 'open("rescue.txt","w")', 'rescue', after=('bad',), when='failure'),
     )
-    run = start(agent, Workflow(name='Branch', owner='n8n', steps=steps))
+    run = start(agent, Workflow(name='Branch', owner=Owner.N8N, steps=steps))
     assert finished(agent.executor, run).state is RunState.ATTENTION
     found = states(agent, run)
     assert found['bad'] is Status.FAILED and found['rescue'] is Status.COMPLETED
@@ -239,14 +246,14 @@ def test_a_failure_takes_the_other_way(agent, services, tmp_path):
 
 def test_a_failed_n8n_step_is_reported(agent, services):
     step = Step(id='send', capability='http.request', params={'url': services.url + '/broken', 'body': '{}'})
-    run = start(agent, Workflow(name='Broken', owner='n8n', steps=(step,)))
+    run = start(agent, Workflow(name='Broken', owner=Owner.N8N, steps=(step,)))
     result = finished(agent.executor, run)
     assert result.state is RunState.ATTENTION
     assert '500' in agent.executor.runs.step(run, 'send').detail
 
 
 def test_a_repeated_webhook_has_no_second_effect(agent, n8n, tmp_path):
-    saved = approved(agent.executor, Workflow(name='Once', owner='n8n', steps=(script(tmp_path, 'open("n.txt","a").write("x")'),)))
+    saved = approved(agent.executor, Workflow(name='Once', owner=Owner.N8N, steps=(script(tmp_path, 'open("n.txt","a").write("x")'),)))
     run = agent.n8n.start(saved, 'test', 'k', [])
     finished(agent.executor, run)
     path = agent.executor.workflows.link(saved.id)['path']
@@ -257,7 +264,7 @@ def test_a_repeated_webhook_has_no_second_effect(agent, n8n, tmp_path):
 
 
 def test_a_stranger_cannot_start_or_call(agent, n8n, tmp_path):
-    saved = approved(agent.executor, Workflow(name='Closed', owner='n8n', steps=(script(tmp_path, 'open("n.txt","w")'),)))
+    saved = approved(agent.executor, Workflow(name='Closed', owner=Owner.N8N, steps=(script(tmp_path, 'open("n.txt","w")'),)))
     agent.n8n.publish(saved)
     path = agent.executor.workflows.link(saved.id)['path']
     assert httpx.post(f'{n8n.address}/webhook/{path}', json={'run': ''}).status_code == 403
@@ -272,7 +279,7 @@ def test_a_stranger_cannot_start_or_call(agent, n8n, tmp_path):
 
 
 def test_editing_in_n8n_cannot_change_what_happens_here(agent, tmp_path):
-    saved = approved(agent.executor, Workflow(name='Safe', owner='n8n', steps=(script(tmp_path, 'open("n.txt","w")'),)))
+    saved = approved(agent.executor, Workflow(name='Safe', owner=Owner.N8N, steps=(script(tmp_path, 'open("n.txt","w")'),)))
     agent.n8n.publish(saved)
     body = agent.n8n.client().api('GET', f'/workflows/{agent.executor.workflows.link(saved.id)["external"]}')
     # No setting of a local step and no secret is in n8n.
@@ -283,7 +290,7 @@ def test_editing_in_n8n_cannot_change_what_happens_here(agent, tmp_path):
 
 def test_cancel_ends_the_script_and_the_execution(agent, tmp_path):
     steps = (script(tmp_path, 'import time\nopen("on.txt","w").close()\ntime.sleep(60)'), script(tmp_path, 'open("second.txt","w")', 'second', after=('go',)))
-    run = start(agent, Workflow(name='Long', owner='n8n', steps=steps))
+    run = start(agent, Workflow(name='Long', owner=Owner.N8N, steps=steps))
     wait_for((tmp_path / 'on.txt').exists, 20, 'the script')
     began = time.monotonic()
     agent.n8n.cancel(run)
@@ -299,7 +306,7 @@ def test_zz_n8n_goes_away_and_comes_back(agent, n8n, tmp_path):
     other.mkdir()
     slow = 'import time\nopen("n.txt","a").write("x")\ntime.sleep(3)'
     saved = approved(
-        agent.executor, Workflow(name='Cut', owner='n8n', steps=(script(place, slow), script(place, 'open("second.txt","w")', 'second', after=('go',))))
+        agent.executor, Workflow(name='Cut', owner=Owner.N8N, steps=(script(place, slow), script(place, 'open("second.txt","w")', 'second', after=('go',))))
     )
     run = agent.n8n.start(saved, 'test', 'k1', [])
     wait_for((place / 'n.txt').exists, 20, 'the script')
@@ -323,17 +330,17 @@ def test_an_app_of_either_engine_can_be_a_step_of_the_other(agent, services, tmp
     """The run of the other app belongs to its own engine. What became of it, and a stop, go through."""
     executor = agent.executor
     send = Step(id='send', capability='http.request', params={'url': services.url + '/x', 'body': '{"a": 1}'})
-    there = approved(executor, Workflow(name='There', owner='n8n', steps=(send,)))
+    there = approved(executor, Workflow(name='There', owner=Owner.N8N, steps=(send,)))
     here = approved(executor, Workflow(name='Here', steps=(script(tmp_path, 'open("n.txt","a").write("x")'),)))
     step = lambda other: Step(id='do', capability='app.run', params={'app': other.id})  # noqa: E731
     from_here = approved(executor, Workflow(name='From here', steps=(step(there),)))
-    from_there = approved(executor, Workflow(name='From there', owner='n8n', steps=(step(here),)))
+    from_there = approved(executor, Workflow(name='From there', owner=Owner.N8N, steps=(step(here),)))
     one, two = agent.local.start(from_here, 'test', 'a', []), agent.n8n.start(from_there, 'test', 'b', [])
     assert finished(executor, one, 60).state is RunState.COMPLETED
     assert finished(executor, two, 60).state is RunState.COMPLETED
     assert services.received == [('/x', {'a': 1})]
     assert (tmp_path / 'n.txt').read_text() == 'x'
-    slow = approved(executor, Workflow(name='Slow', owner='n8n', steps=(script(tmp_path, 'import time; open("on.txt","w"); time.sleep(60)'),)))
+    slow = approved(executor, Workflow(name='Slow', owner=Owner.N8N, steps=(script(tmp_path, 'import time; open("on.txt","w"); time.sleep(60)'),)))
     run = agent.local.start(approved(executor, Workflow(name='Stopped', steps=(step(slow),))), 'test', 'c', [])
     wait_for((tmp_path / 'on.txt').exists, 30)
     agent.local.cancel(run)
@@ -352,7 +359,9 @@ def test_rows_in_a_workflow_of_n8n(agent, services, tmp_path):
     folder.mkdir()
     for name in ('a', 'c', 'd'):
         book = openpyxl.Workbook()
-        book.active.append(['Name'])
+        sheet = book.active
+        assert sheet is not None
+        sheet.append(['Name'])
         book.save(folder / f'{name}.xlsx')
     # A file that only claims to be a spreadsheet makes the check of its row fail.
     (folder / 'b.xlsx').write_text('not a workbook')

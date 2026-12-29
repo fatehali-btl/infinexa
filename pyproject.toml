@@ -68,7 +68,8 @@ ignore = [
 quote-style = "single"
 
 [tool.pyright]
-include = ["src"]
+include = ["src", "tests/test_mcp.py", "tests/test_n8n_live.py"]
+extraPaths = ["src", "tests", "scripts"]
 pythonVersion = "3.12"
 typeCheckingMode = "standard"
 venvPath = "."
