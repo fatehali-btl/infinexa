@@ -8,6 +8,15 @@ committed and pushed without asking again. The skill `work` goes through the [ba
 `dist` holds the checked build `28c156e73935`, which is older than migrations 7 and 8. The owner's computer still has `5de145be0521`; a copy is in `.work/builds`. Migration 6 is in the build in `dist`, so it
 stays. Migrations 7 and 8 may be changed until a build with them is given to somebody. The open question is whether a real model can design good apps ([ADR-011](../decisions/ADR-011-records.md)).
 
+**TASK-318 is planned and not begun: no code yet.** Take this part out when it is done.
+
+- The limits of n8n are single `if`s in `domain/validation.py` (`_step`, `_found`, `_over`), one in `N8nEngine.start` (no going on with a run), and the planner is not told of them (`ai/planner.py`, `instructions`).
+- One small table in `domain`, for each engine: several steps before one, `found` and `empty`, a step for each row, going on with a run. Validation, planner and engines read it. A test compares it with what both engines really do.
+- Rows: a step on this computer already runs for each row through `/gateway/step`, because `Executor.run_step` does it. Only the check on `workflow.owner` in `_over` is in the way. A step of n8n itself
+  (`runs_on == 'n8n'`) still cannot. In `compiler.py` the time that n8n waits is that of one row: it has to fit all rows (`most`).
+- The engine follows from the steps (`owner_for`). A change of it is to be named in `differences` and in the review, with what the app can no longer do, before anybody approves.
+- A live test in `test_n8n_live.py`: rows in a workflow of n8n, one that fails, and more rows than allowed. n8n is installed in `.runtime/n8n`.
+
 **Worth knowing**
 
 - Agents run with the model of their role, two or three at a time ([rule](../engineering/47-models-and-effort.md)). `python scripts/usage.py` measures what a session used, and shows a model that is not the one of the role.
