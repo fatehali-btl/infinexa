@@ -9,7 +9,6 @@ Next free numbers: TASK-368, BUG-100 <!-- next -->
 
 | ID | Kind | Prio | What | Accepted when | State |
 |---|---|---|---|---|---|
-| TASK-318 | change | P2 | What each engine can do, in one table that the planner reads, and rows in n8n | A test compares the table with the engines. Nothing changes the engine by itself | Open |
 | TASK-310 | feature | P2 | Related chats | Found without AI, and never one that the person may not see | Open |
 | TASK-311 | feature | P2 | Files in records | Limits on size and kind, in the backup as well, gone with the record | Open |
 | TASK-352 | feature | P2 | What of the platform is public: borders, ways of use, packages, versions, licences. [All about it](PLATFORM_REQUIREMENTS.md#the-tasks) | The decision names every public object and what stays private. Every dependency has its licence and says whether it may be passed on | Open |

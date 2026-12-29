@@ -20,6 +20,7 @@ Business services through an n8n of the user, without depending on it.
 - Node types, versions and fields come from the installed n8n, checked by `test_n8n_live.py`.
 - n8n is not included and not bundled ([ADR-002](../decisions/ADR-002-n8n-licence.md)).
 - The key of n8n is in the vault and never leaves the server.
+- What n8n and this computer each can do with a workflow is one table, `domain/engines.py`. Validation, the planner and the engine read it. A new limit goes there and into `tests/test_engines.py`.
 
 ## Recommended
 

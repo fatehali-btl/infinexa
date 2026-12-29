@@ -15,6 +15,7 @@ from pydantic import Field as Entry
 from infinexa.domain import data as records
 from infinexa.domain import formula
 from infinexa.domain.capabilities import CATALOGUE, UNAVAILABLE, WAITING, Capability, Param
+from infinexa.domain.engines import remote
 from infinexa.domain.validation import MENTION, ROW
 from infinexa.domain.workflow import (
     FROM_TRIGGER,
@@ -929,6 +930,8 @@ def differences(old: tuple[App, dict], new: tuple[App, dict]) -> list[str]:
         found.append('When it starts')
     if (a.on_failure, a.parallel) != (b.on_failure, b.parallel):
         found.append('How steps depend on each other')
+    if remote(a.steps) != remote(b.steps):
+        found.append('It runs in n8n now, and no longer on this computer.' if remote(b.steps) else 'It runs on this computer now, and no longer in n8n.')
     return found
 
 

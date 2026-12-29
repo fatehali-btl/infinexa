@@ -16,7 +16,7 @@ used the real thing on this computer. **Blocked**: waits for something that only
 | 5 Infinexa AI everywhere | In progress | Beside every page and as a page, one chat, knows page, app, run and project. Answers why a run failed without AI | Live AI with the new context. Related chats |
 | 6 Orchestration | Verified | Answers appear as they are written, with what is really being done, stop at once, kept after a break, a loss of the connection and a restart. Approval, progress and result in the chat. Tried with Claude Code | The other providers only against a simulated server |
 | 7 Apps and records | Verified with written definitions | [ADR-011](../decisions/ADR-011-records.md) | Files in records, steps that are started by a record |
-| 8 Workflows and skills | In progress | Builder, conditions, parallel steps, tries, time limits, trying one step, versions, an app after another one, a step for each row that a person entered (at most 40), own templates, an app as a step of another one, a step for each row or file that was found, an app started by a record | For each row in a workflow of n8n |
+| 8 Workflows and skills | In progress | Builder, conditions, parallel steps, tries, time limits, trying one step, versions, an app after another one, a step for each row that a person entered (at most 40), own templates, an app as a step of another one, a step for each row or file that was found, an app started by a record | In n8n a run cannot go on from where it stopped, and a step of n8n cannot run for each row |
 | 9 Extensions | Verified against test services | Manifest, permissions, versions, way back, OpenAPI, MCP over HTTP | MCP with a sign-in |
 | 10 Recovery | Verified | States, reasons, trying again without repeating, and a person says what became of an unknown result. A failed run proposes a correction | The correction with a live AI |
 | 11 Suggestions | Verified | Off until wanted, with a reason, accept, decline, later | More kinds of patterns |
@@ -31,7 +31,7 @@ A stage says what belongs together. Which task is next, the [backlog](BACKLOG.md
 
 | Stage | Milestone | A person can then | Tasks |
 |---|---|---|---|
-| 1 | Platform: borders | Nothing new. What comes later stays separable | TASK-318, 352, 353 |
+| 1 | Platform: borders | Nothing new. What comes later stays separable | TASK-352, 353 |
 | 2 | **Infinexa Hub — Extensibility and Intelligence Ecosystem** | Make a skill, install one package with many things, find all of it in one place | TASK-332 to 336, 339, 350 |
 | 3 | **Infinexa Platform SDK and Embedded Automation** | Use Infinexa from another program, with its own people and actions | TASK-354 to 358 |
 | 4 | Hub: agents, knowledge, connections, and tools for developers | Make an own agent, ask own documents, make and share packages in a company | TASK-337, 338, 340 to 349, 365 |

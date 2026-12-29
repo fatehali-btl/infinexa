@@ -242,7 +242,12 @@ def test_what_makes_no_sense_is_refused(tmp_path):
     assert 'only of the step it follows' in problems(ok, tell().model_copy(update={'after': ()}))
     assert 'does not find rows or files' in problems(Step(id='find', capability='git.status', params={'folder': str(tmp_path)}), tell())
     assert 'takes nothing from a row' in problems(ok, each('do', 'app.run', app='x'))
-    assert 'n8n' in problems(ok, tell(), owner='n8n')
+    # In n8n a step on this computer still runs for each row; a step of n8n itself does not, because n8n would be told only its name.
+    assert problems(ok, tell(), owner='n8n') == ''
+    web = Step(
+        id='send', capability='http.request', params={'url': 'https://example.com', 'method': 'POST', 'body': '{}'}, after=('find',), over='find', most=10
+    )
+    assert 'cannot run for each row' in problems(ok, web, owner='n8n')
     assert 'does not exist' in problems(ok, each('copy', 'files.copy', folder=f'{tmp_path}\\[[row.name]]'))
     read = Step(id='read', capability='files.read_rows', params={'columns': 'A'}, after=('find',), files_from='find')
     assert 'these rows are no files' in problems(ok, read, each('copy', 'files.copy', 'read', folder=str(tmp_path)))

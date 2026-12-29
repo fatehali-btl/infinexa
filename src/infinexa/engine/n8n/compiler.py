@@ -82,7 +82,8 @@ def compile_workflow(ident: str, version: int, workflow: Workflow, target: Targe
         capability = CATALOGUE[step.capability]
         if capability.node is None:
             body = f'={{{{ JSON.stringify({{ run: $("{BEGIN}").first().json.run, step: "{step.id}", execution: $execution.id }}) }}}}'
-            call(step.id, 'step', body, step.timeout + MARGIN, at)
+            # A step for each row is one request, so n8n waits as long as all of its rows may take.
+            call(step.id, 'step', body, step.timeout * (step.most if step.over else 1) + MARGIN, at)
             if children[step.id]:
                 # The agent answers with ok or not ok. This node turns that into two ways to go on.
                 add(f'{step.id} ok', 'n8n-nodes-base.if', 2, _is_ok(step.id), (at[0] + 220, at[1]))

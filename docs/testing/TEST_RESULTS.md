@@ -246,3 +246,9 @@ So trust was not the whole cause. The documentation, as far as it was read throu
 
 Third start, on `45b5468`, with the guard as a hook of the project: **passed**. `git stash` and the write to `src/` were refused with their reasons, the write below `.work` went through, and both agents ran at the same time.
 This is `claude -p`. In the desktop session that built it, the agents could not be called by name, because it began before them.
+
+## TASK-318: the limits of each engine in one table
+
+2026-12-29. `tests/test_engines.py` compares the table in `domain/engines.py` with what validation and the n8n engine refuse, and checks that the planner is told the same. `tests/test_n8n_live.py::test_rows_in_a_workflow_of_n8n` ran against the real n8n 2.49.9: a step on this computer runs for each row of a workflow of n8n; one row fails (an unreadable spreadsheet) and the others still run; with more rows than allowed nothing is checked. `tests/test_found_rows.py` now says the rule of the table.
+
+Not verified: a step of n8n itself for each row (refused by design); going on with an n8n run (refused by design, the table says so).

@@ -10,6 +10,8 @@ from urllib.parse import urlsplit
 from infinexa import brand
 from infinexa.agent.executor import Executor
 from infinexa.domain.capabilities import CATALOGUE
+from infinexa.domain.engines import LIMITS
+from infinexa.domain.workflow import Owner
 from infinexa.engine.n8n.client import N8nClient, N8nError
 from infinexa.engine.n8n.compiler import Target, compile_workflow
 from infinexa.engine.port import EngineUnavailable, Health, OutcomeUnknown
@@ -125,7 +127,7 @@ class N8nEngine:
             self._executor.workflows.set_link(ident, link['version'], link['external'], link['path'], False)
 
     def start(self, saved: Saved, reason: str, start_key: str, files: list[str], retry: str = '', given: dict[str, Any] | None = None) -> str:
-        if retry:
+        if retry and not LIMITS[Owner.N8N].going_on:
             raise ValueError('n8n cannot go on with an earlier run. Run the automation as a whole.')
         workflow = self._executor.check_approval(saved.id, saved.version)
         client = self.client()

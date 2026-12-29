@@ -19,7 +19,7 @@ The order is in the [ROADMAP](ROADMAP.md), how it is built today in [EXTENSIONS]
 | REQ-205 | MCP servers: find, connect, sign in, tools, permissions, settings, diagnosis | Partly | HTTP with a key, tools listed and agreed to, a changed tool is not called | Sign-in, choice of single tools, lists and objects as input, diagnosis | TASK-312, 338 |
 | REQ-206 | Tools and actions with typed inputs and outputs, risk and permission | Verified | The catalogue, and one description for each action (`app/discovery.py`) | – | – |
 | REQ-207 | Own AI agents: instructions, model, tools, knowledge, permissions | New | The assistant is one and the same everywhere | Everything | TASK-340 |
-| REQ-208 | Workflows: used again, nested, conditions, triggers, policies for running | Partly | Nested apps, conditions, tries, time limits, a step for each row | Rows in n8n, waiting for a busy folder, one policy for runs that overlap | TASK-318, 111, 345 |
+| REQ-208 | Workflows: used again, nested, conditions, triggers, policies for running | Partly | Nested apps, conditions, tries, time limits, a step for each row, rows in n8n | Waiting for a busy folder, one policy for runs that overlap | TASK-111, 345 |
 | REQ-209 | Templates for apps and workflows | Verified | Included ones, own ones, and those that an extension brings | – | – |
 | REQ-210 | Parts of an interface that are declared, checked and used again | Partly | Seven kinds of blocks, fixed in the program | Parts that a package brings | TASK-344 |
 | REQ-211 | Triggers: time, file, system, record, app, webhook, outside service | Partly | Time, files, commits, sign-in, records, another app, a call with a key | Email and webhook from outside, triggers that a package brings | TASK-104, 343 |

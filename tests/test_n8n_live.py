@@ -18,7 +18,7 @@ from helpers import approved, finished, git, merge_step, repository, wait_for
 from infinexa.agent.process import Agent
 from infinexa.domain.capabilities import N8N
 from infinexa.domain.validation import owner_for, validate
-from infinexa.domain.workflow import FileTrigger, ScheduleTrigger, Step, Workflow
+from infinexa.domain.workflow import FileTrigger, Owner, ScheduleTrigger, Step, Workflow
 from infinexa.engine.n8n.adapter import GATEWAY, WEBHOOK
 from infinexa.engine.port import EngineUnavailable
 from infinexa.kernel.link import HEADER
@@ -339,3 +339,48 @@ def test_an_app_of_either_engine_can_be_a_step_of_the_other(agent, services, tmp
     agent.local.cancel(run)
     assert finished(executor, run, 40).state is RunState.CANCELLED
     assert executor.runs.inner(run, 'do').state is RunState.CANCELLED
+
+
+def test_rows_in_a_workflow_of_n8n(agent, services, tmp_path):
+    """A step on this computer runs for each row that a workflow of n8n sends it.
+
+    One row fails and the others still run. More rows than allowed are refused before the first.
+    """
+    import openpyxl
+
+    folder = tmp_path / 'rows'
+    folder.mkdir()
+    for name in ('a', 'c', 'd'):
+        book = openpyxl.Workbook()
+        book.active.append(['Name'])
+        book.save(folder / f'{name}.xlsx')
+    # A file that only claims to be a spreadsheet makes the check of its row fail.
+    (folder / 'b.xlsx').write_text('not a workbook')
+    finding = Step(id='find', capability='files.find', params={'folder': str(folder), 'scope': 'This folder', 'pattern': '*.xlsx', 'minimumMB': 0})
+    each = Step(id='each', capability='files.check_table', params={'columns': 'Name'}, after=('find',), over='find', most=4)
+    send = Step(
+        id='send',
+        capability='http.request',
+        params={'url': f'{services.url}/ticket', 'method': 'POST', 'body': '{"done": true}'},
+        after=('each',),
+        when='always',
+    )
+    flow = Workflow(name='Rows', steps=(finding, each, send), on_failure='continue')
+    flow = flow.model_copy(update={'owner': owner_for(flow)})
+    assert flow.owner is Owner.N8N
+
+    run = start(agent, flow, 'rows-1')
+    assert finished(agent.executor, run, 180).state is RunState.ATTENTION
+    assert states(agent, run)['each'] is Status.FAILED
+    assert any(path == '/ticket' for path, _ in services.received), 'a step after the rows still runs'
+    rows = {r.title: r.state for r in agent.executor.runs.rows(run, 'each').get('each', [])}
+    assert rows == {'a.xlsx': Status.COMPLETED, 'b.xlsx': Status.FAILED, 'c.xlsx': Status.COMPLETED, 'd.xlsx': Status.COMPLETED}, rows
+
+    # Five files are more than the two that this step may run for, so not one of them is checked.
+    (folder / 'e.xlsx').write_bytes((folder / 'a.xlsx').read_bytes())
+    smaller = flow.model_copy(update={'steps': (finding, each.model_copy(update={'most': 2}), send)})
+    run = start(agent, smaller, 'rows-2')
+    assert finished(agent.executor, run, 180).state is RunState.ATTENTION
+    assert states(agent, run)['each'] is Status.FAILED
+    assert 'Nothing was done' in agent.executor.runs.step(run, 'each').detail
+    assert agent.executor.runs.rows(run, 'each').get('each', []) == [], 'no row is checked when there are too many of them'

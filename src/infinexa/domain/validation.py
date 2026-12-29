@@ -7,6 +7,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from infinexa.domain.capabilities import CATALOGUE, OTHER_APP, SEVERITY, UNAVAILABLE, Capability, Param, Risk
+from infinexa.domain.engines import LIMITS, remote
 from infinexa.domain.workflow import FROM_TRIGGER, FileTrigger, GitTrigger, Owner, RecordTrigger, RunTrigger, ScheduleTrigger, Step, Workflow
 from infinexa.kernel.redaction import clean
 from infinexa.scheduling import calendar
@@ -75,8 +76,7 @@ def risks(workflow: Workflow) -> list[Risk]:
 
 def owner_for(workflow: Workflow) -> Owner:
     """The engine that a workflow needs. Work on this computer alone never needs n8n."""
-    remote = any(CATALOGUE[s.capability].runs_on == 'n8n' for s in workflow.steps if s.capability in CATALOGUE)
-    return Owner.N8N if remote else workflow.owner
+    return Owner.N8N if remote(workflow.steps) else workflow.owner
 
 
 def _trigger(workflow: Workflow, check_resources: bool) -> list[Problem]:
@@ -137,7 +137,7 @@ def _step(workflow: Workflow, step: Step, check_resources: bool) -> list[Problem
         found.append(Problem(f'{capability.title} needs a connection to n8n.', step.id))
     if step.when in ('found', 'empty'):
         found += _found(workflow, step)
-    if workflow.owner is Owner.N8N and len(step.after) > 1:
+    if not LIMITS[workflow.owner].several_before and len(step.after) > 1:
         found.append(Problem('In n8n a step can follow only one other step.', step.id))
     if step.retries and not capability.repeatable:
         found.append(Problem(f'{capability.title} changes something, so it is never repeated by itself.', step.id, 'retries'))
@@ -156,7 +156,7 @@ def _step(workflow: Workflow, step: Step, check_resources: bool) -> list[Problem
 
 
 def _found(workflow: Workflow, step: Step) -> list[Problem]:
-    if workflow.owner is Owner.N8N:
+    if not LIMITS[workflow.owner].on_found:
         return [Problem('In a workflow of n8n a step cannot depend on whether files were found.', step.id, 'when')]
     givers = [CATALOGUE[s.capability].gives_files for s in workflow.steps if s.id in step.after and s.capability in CATALOGUE]
     return [] if givers and all(givers) else [Problem('Only a step that finds or makes files can be asked whether there were any.', step.id, 'when')]
@@ -187,8 +187,11 @@ def values_of(workflow: Workflow, source: str) -> set[str]:
 
 def _over(workflow: Workflow, step: Step, capability: Capability) -> list[Problem]:
     """A step that runs for each row or file that was found."""
-    if workflow.owner is Owner.N8N or capability.runs_on == 'n8n':
+    limits = LIMITS[workflow.owner]
+    if not limits.each_row or (capability.runs_on == 'n8n' and not limits.each_row_service):
         return [Problem('In a workflow of n8n a step cannot run for each row that was found.', step.id, 'over')]
+    if workflow.owner is Owner.N8N and step.over == FROM_TRIGGER:
+        return [Problem('In a workflow of n8n the rows come from a step before it, not from the trigger.', step.id, 'over')]
     if step.capability == OTHER_APP:
         return [Problem('Another app takes nothing from a row, so it cannot run for each of them.', step.id, 'over')]
     if step.over != FROM_TRIGGER and step.over not in step.after:
