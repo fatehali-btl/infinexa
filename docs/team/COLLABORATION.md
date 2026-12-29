@@ -32,7 +32,7 @@ Stages that a change does not need are left out: [AGENT_ROUTING](AGENT_ROUTING.m
 5. While `check.py all` runs, nobody writes. Only one agent at a time runs browser tests or a full run.
 6. `release` when an agent is done. The lead reads the difference, joins it and runs the whole.
 
-The guard reads commands. It keeps an agent within its task and is no sandbox.
+The guard reads commands. It keeps an agent within its task and is no sandbox. It runs only when the trust of this very folder was accepted in Claude Code (BUG-097). Without that, nothing refuses anything: look at what an agent changed.
 
 ## Handing over
 

@@ -212,3 +212,16 @@ The full check on the final state (`check.py all`): 1,010 Python and 97 browser 
 | The assistant knows the page, the app and the run, and answers why a run failed | `projects.spec.ts`, `test_projects.py` |
 
 Missing: the assistant beside a page does not get the record that is open or the configuration (TASK-320), and there is no answer to “Show me what changed” (TASK-321). Not verified: a form for missing details and an unsent draft after a reload in the browser.
+
+## The agents called by their names
+
+2026-12-29, one start of `claude -p` with the subscription, allowed by the owner.
+
+| Check | Result |
+|---|---|
+| The 20 roles are found by name, two run at the same time | Passed |
+| The guard refuses `git stash` and a write to `src/` | **Failed.** Neither was refused. No stash came into being; the written test file was removed |
+| The guard itself, asked directly with the same two commands | Refuses both |
+
+Cause, from the documentation of Claude Code and the settings of this computer: hooks in an agent file run only in a folder whose trust was accepted, a parent folder is not enough, and `claude -p` does not count. The folder above is trusted, this one is not. Not tried again since.
+The alias `sonnet` ran as `claude-sonnet-5-5` in that run.

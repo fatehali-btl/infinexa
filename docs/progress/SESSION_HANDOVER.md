@@ -11,7 +11,7 @@ The live conversation and the pictures of every change ([sprint](../sdlc/CURRENT
 **Worth knowing**
 
 - Agents run with the model of their role, two or three at a time ([rule](../engineering/47-models-and-effort.md)). `python scripts/usage.py` measures what a session used. The weekly limit of the subscription was at 83 % on 2026-12-29, after TASK-317 was pushed (`1b9aed3`).
-- Still waiting for a yes of the owner: one start of `claude -p` (subscription, Haiku) that shows whether the agents are found by name and the guard refuses. The command of the first try lacked `--` before the prompt.
+- The agents are found by name. Their guard does not run yet: the owner has to accept the trust of this folder once (`claude` started in it). Then one new try, with a new yes of the owner (BUG-097).
 
 - Work goes through [the team](../team/COLLABORATION.md). A session finds the agents by name only when `.claude/agents` was there at its start. Try that first and write the result into [TEST_RESULTS](../testing/TEST_RESULTS.md#task-309-with-the-team).
 - The folder is `D:\Utilities\Infinexa` since 2026-12-28. `dist/AutoPilotStudioNext` is the old program of 0.4; ask the owner before it is deleted.
