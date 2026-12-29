@@ -198,3 +198,17 @@ in 51 of 140 with other words. What must always count belongs in a pinned messag
 Backup: 1.2 GB of data became 684 MB sealed, with a peak of 177 MB of memory; make, check and put back took 52, 12 and 9 seconds (measured by `database-engineer`). Not tried: the built program, Linux and macOS, a really full drive.
 
 The full check on the final state (`check.py all`): 1,010 Python and 97 browser tests passed, types and style were clean.
+
+## TASK-316, first pass
+
+2026-12-29, after `1b9aed3`. The list of the owner was held against the tests by searching them. The tests named here passed in the full check above; nothing was run again, and no live model was asked.
+
+| Point | Tested by |
+|---|---|
+| Words arrive while the model writes, stop, lost connection, scrolling, two chats at once, change a message, ask again | `streaming.spec.ts` |
+| Code coloured and copied, a folder along, rename, pin and find a chat | `chat.spec.ts` |
+| Approval, progress and result in the chat; the panel beside a page; phone | `streaming.spec.ts`, `projects.spec.ts`, `place.spec.ts` |
+| Width of the lists can be changed | `workspace.spec.ts`, for the list of chats |
+| The assistant knows the page, the app and the run, and answers why a run failed | `projects.spec.ts`, `test_projects.py` |
+
+Missing: the assistant beside a page does not get the record that is open or the configuration (TASK-320), and there is no answer to “Show me what changed” (TASK-321). Not verified: a form for missing details and an unsent draft after a reload in the browser.

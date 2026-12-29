@@ -6,11 +6,12 @@
 The live conversation and the pictures of every change ([sprint](../sdlc/CURRENT_SPRINT.md)). Projects, scoped memory, the assistant beside every page, finding what is there, own templates, unknown results, the way back for data. All checks passed, see [TEST_RESULTS](../testing/TEST_RESULTS.md#workspace-evolution-2026-12-28).
 `dist` holds the checked build `28c156e73935`, which is older than TASK-302, 303, 305, 306, 307, 308, 309, 313, 314, 315 and 317. The owner's computer still has `5de145be0521`; a copy is in `.work/builds`.
 
-**To continue.** `git status`, then TASK-316 in the [backlog](../sdlc/BACKLOG.md). Migration 6 is in the build in `dist`, so it stays. Migrations 7 and 8 may be changed until a build with them is given to somebody. The open question is whether a real model can design good apps ([ADR-011](../decisions/ADR-011-records.md)).
+**To continue.** `git status`, then the two points of TASK-316 to verify, TASK-320 and 321 in the [backlog](../sdlc/BACKLOG.md). Migration 6 is in the build in `dist`, so it stays. Migrations 7 and 8 may be changed until a build with them is given to somebody. The open question is whether a real model can design good apps ([ADR-011](../decisions/ADR-011-records.md)).
 
 **Worth knowing**
 
-- Agents run with the model of their role, two or three at a time ([rule](../engineering/47-models-and-effort.md)). `python scripts/usage.py` measures what a session used. The weekly limit of the subscription was at 81 % on 2026-12-29.
+- Agents run with the model of their role, two or three at a time ([rule](../engineering/47-models-and-effort.md)). `python scripts/usage.py` measures what a session used. The weekly limit of the subscription was at 83 % on 2026-12-29, after TASK-317 was pushed (`1b9aed3`).
+- Still waiting for a yes of the owner: one start of `claude -p` (subscription, Haiku) that shows whether the agents are found by name and the guard refuses. The command of the first try lacked `--` before the prompt.
 
 - Work goes through [the team](../team/COLLABORATION.md). A session finds the agents by name only when `.claude/agents` was there at its start. Try that first and write the result into [TEST_RESULTS](../testing/TEST_RESULTS.md#task-309-with-the-team).
 - The folder is `D:\Utilities\Infinexa` since 2026-12-28. `dist/AutoPilotStudioNext` is the old program of 0.4; ask the owner before it is deleted.
