@@ -1,6 +1,6 @@
 # What to run after a change
 
-`python scripts/task.py check` runs all tests, and n8n and the package too when the changed files ask for them.
+`python scripts/task.py check` runs all tests, and by the changed files also n8n, the package and the measured limits (`check.py speed`). What it needs and cannot run it reports as blocked.
 
 `.\dev.ps1 test` always (a few minutes, out of sight; `unit`, `integration` or `ui` for work in between). In addition:
 

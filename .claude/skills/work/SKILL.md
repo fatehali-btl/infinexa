@@ -13,10 +13,12 @@ You are the lead. Go round this circle until the owner stops you, nothing is ope
 3. **Build.** A small change you make yourself. For a larger one call the roles of [AGENT_ROUTING](../../../docs/team/AGENT_ROUTING.md), each with its own part, two or three at a time. Give goal,
    files, what is known and how it is checked, not the whole story. `team.py claim` before two write. The rules: `python scripts/rules.py for <files>`. The simplest thing that does it is right:
    nothing for later, and what the change makes needless goes with it.
-4. **Review** by the roles that `python scripts/team.py for changed` names, never by who wrote it. Repair what they find, let them look at the repair only, then `task.py review <role> pass`.
+4. **Review** by the roles that `python scripts/team.py for changed` names, called by their names with the ID and the mark of `task.py state`. The gate reads their answers from what Claude Code wrote down;
+   nobody can enter one. Repair what they find, then let the same agent look at the repair with the new mark. Are the roles not there by name, the session has another folder: move it here.
 5. **Look whether everything still works as before**, last, because any change afterwards counts as unchecked: `task.py check`. A test that fails is explained before it runs again. What a person sees
    also gets new pictures.
-6. **Close.** Changelog in one line when a user notices it. `task.py done <ID>`, commit with the ID in the first line, push, `python scripts/clean.py --delete`. Then 1.
+6. **Close.** Changelog in one line when a user notices it. `task.py done <ID>`, commit with the ID in the first line and the lines that it prints at the end, push, `python scripts/clean.py --delete`. Then 1.
+   A check that could not run is blocked and not passed: make it possible, or `done <ID> --blocked` with a task for it in the backlog.
 
 Something new that anybody notices becomes a task at once with the skill `create-task` and is not mixed into this one. P0 and P1 come next.
 

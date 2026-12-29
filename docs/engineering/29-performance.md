@@ -18,7 +18,7 @@ It feels immediate and does not slow the computer down.
 - Nothing in the interface waits for the network, Git, files or a model without showing it.
 - Heavy libraries load where they are used, not at the start.
 - Changes reach the page through one stream of events, and only the data that changed is asked for again.
-- Measure before and after a change that is meant to be faster.
+- Measure before and after a change that is meant to be faster. For what runs, stores, draws or streams `task.py check` measures by itself, against the limits in `scripts/benchmark.py`.
 
 ## Recommended
 

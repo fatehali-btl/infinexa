@@ -28,6 +28,6 @@ Verified: used for real by a test or by hand. Tested: passed against simulated s
 | Own desktop window (Tauri) | Blocked. A window of Edge or Chrome is used |
 | Tests | [TEST_RESULTS](../testing/TEST_RESULTS.md) |
 | Known defects | Every BUG in the [backlog](../sdlc/BACKLOG.md). None is P0 or P1 |
-| Git | Everything is on `main` and pushed |
+| Git | `python scripts/task.py next` says it |
 
 What is missing for a release: [BLOCKERS](BLOCKERS.md) and the [backlog](../sdlc/BACKLOG.md). All gaps: [GAP_MATRIX](../sdlc/GAP_MATRIX.md). Next: [NEXT_STEPS](NEXT_STEPS.md).

@@ -1,0 +1,3 @@
+#!/bin/sh
+# Code reaches main only through the gate. scripts/task.py says what is missing.
+exec .venv/Scripts/python.exe scripts/task.py hook

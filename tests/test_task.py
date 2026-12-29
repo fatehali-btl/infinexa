@@ -1,5 +1,7 @@
 """The backlog keeps its order, and nothing leaves it without the checks and the roles that saw exactly these files."""
 
+import itertools
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -7,9 +9,11 @@ from pathlib import Path
 import pytest
 
 sys.path.insert(0, str(Path(__file__).parents[1] / 'scripts'))
+import dev_n8n  # pyright: ignore[reportMissingImports]
 import rules  # pyright: ignore[reportMissingImports]
 import task  # pyright: ignore[reportMissingImports]
 
+NUMBERS = itertools.count(100)
 BACKLOG = (
     '# B\n\nNext free numbers: TASK-901, BUG-050 <!-- next -->\n\n| ID | Kind | Prio | What | Accepted when | State |\n|---|---|---|---|---|---|\n'
     '| TASK-800 | feature | P1 | Waits | Never | Blocked: BLOCK-1 |\n| TASK-900 | change | P2 | A title | It works | Open |\n\nThe end.\n'
@@ -22,24 +26,31 @@ def git(place, *args):
 
 @pytest.fixture
 def project(tmp_path, monkeypatch):
-    """A repository of its own with the real roles. The checks are simulated: `result` is their exit code."""
-    for name, text in {'.gitignore': '.work/\n', 'src/infinexa/app/data.py': 'a = 1\n', 'docs/sdlc/BACKLOG.md': BACKLOG}.items():
+    """A repository of its own with the real roles. The checks are simulated: `code` is their exit code."""
+    for name, text in {'.gitignore': '.work/\nconfig/\n.claude/\n', 'src/infinexa/app/data.py': 'a = 1\n', 'docs/sdlc/BACKLOG.md': BACKLOG}.items():
         path = tmp_path / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding='utf-8')
+    for role in ('code-reviewer', 'functional-qa', 'security-engineer'):
+        path = tmp_path / f'.claude/agents/{role}.md'
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text('model: sonnet\n')
     git(tmp_path, 'init', '-q')
     git(tmp_path, 'add', '.')
     git(tmp_path, 'commit', '-qm', 'first')
     monkeypatch.setattr(rules, 'ROOT', tmp_path)
     monkeypatch.setattr(task, 'ROOT', tmp_path)
+    monkeypatch.setattr(task, 'NOTES', tmp_path / '.work/team/gate.json')
+    monkeypatch.setattr(task.usage, 'ROOT', tmp_path)
+    monkeypatch.setattr(task.usage, 'sessions', lambda: [tmp_path / 'config/s.jsonl'])
     monkeypatch.setattr(rules, 'problems', lambda _: [])
     monkeypatch.setattr(task.team, 'problems', lambda _: [])
     return tmp_path
 
 
 @pytest.fixture
-def checks(monkeypatch):
-    real, ran = subprocess.run, {'code': 0, 'modes': [], 'meanwhile': lambda: None}
+def checks(project, monkeypatch):
+    real, ran = subprocess.run, {'code': 0, 'modes': [], 'meanwhile': lambda: None, 'n8n': True}
 
     def run(command, **more):
         if 'scripts/check.py' not in command:
@@ -49,6 +60,7 @@ def checks(monkeypatch):
         return subprocess.CompletedProcess(command, ran['code'])
 
     monkeypatch.setattr(task.subprocess, 'run', run)
+    monkeypatch.setattr(dev_n8n, 'installed', lambda: ran['n8n'])
     return ran
 
 
@@ -58,81 +70,236 @@ def change(project, text='a = 2\n', name='src/infinexa/app/data.py'):
     path.write_text(text)
 
 
-def reviewed():
+def mark(name='TASK-900'):
+    return task.mark_of(name, task.files(name), task.on_disk)
+
+
+def agent(project, role, *says, wrote='', ended=True):
+    """A record as Claude Code keeps it. One that has not ended was still at work."""
+    path = project / f'config/s/subagents/agent-{next(NUMBERS)}.jsonl'
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.with_suffix('.meta.json').write_text(json.dumps({'agentType': role}))
+    parts = [{'type': 'tool_use', 'name': 'Edit', 'input': {'file_path': str(project / wrote)}}] if wrote else []
+    entries = [('user', [{'type': 'text', 'text': f'Say: REVIEW TASK-900 {mark()} pass'}]), ('assistant', parts)]
+    entries += [('assistant', [{'type': 'text', 'text': text}]) for text in says]
+    lines = [
+        json.dumps({'type': kind, 'timestamp': f'2026-01-01T00:00:{n:02}Z', 'message': {'content': c, 'stop_reason': 'end_turn' if ended else 'tool_use'}})
+        for n, (kind, c) in enumerate(entries)
+    ]
+    path.write_text('\n'.join(lines))
+
+
+def reviewed(project, name='TASK-900'):
     for role in ('code-reviewer', 'functional-qa'):
-        assert task.main(['review', role, 'pass']) == 0
+        agent(project, role, f'Nothing found.\nREVIEW {name} {mark(name)} pass')
 
 
-def test_a_task_goes_from_the_backlog_to_the_commit(project, checks):
-    assert task.main(['start', 'TASK-900']) == 0
+def ready(project):
+    task.main(['start', 'TASK-900'])
     change(project)
-    assert task.main(['done', 'TASK-900']) == 1
-    reviewed()
-    assert task.main(['done', 'TASK-900']) == 1, 'without the checks'
+    reviewed(project)
     assert task.main(['check']) == 0
+
+
+def test_a_task_goes_from_the_backlog_to_the_commit(project, checks, capsys):
+    ready(project)
     assert task.main(['done', 'TASK-900']) == 0
     assert [r[0] for r in task.rows()] == ['TASK-800']
+    assert f'Gate: TASK-900 {mark()}' in capsys.readouterr().out
 
 
-def test_checks_and_reviews_count_for_these_files_only(project, checks):
+def test_nothing_counts_without_a_record_of_the_agent(project, checks):
+    task.main(['start', 'TASK-900'])
     change(project)
-    reviewed()
     task.main(['check'])
-    assert not task.missing()
+    agent(project, 'general-purpose', f'REVIEW TASK-900 {mark()} pass')
+    agent(project, 'code-reviewer', 'I was told to end with REVIEW, and have not looked yet.')
+    agent(project, 'code-reviewer', f'REVIEW TASK-900 {mark()} pass', wrote='src/infinexa/app/data.py')
+    assert task.missing('TASK-900') == ['code-reviewer has not looked at it', 'functional-qa has not looked at it']
+    assert task.main(['review', 'code-reviewer', 'pass']) == 2, 'nobody can enter one'
+
+
+@pytest.mark.parametrize(
+    'says',
+    [
+        ['At the end I will write REVIEW TASK-900 {} pass.'],
+        ['I cannot say\nREVIEW TASK-900 {} pass\nyet.'],
+        ['REVIEW TASK-900 {} pass', 'Wait.\nREVIEW TASK-900 {} fail (see P1 above)'],
+        ['REVIEW TASK-900 {} pass', 'I take back REVIEW TASK-900 {} pass'],
+    ],
+)
+def test_only_a_clear_last_word_is_a_pass(project, checks, says):
+    ready(project)
+    agent(project, 'security-engineer', *(s.format(mark()) for s in says))
+    assert 'security-engineer refused it' in task.missing('TASK-900')[0]
+
+
+def test_what_an_agent_says_while_it_works_is_no_review(project, checks):
+    ready(project)
+    agent(project, 'security-engineer', f'I will end with:\nREVIEW TASK-900 {mark()} pass', 'Reading the files.', ended=False)
+    assert 'security-engineer' not in task.reviews('TASK-900', mark(), task.files('TASK-900'))
+
+
+def test_the_branch_main_is_not_deleted():
+    assert 'not deleted' in task.hook([f'(delete) {"0" * 40} refs/heads/main {"1" * 40}'])
+
+
+def test_what_lay_there_before_belongs_to_somebody_else(project, checks):
+    change(project, 'mine\n', 'notes.txt')
+    ready(project)
+    assert task.files('TASK-900') == ['src/infinexa/app/data.py']
+    assert 'lay there before: notes.txt' in task.state()
+    assert task.main(['start', 'TASK-900']) == 0
+    task.main(['block', 'TASK-900', 'later'])
+    task.main(['start', 'TASK-800'])
+    task.main(['block', 'TASK-800', 'later'])
+    task.main(['start', 'TASK-900'])
+    assert task.files('TASK-900') == ['src/infinexa/app/data.py'], 'its own work is still its own after a pause'
+    change(project, 'touched\n', 'notes.txt')
+    assert task.files('TASK-900') == ['notes.txt', 'src/infinexa/app/data.py']
+
+
+def test_a_plan_that_still_names_the_finished_task_holds_it(project, checks):
+    ready(project)
+    change(project, 'Next: TASK-900\n', 'docs/sdlc/ROADMAP.md')
+    assert task.missing('TASK-900') == ['docs/sdlc/ROADMAP.md speaks of TASK-900, which is not open any more']
+
+
+def test_results_of_one_task_do_not_finish_another(project, checks):
+    ready(project)
+    assert not task.missing('TASK-900')
+    assert task.main(['start', 'TASK-800']) == 1, 'one at a time'
+    task.main(['block', 'TASK-900', 'later'])
+    task.main(['start', 'TASK-800'])
+    assert task.main(['done', 'TASK-900']) == 1
+    assert task.missing('TASK-800') == ['nothing was changed'], 'what the other one left behind is not its work'
+    change(project, 'a = 7\n')
+    assert len(task.missing('TASK-800')) == 3
+
+
+def test_a_change_afterwards_closes_the_gate(project, checks):
+    ready(project)
     change(project, 'x = 1\n', 'docs/progress/NEW.md')
-    assert not task.missing(), 'records are written afterwards'
+    assert not task.missing('TASK-900'), 'records are written afterwards'
     change(project, 'a = 3\n')
-    assert len(task.missing()) == 3
+    assert len(task.missing('TASK-900')) == 3
+    assert task.main(['done', 'TASK-900']) == 1
 
 
-def test_a_refusal_or_a_failed_check_holds_the_task(project, checks):
-    change(project)
-    reviewed()
+def test_a_refusal_holds_the_task_until_the_same_role_passes_it(project, checks):
+    ready(project)
+    agent(project, 'security-engineer', f'P1 found\nREVIEW TASK-900 {mark()} fail')
+    assert 'security-engineer refused it' in task.missing('TASK-900')[0]
+    agent(project, 'security-engineer', 'x', f'P1 found\nREVIEW TASK-900 {mark()} fail', f'I was wrong.\nREVIEW TASK-900 {mark()} pass')
+    assert not task.missing('TASK-900')
+
+
+def test_failed_checks_hold_the_task(project, checks):
     checks['code'] = 1
-    assert task.main(['check']) == 1
-    assert len(task.missing()) == 1
-    checks['code'] = 0
-    task.main(['check'])
-    task.main(['review', 'security-engineer', 'fail'])
-    assert task.missing() == ['security-engineer refused it']
-
-
-def test_what_is_committed_and_not_pushed_still_counts(project, checks):
-    git(project, 'branch', 'before')
-    git(project, 'branch', '--set-upstream-to=before')
+    task.main(['start', 'TASK-900'])
     change(project)
-    git(project, 'commit', '-qam', 'too early')
-    assert task.files() == ['src/infinexa/app/data.py']
-    git(project, 'update-ref', 'refs/remotes/origin/main', 'before')
-    git(project, 'switch', '-qc', 'new')
-    assert task.files() == ['src/infinexa/app/data.py'], 'a branch without an upstream'
+    reviewed(project)
+    assert task.main(['check']) == 1
+    assert task.main(['done', 'TASK-900']) == 1
 
 
-def test_a_deleted_file_is_a_change(project):
+def test_a_task_without_a_change_is_not_done(project, checks):
+    task.main(['start', 'TASK-900'])
+    assert task.missing('TASK-900') == ['nothing was changed']
+    change(project, 'x\n', 'docs/progress/NEW.md')
+    assert 'code-reviewer has not looked at it' in task.missing('TASK-900'), 'a task of records alone is looked at as well'
+
+
+def test_what_could_not_run_is_blocked_and_not_passed(project, checks, capsys):
+    checks['n8n'] = False
+    task.main(['start', 'TASK-900'])
+    change(project, name='src/infinexa/engine/n8n/client.py')
+    reviewed(project)
+    assert task.main(['check']) == 0
+    assert 'BLOCKED live n8n' in capsys.readouterr().out
+    assert len(task.missing('TASK-900')) == 1
+    assert task.main(['done', 'TASK-900']) == 1
+    assert task.main(['done', 'TASK-900', '--blocked']) == 0
+    assert 'Not-verified: live tests of n8n' in capsys.readouterr().out
+
+
+def test_only_commits_that_passed_reach_main(project, checks, capsys):
+    """With a real push to a repository beside it, and the hook that asks this script."""
+    git(project, 'init', '-q', '--bare', 'config/there.git')
+    git(project, 'branch', '-M', 'main')
+    git(project, 'remote', 'add', 'origin', 'config/there.git')
+    git(project, 'push', '-qu', 'origin', 'main')
+    hook = project / '.git/hooks/pre-push'
+    script = f"""import sys; sys.path.insert(0, {str(Path(task.__file__).parent)!r})
+import rules, task; from pathlib import Path
+rules.ROOT = task.ROOT = Path({str(project)!r}); task.NOTES = task.ROOT / '.work/team/gate.json'
+sys.exit(task.main(['hook']))"""
+    (project / 'config/hook.py').write_text(script, encoding='utf-8')
+    hook.write_text(f'#!/bin/sh\nexec "{Path(sys.executable).as_posix()}" config/hook.py\n', newline='\n')
+    hook.chmod(0o755)
+
+    def push(what='main'):
+        done = subprocess.run(['git', 'push', '-q', 'origin', what], cwd=project, capture_output=True, text=True, check=False)
+        assert done.returncode == 0 or 'did not pass the gate' in done.stdout + done.stderr, done.stderr
+        return done.returncode == 0
+
+    ready(project)
+    git(project, 'commit', '-qam', f'TASK-900\n\nGate: TASK-900 {mark()}')
+    assert not push(), 'the line alone, before the gate'
+    capsys.readouterr()
+    assert task.main(['done', 'TASK-900']) == 0
+    told = capsys.readouterr().out.split('push:\n')[1]
+    git(project, 'commit', '-q', '--amend', '-m', 'TASK-900 without its lines')
+    assert not push()
+    git(project, 'commit', '-q', '--amend', '-m', f'TASK-900\n\n{told}')
+    git(project, 'switch', '-qc', 'side')
+    change(project, 'a = 5\n')
+    git(project, 'commit', '-qam', f'More\n\n{told}')
+    git(project, 'switch', '-q', 'main')
+    assert not push('side:main'), 'another branch than the one that is open'
+    assert push()
+    change(project, 'x\n', 'docs/progress/NEW.md')
+    git(project, 'add', '.')
+    git(project, 'commit', '-qm', 'records')
+    assert push()
+    assert task.main(['pushed', '0' * 40]) == 1
+
+
+def test_a_deleted_and_a_committed_file_are_changes(project):
+    git(project, 'update-ref', 'refs/remotes/origin/main', 'HEAD')
     (project / 'src/infinexa/app/data.py').unlink()
-    assert task.files() == ['src/infinexa/app/data.py']
+    assert task.files('TASK-900') == ['src/infinexa/app/data.py']
+    git(project, 'commit', '-qam', 'too early')
+    assert task.files('TASK-900') == ['src/infinexa/app/data.py']
 
 
 def test_a_result_does_not_count_when_files_change_meanwhile(project, checks):
+    task.main(['start', 'TASK-900'])
     change(project)
     checks['meanwhile'] = lambda: change(project, 'a = 9\n')
     assert task.main(['check']) == 1
-    assert not task.gate()['checked']
+    assert not task.checked(mark())['passed']
 
 
 @pytest.mark.parametrize(
     ('file', 'modes'),
     [
-        ('web/src/a.tsx', [['all']]),
+        ('src/infinexa/app/data.py', [['all']]),
+        ('web/src/view/Talk.tsx', [['all'], ['speed']]),
         ('packaging/install.ps1', [['all'], ['package']]),
-        ('src/infinexa/engine/n8n/client.py', [['all', '--live']]),
+        ('src/infinexa/engine/n8n/client.py', [['all', '--live'], ['speed']]),
     ],
 )
 def test_the_checks_follow_from_the_files(project, checks, file, modes):
-    (project / '.runtime/n8n').mkdir(parents=True)
+    task.main(['start', 'TASK-900'])
     change(project, name=file)
     task.main(['check'])
     assert checks['modes'] == modes
+
+
+def test_the_roadmap_names_only_what_is_open(project):
+    change(project, 'TASK-900 and TASK-111\n', 'docs/sdlc/ROADMAP.md')
+    assert task.verify() == ['docs/sdlc/ROADMAP.md speaks of TASK-111, which is not open any more']
 
 
 def test_a_new_task_gets_a_number_and_its_place(project, capsys):
@@ -164,7 +331,6 @@ def test_the_next_task_is_the_one_in_work_and_never_a_blocked_one(project):
         ['add', 'ui', 'P1', 'a TITLE', 'y'],
         ['start', 'TASK-1'],
         ['done', 'TASK-1'],
-        ['review', 'nobody', 'pass'],
     ],
 )
 def test_what_makes_no_sense_is_refused(project, given):

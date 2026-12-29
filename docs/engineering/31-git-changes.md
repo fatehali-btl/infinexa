@@ -16,7 +16,7 @@ Only what was checked and looked at becomes part of the history, without waiting
 ## Mandatory
 
 - Look at `git status` before you start. Changes you did not make stay as they are.
-- Commit and push after `python scripts/task.py done` allowed it. Nobody has to be asked.
+- Commit and push after `python scripts/task.py done` allowed it, with its lines at the end of the message. Nobody has to be asked. A hook refuses a push to `main` without them, and the first step on GitHub fails.
 - The first line of a commit names its TASK or BUG.
 - After a push, look at the result of the checks on GitHub when it can be reached. A failure there is the next task.
 - A changed file is saved with the line endings that it had.
@@ -27,7 +27,7 @@ Only what was checked and looked at becomes part of the history, without waiting
 
 ## Prohibited
 
-- Changing the history, forcing, or cleaning files that somebody else made
+- Changing the history, forcing, `--no-verify`, or cleaning files that somebody else made
 - Releases, tags and the installed program of the owner without the owner's word
 
 ## Shared components and services

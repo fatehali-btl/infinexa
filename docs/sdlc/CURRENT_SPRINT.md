@@ -25,7 +25,7 @@
 | Backups with a password and kept backups (TASK-317) | Verified on this computer |
 | The chosen record, the settings and what changed, for the assistant beside a page (TASK-316, 320, 321) | Verified with the built-in guide, Tested with a simulated model |
 | The team of 20 roles as real agents ([ADR-015](../decisions/ADR-015-team.md)) | Used for TASK-309. Called by name with `claude -p`, and the guard refused |
-| A gate that opens without a person ([ADR-016](../decisions/ADR-016-gates.md)) | Tested in `test_task.py`. No real task has gone through it yet |
+| A gate that opens without a person ([ADR-016](../decisions/ADR-016-gates.md)) | Tested in `test_task.py` |
 | Next | `python scripts/task.py next`, from the [backlog](BACKLOG.md) |
 
 Sprints 1 to 4 (0.1 to 0.5) are finished, except what waits for a person: TASK-101, 109, 110, 208 and 209 in the [blockers](../progress/BLOCKERS.md).

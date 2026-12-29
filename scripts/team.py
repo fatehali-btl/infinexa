@@ -52,7 +52,11 @@ SECURITY = (
     'src/infinexa/app/conversation.py', 'src/infinexa/agent/executor.py', 'src/infinexa/agent/operations/**', 'src/infinexa/domain/roles.py',
 )  # fmt: skip
 VISIBLE = ('web/src/**',)
-SPEED = ('src/infinexa/persistence/**', 'src/infinexa/scheduling/**', 'src/infinexa/ai/**', 'web/src/studio.tsx', 'web/src/view/Talk.tsx')
+# What runs, stores, draws or streams. scripts/task.py measures it before the commit.
+SPEED = (
+    'src/infinexa/agent/executor.py', 'src/infinexa/engine/**', 'src/infinexa/persistence/**', 'src/infinexa/scheduling/**', 'src/infinexa/ai/**', 'src/infinexa/server/**',
+    'src/infinexa/app/conversation.py', 'web/src/studio.tsx', 'web/src/writing.ts', 'web/src/view/Talk.tsx', 'web/src/view/Surface.tsx', 'web/src/pages/Chat.tsx',
+)  # fmt: skip
 CODE = re.compile(r'(src|web|scripts|packaging)/')
 
 
@@ -146,6 +150,8 @@ Your answer goes to the lead and not to the owner of the product.
 - Do only this task, and start no agents. What else you notice goes into your answer.
 - Run the tests that concern the task. Give back failures with their evidence, never a whole log.
 - After a second failed try of the same kind stop, and say what was tried and what you know.
+- When you are asked for a review of a task: it names what you looked at and what you found, with files and lines. Its last line, alone, is `REVIEW <ID> <mark> pass` or `REVIEW <ID> <mark> fail`, with
+  the mark that the lead gave you. Write that line nowhere else. `fail` when a finding of P0 to P2 is open.
 - Say what you really ran and what it showed. Keep simulated, live, failed and not tried apart. Never report a guess as a fact.
 
 **Your answer** is short: what you did or found, with files and lines, then the checks with their results, then what is open and whom it concerns.
@@ -555,7 +561,7 @@ def simple(role: Role, words: list[str], place: str) -> str:
         return 'The lead writes what is made from the rules, the roles and the settings.'
     if name == 'team.py' and plain[:1] not in ([], ['claims'], ['for'], ['check']):
         return 'Only the lead decides who writes what.'
-    if name == 'task.py' and plain[:1] not in ([], ['next'], ['verify']):
+    if name == 'task.py' and plain[:1] not in ([], ['next'], ['state'], ['verify']):
         return 'Only the lead keeps the backlog and opens the gate. Say in the report what belongs there.'
     if name == 'clean.py' and any(w.startswith('--d') for w in given):
         return 'Only the lead cleans up.'

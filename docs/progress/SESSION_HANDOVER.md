@@ -2,18 +2,17 @@
 
 2026-12-29. Read [STATUS](STATUS.md) first.
 
-**State.** Everything is on `main` and pushed. The owner allowed on 2026-12-28 that finished and tested work is committed and pushed without asking again. Since `18c727d` (0.5.0): the workspace evolution, phases 1 to 5, a part of 8, and 10 of the [roadmap](../sdlc/ROADMAP.md).
-The live conversation and the pictures of every change ([sprint](../sdlc/CURRENT_SPRINT.md)). Projects, scoped memory, the assistant beside every page, finding what is there, own templates, unknown results, the way back for data. All checks passed, see [TEST_RESULTS](../testing/TEST_RESULTS.md#workspace-evolution-2026-12-28).
-`dist` holds the checked build `28c156e73935`, which is older than TASK-302, 303, 305, 306, 307, 308, 309, 313, 314, 315, 317, 320 and 321. The owner's computer still has `5de145be0521`; a copy is in `.work/builds`.
+**State.** `python scripts/task.py next` says where Git stands, which task is in work and what comes next. No document repeats it. The owner allowed on 2026-12-28 that finished and tested work is
+committed and pushed without asking again. The skill `work` goes through the [backlog](../sdlc/BACKLOG.md).
 
-**To continue.** `git status`, then `python scripts/task.py next`. The gate before a commit opens without a person since 2026-12-29 ([ADR-016](../decisions/ADR-016-gates.md)); no real task has gone through it yet. The skill `work` goes through the [backlog](../sdlc/BACKLOG.md), which holds only what is open. Migration 6 is in the build in `dist`, so it stays. Migrations 7 and 8 may be changed until a build with them is given to somebody. The open question is whether a real model can design good apps ([ADR-011](../decisions/ADR-011-records.md)).
+`dist` holds the checked build `28c156e73935`, which is older than migrations 7 and 8. The owner's computer still has `5de145be0521`; a copy is in `.work/builds`. Migration 6 is in the build in `dist`, so it
+stays. Migrations 7 and 8 may be changed until a build with them is given to somebody. The open question is whether a real model can design good apps ([ADR-011](../decisions/ADR-011-records.md)).
 
 **Worth knowing**
 
-- Agents run with the model of their role, two or three at a time ([rule](../engineering/47-models-and-effort.md)). `python scripts/usage.py` measures what a session used. The weekly limit of the subscription was at 83 % on 2026-12-29, after TASK-317 was pushed (`1b9aed3`).
-- The agents are found by name and their guard refuses (a hook in `.claude/settings.json`, tried with `claude -p`).
+- Agents run with the model of their role, two or three at a time ([rule](../engineering/47-models-and-effort.md)). `python scripts/usage.py` measures what a session used, and shows a model that is not the one of the role.
 
-- Work goes through [the team](../team/COLLABORATION.md). A session finds the agents by name only when `.claude/agents` was there at its start.
+- Work goes through [the team](../team/COLLABORATION.md). A session finds the roles by name when its folder is `D:\Utilities\Infinexa`. One that began in the folder above finds them from the next turn after it moved here (tried on 2026-12-29).
 - The folder is `D:\Utilities\Infinexa` since 2026-12-28. `dist/AutoPilotStudioNext` is the old program of 0.4; ask the owner before it is deleted.
 - `.work/infinexa` holds the state before the change of the name: `before.bundle` (all of Git), `before.patch`, and the build of 0.4 for `check_install.py --earlier .work/infinexa/legacy/AutoPilotStudioNext`.
 - The interface must be built before the server can show it: `.\dev.ps1 build-web`. `test` and `build` do it themselves.

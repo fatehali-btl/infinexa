@@ -18,7 +18,7 @@ A second look finds what the first one took for granted.
 
 - Read your own final diff once from beginning to end before you call the work done: correctness, permissions, unused code, wording.
 - Look at each file with the rules that fit it.
-- A reviewer says what was looked at, tried and found. The lead keeps the result with `python scripts/task.py review`.
+- A reviewer is an agent with the role, says what was looked at, tried and found, and ends with `REVIEW <ID> <mark> pass` or `fail`. `python scripts/task.py state` shows the mark, and the gate reads the answer itself.
 - Try to break it: another workspace, a role without the right, no network, the same thing twice.
 
 ## Recommended

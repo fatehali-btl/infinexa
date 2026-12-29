@@ -4,9 +4,13 @@ python scripts/usage.py              the newest session of this project
 python scripts/usage.py <session>    another one, by its id
 """
 
+import io
 import json
+import os
+import re
 import sys
 from collections import Counter
+from dataclasses import dataclass
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -33,38 +37,96 @@ def measure(path: Path) -> dict[str, Counter[str]]:
     return found
 
 
-def title(path: Path) -> str:
+@dataclass
+class Agent:
+    """What Claude Code wrote down about one agent."""
+
+    name: str
+    role: str
+    title: str
+    path: Path
+    wrote: set[str]
+    # When, and what it handed over at the end. Never what it was told, nor what it said while it was still at work.
+    answers: list[tuple[str, str]]
+    first: str
+    last: str
+
+
+def read(path: Path) -> Agent:
     try:
         about = json.loads(path.with_suffix('.meta.json').read_text(encoding='utf-8'))
-        return f'{about.get("agentType", "")}: {about.get("description", "")}'.strip(': ')[:60]
-    except (OSError, ValueError, AttributeError):
-        return ''
+    except (OSError, ValueError):
+        about = {}
+    role = str(about.get('agentType', ''))
+    one = Agent(path.stem.removeprefix('agent-'), role if (ROOT / f'.claude/agents/{role}.md').is_file() else '', '', path, set(), [], '', '')
+    one.title = f'{role}: {about.get("description", "")}'.strip(': ')[:60]
+    for line in path.read_text(encoding='utf-8').splitlines():
+        try:
+            entry = json.loads(line)
+        except ValueError:
+            continue
+        at, message = str(entry.get('timestamp', '')), entry.get('message')
+        one.first, one.last = one.first or at, at or one.last
+        if entry.get('type') != 'assistant' or not isinstance(message, dict):
+            continue
+        for part in message.get('content') or []:
+            given = part.get('input') or {}
+            if part.get('type') == 'text' and message.get('stop_reason') == 'end_turn':
+                one.answers.append((at, part['text'].strip()))
+            elif part.get('name') == 'SubagentHandback':
+                one.answers.append((at, str(given.get('message', '')).strip()))
+            elif part.get('name') in ('Edit', 'Write', 'NotebookEdit'):
+                file = Path(os.path.normpath(str(given.get('file_path') or given.get('notebook_path') or '')))
+                one.wrote.add(file.relative_to(ROOT).as_posix() if file.is_relative_to(ROOT) else file.as_posix())
+    return one
+
+
+def agents(session: Path | None = None) -> list[Agent]:
+    """Of one session, or of all of this project."""
+    return [read(a) for s in ([session] if session else sessions()) for a in sorted((s.with_suffix('') / 'subagents').glob('agent-*.jsonl'))]
+
+
+def together(all_of_them: list[Agent]) -> int:
+    """How many were open at the same time. One that waits for a further question counts as open."""
+    return max((sum(a.first <= b.first <= a.last for a in all_of_them) for b in all_of_them), default=0)
+
+
+def meant(role: str) -> str:
+    text = (ROOT / f'.claude/agents/{role}.md').read_text(encoding='utf-8') if role else ''
+    found = re.search(r'^model: (\w+)', text, re.M)
+    return found[1] if found else ''
 
 
 def sessions() -> list[Path]:
     """Claude Code names the folder after the one that the session began in, which can be the one above."""
-    base = Path.home() / '.claude' / 'projects'
+    base = Path(os.environ.get('CLAUDE_CONFIG_DIR') or Path.home() / '.claude') / 'projects'
     names = {''.join(c if c.isascii() and c.isalnum() else '-' for c in str(folder)) for folder in (ROOT, ROOT.parent)}
     return sorted((f for n in names for f in (base / n).glob('*.jsonl')), key=lambda f: f.stat().st_mtime)
 
 
 def main() -> int:
+    if isinstance(sys.stdout, io.TextIOWrapper):
+        sys.stdout.reconfigure(encoding='utf-8')
     wanted = sys.argv[1] if len(sys.argv) > 1 else ''
     found = [s for s in sessions() if not wanted or s.stem == wanted]
     if not found:
         print('No session was found, so nothing was measured.')
         return 1
     session = found[-1]
-    agents = sorted((session.with_suffix('') / 'subagents').glob('agent-*.jsonl'))
-    print(f'| Who | Model | Requests | {" | ".join(KINDS.values())} |\n|---|---|{"---|" * (len(KINDS) + 1)}')
+    helpers = agents(session)
+    print(f'Session {session.stem}')
+    print(f'| Who | Model | Model of the role | Requests | {" | ".join(KINDS.values())} |\n|---|---|---|{"---|" * (len(KINDS) + 1)}')
     total: Counter[str] = Counter()
-    for path, name in [(session, 'Main session'), *((a, title(a) or a.stem) for a in agents)]:
+    for path, name, model_of_role in [(session, 'Main session', ''), *((a.path, a.title or a.name, meant(a.role)) for a in helpers)]:
         for model, one in measure(path).items():
             if model == '<synthetic>':
                 continue  # A message that Claude Code wrote itself.
             total += one
-            print(f'| {name} | {model} | {one["requests"]} | {" | ".join(f"{one[k]:,}" for k in KINDS)} |')
-    print(f'| All | | {total["requests"]} | {" | ".join(f"{total[k]:,}" for k in KINDS)} |')
+            print(
+                f'| {name} | {model} | {model_of_role or "–"}{"" if model_of_role in model else ", other"} | {one["requests"]} | {" | ".join(f"{one[k]:,}" for k in KINDS)} |'
+            )
+    print(f'| All | | | {total["requests"]} | {" | ".join(f"{total[k]:,}" for k in KINDS)} |')
+    print(f'At most {together(helpers)} agents were open at the same time.')
     return 0
 
 

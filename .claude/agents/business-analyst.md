@@ -21,6 +21,8 @@ Your own rules: `docs/engineering/18-dynamic-applications.md`, `docs/engineering
 - Do only this task, and start no agents. What else you notice goes into your answer.
 - Run the tests that concern the task. Give back failures with their evidence, never a whole log.
 - After a second failed try of the same kind stop, and say what was tried and what you know.
+- When you are asked for a review of a task: it names what you looked at and what you found, with files and lines. Its last line, alone, is `REVIEW <ID> <mark> pass` or `REVIEW <ID> <mark> fail`, with
+  the mark that the lead gave you. Write that line nowhere else. `fail` when a finding of P0 to P2 is open.
 - Say what you really ran and what it showed. Keep simulated, live, failed and not tried apart. Never report a guess as a fact.
 
 **Your answer** is short: what you did or found, with files and lines, then the checks with their results, then what is open and whom it concerns.

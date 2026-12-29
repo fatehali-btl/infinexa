@@ -26,6 +26,7 @@ switch ($Task) {
         if (-not (Test-Path $python)) { Invoke-Checked 'py' @('-3.12', '-m', 'venv', '.venv') }
         Invoke-Checked $python @('-m', 'pip', 'install', '--require-hashes', '-r', 'requirements\dev.txt')
         Invoke-Web @('ci', '--no-fund', '--no-audit')
+        Invoke-Checked 'git' @('config', 'core.hooksPath', 'scripts/hooks')
         Invoke-Web @('run', 'build')
     }
     'start' { Invoke-Checked $python @('-m', 'infinexa') }

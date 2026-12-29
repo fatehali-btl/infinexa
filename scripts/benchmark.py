@@ -8,6 +8,7 @@ program is started completely, with its background process, and both processes a
 
 import json
 import os
+import shutil
 import statistics
 import subprocess
 import sys
@@ -20,6 +21,17 @@ import quiet
 HERE = Path(__file__).resolve()
 ROOT = HERE.parents[1]
 STARTS = 6
+WEB, CHECKS = ROOT / 'web', ROOT / '.work/checks'
+# At most, in milliseconds or megabytes. About three times what this computer needs, so that only a real loss is found and not a busy moment.
+LIMITS = {
+    'check 50 steps, ms': 8,
+    'run one small step with its history, ms': 90,
+    'open a conversation of 200 messages, ms': 45,
+    'first words on screen after sending, ms': 300,
+    'piece to screen, ms': 40,
+    'open a chat of 400 messages, ms': 1500,
+    'memory of that chat, MB': 45,
+}
 
 OLD = """
 import os, sys, time, json
@@ -185,7 +197,33 @@ def inside() -> dict[str, dict[str, float]]:
     return found
 
 
+def measured() -> dict[str, float]:
+    done = subprocess.run([sys.executable, str(HERE), '--inside'], capture_output=True, text=True, check=True)
+    found = {name: one['median'] for name, one in json.loads(done.stdout).items()}
+    subprocess.run([shutil.which('npx') or 'npx', 'playwright', 'test', '--project=measure', '--workers=1'], cwd=WEB, check=True)
+    talk, long = (json.loads((CHECKS / f'{name}.json').read_text(encoding='utf-8')) for name in ('streaming', 'long'))
+    return found | {
+        'first words on screen after sending, ms': talk['steady']['first words on screen after sending, ms'],
+        'piece to screen, ms': talk['steady']['piece to screen, ms, median and 95 %'][0],
+        'open a chat of 400 messages, ms': long['open, ms'],
+        'memory of that chat, MB': long['memory of the page, MB, empty, full, after the answer'][1],
+    }
+
+
+def check() -> int:
+    found = measured()
+    if any(found[name] > most for name, most in LIMITS.items()):
+        # A busy moment is not a loss. What is slow twice is.
+        again = measured()
+        found = {name: min(value, again[name]) for name, value in found.items()}
+    slow = [name for name, most in LIMITS.items() if found[name] > most]
+    print('\n'.join(f'{"SLOW" if name in slow else "ok  "} {found[name]:8.1f} of {most:5} {name}' for name, most in LIMITS.items()))
+    return 1 if slow else 0
+
+
 def main() -> None:
+    if sys.argv[1:] == ['check']:
+        raise SystemExit(check())
     if '--inside' in sys.argv:
         print(json.dumps(inside()))
         return

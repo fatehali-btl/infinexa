@@ -5,6 +5,7 @@
   integration   the tests with whole processes, Git, a web server and the first interface
   ui            the tests in a browser that has no window
   package       build, install, update, roll back, remove, and open the window of the built program where nobody sees it
+  speed         running, storing, drawing, memory and streaming against the limits in scripts/benchmark.py. Alone, so that nothing disturbs it
   interactive   what only a person at a real desktop can judge. It is listed and never run
 
 --live adds the tests with a real n8n. --jobs, or INFINEXA_JOBS, limits how much runs at the same time.
@@ -21,6 +22,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import dev_n8n
 import quiet
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -97,7 +99,7 @@ def main() -> int:
     if isinstance(sys.stdout, io.TextIOWrapper):
         sys.stdout.reconfigure(encoding='utf-8')
     given = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    given.add_argument('mode', nargs='?', default='all', choices=('all', 'unit', 'integration', 'ui', 'package', 'interactive'))
+    given.add_argument('mode', nargs='?', default='all', choices=('all', 'unit', 'integration', 'ui', 'package', 'speed', 'interactive'))
     given.add_argument('--live', action='store_true')
     given.add_argument('--jobs', type=int, default=int(os.environ.get('INFINEXA_JOBS', '0')))
     args = given.parse_args()
@@ -119,6 +121,11 @@ def main() -> int:
         good = good and run('window', [sys.executable, 'scripts/check_window.py'])
         good = good and run('lifecycle', [sys.executable, 'scripts/check_lifecycle.py'])
         return 0 if good else 1
+    if args.mode == 'speed':
+        return 0 if run('speed', [sys.executable, 'scripts/benchmark.py', 'check']) else 1
+    if args.live and not dev_n8n.installed():
+        print('BLOCKED live n8n: it is not installed, so nothing was verified with it. python scripts/dev_n8n.py install')
+        return 1
     if args.mode == 'integration':
         good = together(python('integration', whole, most), 1)
     elif args.mode == 'ui':
