@@ -5,7 +5,7 @@ lives on in its tests, the [changelog](../progress/CHANGELOG.md) and Git. Everyt
 
 Kinds: feature, change, fault, ui, upkeep. Priorities P0 to P4: [COLLABORATION](../team/COLLABORATION.md#states-of-a-task). BLOCK numbers: [BLOCKERS](../progress/BLOCKERS.md).
 
-Next free numbers: TASK-368, BUG-100 <!-- next -->
+Next free numbers: TASK-372, BUG-105 <!-- next -->
 
 | ID | Kind | Prio | What | Accepted when | State |
 |---|---|---|---|---|---|
@@ -33,6 +33,10 @@ Next free numbers: TASK-368, BUG-100 <!-- next -->
 | TASK-201 | feature | P2 | Desktop window with own icon and sign beside the clock (Tauri) | Same pages, own identity in the taskbar | Blocked: BLOCK-5 |
 | TASK-203 | feature | P2 | Several computers: pairing with a confirmation on both sides | A second computer runs a step, and can be removed | Blocked: BLOCK-6 |
 | TASK-204 | feature | P2 | Central server: TLS, PostgreSQL, sign-in of a company. After TASK-203 | Two people on two computers work in one workspace | Blocked: BLOCK-6 |
+| BUG-100 | fault | P2 | The n8n node timeout can exceed the limit of Node timers: compiler.py:86 gives seconds x rows x 1000, which reaches 7.2e9 ms with 14400 s and 500 rows, above 2^31-1 ms | A test with 14400 s and 500 rows fails before the change; the value is kept under the limit or the app is refused before approval with a full sentence, and a live n8n check shows what n8n does | Open |
+| BUG-101 | fault | P2 | A step of an n8n app may use over trigger: the table does not cover it, validation refuses it, and the planner is not told it is refused (ai/planner.py, validation.py:193) | The planner text says that a step in n8n cannot take rows from the trigger; a test fails before the change for the planner text and passes after; the refusal is covered by a test | Open |
+| BUG-102 | fault | P2 | In an n8n app with a file trigger, Runs for offers the trigger for a step on this computer (web/src/view/Steps.tsx around lines 195-196), and validation refuses it afterwards | The option is not offered in that case; a web test with that app fails before the change and passes after | Open |
+| BUG-104 | fault | P2 | A functional QA agent started its own n8n test fixture although the lead had said not to start any service: the review role has no rule that says what it may start | The review roles say in their files which services a review may start, and a review that starts one without leave is reported as a fault of the process | Open |
 | TASK-322 | fault | P3 | Memory, entries of a project and details of a run go to a provider without `redaction.clean`; only settings and records are cleaned. `clean` misses labels such as “Password (admin):” and “Secret value:” | A test for each place and label, and examples of ordinary sentences that stay | Open |
 | BUG-095 | fault | P3 | Some ordinary sentences lose words (“Passcode: ask Marta”), and some ways of saying a password still pass (“Winter-77-Elk is the password”) | A test for both kinds. Do it with TASK-322 | Open |
 | BUG-093 | fault | P3 | A password on the line below its name is hidden in older messages only, not in the newest 20 | A test with a new message. Do it with TASK-322 | Open |
@@ -70,6 +74,11 @@ Next free numbers: TASK-368, BUG-100 <!-- next -->
 | TASK-362 | feature | P3 | Four applications that use the built packages. After TASK-357, TASK-360, TASK-361. [All about it](PLATFORM_REQUIREMENTS.md#the-tasks) | Each shows installing, settings, making, approval, run, progress and stopping. A test refuses paths into the repository | Open |
 | TASK-363 | feature | P3 | Publish the packages. After TASK-362. [All about it](PLATFORM_REQUIREMENTS.md#the-tasks) | The owner has said yes to each place | Blocked: the owner says yes to publishing and to a licence |
 | TASK-364 | ui | P3 | Small things of the review of TASK-326: eslint misses colours in constants and in attributes such as `fill`, no sign while a table loads again, a failed read shows its message twice, many errors fill the page, equal notices with different links become one | Each has a test that failed before | Open |
+| TASK-368 | upkeep | P3 | The going-on limit is written twice: persistence/recovery.py:213 hard-codes the n8n engine, and LIMITS in domain/engines.py is read by nobody for it | recovery reads LIMITS for the n8n engine, and a test fails when the two disagree | Open |
+| TASK-369 | ui | P3 | The change notice says It runs in n8n now, and no longer on this computer (domain/apps.py:934), which is wrong because desktop steps still run here, rows included | The notice names the steps that move to n8n and the ones that stay on this computer; a test with the exact new words fails before the change | Open |
+| TASK-370 | ui | P3 | No picture is taken of the step sentence of an app with an n8n step (web/e2e states.spec.ts or moments.spec.ts), although rule 46 wants a lasting picture of a new state | A picture of that step editor in light and dark, at the five sizes, is taken by the gallery and listed in it | Open |
+| BUG-103 | fault | P3 | engines.text() says a step in n8n cannot run for each row after the each_row wording, not after each_row_service (domain/engines.py:53-54 and the planner text) | The planner text uses each_row_service for the row limit of a step in n8n; a test fails before the change when that flag is flipped | Open |
+| TASK-371 | upkeep | P3 | Nothing fails when the planner text or the timeout factor in compiler.py:86 is removed, so both are untested in practice | Removing either one in a copy makes a named test fail | Open |
 | BUG-096 | fault | P4 | A preview does not check the branches of a remote that is a folder on this computer, and says so. The run does | A test, without starting a program of the repository | Open |
 | TASK-328 | ui | P4 | One row for a setting everywhere: label left, control right (Devices, Project settings) | The row of the settings is used on both pages | Open |
 | TASK-329 | ui | P4 | Pictures of the sign-in page, an installed extension and the extension maker | They are in the gallery, light and dark | Open |
