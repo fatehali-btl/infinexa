@@ -38,6 +38,7 @@ from infinexa.app.assistant import LARGEST_FILE
 from infinexa.app.context import on_page
 from infinexa.app.conversation import Conversation
 from infinexa.app.projects import Workroom
+from infinexa.app.related import chats_like
 from infinexa.app.services import Services
 from infinexa.app.studio import Studio, run_card
 from infinexa.domain import apps, preferences
@@ -772,6 +773,12 @@ def create(host: Host) -> FastAPI:
     @app.get('/api/chats')
     def chats(who: Member = view, search: str = '') -> list:
         return [c.__dict__ for c in services.conversations.all(search, who.user, who.workspace)]
+
+    @app.get('/api/chats/{ident}/related')
+    def related(ident: str, who: Member = view) -> list:
+        """Other chats of this person about the same words. Found without AI, and only among what the person may see."""
+        mine(ident, who)
+        return [c.__dict__ for c in chats_like(services.conversations, ident, who.user, who.workspace)]
 
     @app.post('/api/chats')
     def new_chat(who: Member = edit, app_id: str = '', project: str = '') -> dict:

@@ -107,6 +107,17 @@ class Conversations:
                 c.execute("update conversations set title=? where id=? and title='New chat'", (title or 'New chat', ident))
             return row.lastrowid or 0
 
+    def asked(self, idents: list[str]) -> dict[str, list[str]]:
+        """What each chat was asked, in order, for matching chats with each other. Nothing is shown from it."""
+        found: dict[str, list[str]] = {ident: [] for ident in idents}
+        if idents:
+            rows = self._database.read(
+                f"select conversation,text from messages where role='user' and conversation in ({','.join('?' * len(idents))}) order by id", *idents
+            )
+            for conversation, text in rows:
+                found[conversation].append(text)
+        return found
+
     def messages(self, ident: str) -> list[Message]:
         rows = self._database.read('select id,role,text,extra,created from messages where conversation=? order by id', ident)
         return [Message(r[0], r[1], r[2], json.loads(r[3]), r[4]) for r in rows]

@@ -34,6 +34,7 @@ TESTS = (
     'streaming',
     'journey',
     'records',
+    'chat',
     'looks',
     'monitoring',
     'nested',

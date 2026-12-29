@@ -252,3 +252,7 @@ This is `claude -p`. In the desktop session that built it, the agents could not 
 2026-12-29. `tests/test_engines.py` compares the table in `domain/engines.py` with what validation and the n8n engine refuse, and checks that the planner is told the same. `tests/test_n8n_live.py::test_rows_in_a_workflow_of_n8n` ran against the real n8n 2.49.9: a step on this computer runs for each row of a workflow of n8n; one row fails (an unreadable spreadsheet) and the others still run; with more rows than allowed nothing is checked. `tests/test_found_rows.py` now says the rule of the table.
 
 Not verified: a step of n8n itself for each row (refused by design); going on with an n8n run (refused by design, the table says so).
+
+## TASK-310: related chats
+
+2026-12-29. Found by the words of what the person asked, without AI, and only among the chats the person may see (`app/related.py`, `domain/related.py`). `tests/test_related.py`: shared words decide and the most come first; another person's chat is never named; a chat in a private project is named only while the person is a member, and a refusal for a chat that is not visible. The browser test `chat.spec.ts` offers the related chat and opens it. Pictures of the strip in light and dark (`interactions/chat-related-*`), taken by `gallery.py chat`, which is now one of its tests.

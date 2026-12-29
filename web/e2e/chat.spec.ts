@@ -2,6 +2,7 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Page } from '@playwright/test';
 import { approve, ask } from './build';
+import { picture } from './pictures';
 import { expect, test } from './server';
 
 const to = (path: string, url: string) => new URL(path, url).href;
@@ -113,4 +114,33 @@ test('code is coloured, copied and never run', async ({ app }) => {
   await expect(app.locator('.hljs-keyword').first()).toBeVisible();
   await app.getByRole('button', { name: 'Copy code' }).first().click();
   expect(await app.evaluate(() => (window as unknown as { kept: string[] }).kept[0])).toContain('Get-ChildItem');
+});
+
+test('related chats are offered by their words, and opened from the chat', async ({ app }) => {
+  const post = <T,>(path: string, body: object) => app.evaluate(async ([p, b]) => (await (await fetch(`/api/${p}`, { method: 'POST', headers: { 'X-Infinexa': '1', 'Content-Type': 'application/json' }, body: JSON.stringify(b) })).json()) as T, [path, body] as const);
+  const ours = (await post<{ id: string }>('chats', {})).id;
+  const other = (await post<{ id: string }>('chats', {})).id;
+  await post(`chats/${ours}/messages`, { text: 'Send the shop invoices every Friday' });
+  await post(`chats/${other}/messages`, { text: 'Shop invoices are due in 14 days' });
+  // Five more chats of long titles, one of them with a single word of 60 letters, so the strip is looked at as a person would meet it.
+  const long = ['Shop invoices for every customer in the north district, all due in 14 days, sent by e-mail', 'Shop invoices and the shop photos of the week, reviewed before Friday', 'Shop invoices to check against the bank statement of the month, every single one', 'Shop invoices about a long word ' + 'x'.repeat(60), 'Shop invoices with a very long explanation that goes on and on past any sensible width of the screen'];
+  for (const text of long) await post(`chats/${(await post<{ id: string }>('chats', {})).id}/messages`, { text });
+  await app.goto(new URL(`/chat/${ours}`, app.url()).href);
+  const related = app.getByRole('region', { name: 'Related chats' });
+  await expect(related).toBeVisible();
+  for (const [width, height] of [[1360, 768], [820, 1180], [390, 844]] as const) {
+    await app.setViewportSize({ width, height });
+    for (const theme of ['light', 'dark'] as const) {
+      await app.emulateMedia({ colorScheme: theme });
+      await app.waitForTimeout(350);
+      await picture(app, 'interactions', `chat-related-${width}-${theme}`);
+    }
+  }
+  await app.setViewportSize({ width: 1360, height: 768 });
+  await app.emulateMedia({ colorScheme: 'light' });
+  // Only the five most related chats are offered, so the first one is opened and is not the chat that is open.
+  await expect(related.getByRole('button')).toHaveCount(5);
+  await related.getByRole('button').first().click();
+  await expect(app).toHaveURL(/\/chat\/[^/]+$/);
+  await expect(app).not.toHaveURL(new RegExp(`/chat/${ours}$`));
 });

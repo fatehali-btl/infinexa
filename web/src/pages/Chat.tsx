@@ -41,6 +41,9 @@ const useStyles = makeStyles({
   // The menu of a chat appears where the pointer or the keyboard is.
   item: { position: 'relative', '& > .fui-Button': { position: 'absolute', right: '6px', top: '8px', opacity: 0 }, ':hover > .fui-Button, :focus-within > .fui-Button, & > .fui-Button[aria-expanded=true]': { opacity: 1 }, '@media (hover: none)': { '& > .fui-Button': { opacity: 1 } }, '& > button:first-child': { paddingRight: '36px' } },
   group: { padding: '8px 12px 4px' },
+  // Chats about the same words, found without AI. Only those the person may see are offered.
+  // The titles wrap inside their buttons, so that nothing is cut off: a sideways scroll would clip them, and the sizes test counts that as cut off.
+  related: { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '6px', padding: '6px 16px', borderBottom: `1px solid ${tokens.colorNeutralStroke2}`, '& > button': { maxWidth: '100%', height: 'auto', minHeight: '32px', whiteSpace: 'normal', textAlign: 'start' }, '& > span': { flexShrink: 0 } },
   bar: { display: 'flex', alignItems: 'center', gap: '8px', minHeight: '48px', padding: '0 16px', borderBottom: `1px solid ${tokens.colorNeutralStroke2}`, flexShrink: 0, '& > button': { flexShrink: 0 }, '@media (max-width: 760px)': { flexWrap: 'wrap', gap: '4px 8px', padding: '4px 12px' } },
   title: { flex: '1 1 60px', minWidth: 0, margin: 0, fontSize: tokens.fontSizeBase400, lineHeight: tokens.lineHeightBase400, fontWeight: tokens.fontWeightSemibold, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
   // A new chat has question, box and examples together in the middle, as people know it from other assistants.
@@ -208,6 +211,7 @@ export default function Chat({ id }: { id: string }) {
   const { data, problem, again } = useData<ChatData>(id ? `chats/${id}` : null);
   const wanted = id ? '' : query.get('project') ?? '';
   const { data: projects } = useData<ProjectCard[]>('projects');
+  const { data: related } = useData<ChatCard[]>(id && data ? `chats/${id}/related` : null);
   const project = id ? data?.project ?? '' : wanted;
   const [looking, setLooking] = useState(false);
   const [move, setMove] = useState<string | null>(null);
@@ -273,6 +277,7 @@ export default function Chat({ id }: { id: string }) {
         <div className={s.bar}><Button size="small" appearance="subtle" icon={<PanelLeftRegular />} aria-expanded={open || list} onClick={showList}>Chats</Button>{data ? <h1 className={s.title}>{data.title}</h1> : <span className={s.title} />}
           {!!projects?.length && <Select size="small" className={s.project} aria-label="Project" title={projects.find((p) => p.id === project)?.name ?? 'No project'} value={project} disabled={!may('edit')} onChange={(_, d) => { if (id) setMove(d.value); else go(d.value ? `/chat?project=${d.value}` : '/chat'); }}><option value="">No project</option>{projects.filter((p) => !p.archived || p.id === project).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select>}
           {id && data && <Tooltip content="What the assistant knows here" relationship="label"><Button size="small" appearance="subtle" icon={<EyeRegular />} onClick={() => setLooking(true)} /></Tooltip>}{data?.draft && <Button size="small" appearance="subtle" icon={<PanelRightRegular />} aria-pressed={details} onClick={showDetails}>Draft</Button>}</div>
+        {!!related?.length && <div className={s.related} role="region" aria-label="Related chats"><Soft>Related chats</Soft>{related.map((c) => <Button key={c.id} size="small" appearance="subtle" onClick={() => go(`/chat/${c.id}`)}>{c.title}</Button>)}</div>}
         <div className={mergeClasses(s.room, fresh && s.fresh)}>
         <div className={mergeClasses(s.scroll, fresh && s.still)} ref={scroll} onScroll={onScroll}>
           <div className={s.column} style={column} ref={inner}>
