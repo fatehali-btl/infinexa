@@ -784,3 +784,14 @@ def test_an_app_becomes_a_template_without_what_is_personal(server, owner, tmp_p
     assert owner.request('DELETE', f'/api/templates/{made["id"]}', json={}).status_code == 200
     assert not [t for t in owner.get('/api/templates').json() if t.get('own')]
     assert owner.get(f'/api/apps/{copy["id"]}').status_code == 200
+
+
+def test_a_removed_project_hides_its_chats_from_the_manager_too(server, owner):
+    """A removed project is gone for everybody: its chats are not listed to a manager either, so the list and opening a chat agree."""
+    shop = project(owner, 'Shop')
+    chat = owner.post(f'/api/chats?project={shop}').json()['id']
+    assert chat in [c['id'] for c in owner.get('/api/chats').json()]
+    with server.services.database.write() as c:
+        c.execute('update projects set removed=? where id=?', (time.time(), shop))
+    assert chat not in [c['id'] for c in owner.get('/api/chats').json()], 'a manager is not shown what cannot be opened'
+    assert owner.get(f'/api/chats/{chat}').status_code == 400

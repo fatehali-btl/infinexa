@@ -27,9 +27,14 @@ class Space(str):
 
 
 def visible(workspace: str, column: str) -> tuple[str, tuple[str, ...]]:
-    """The condition that a row without a project, or with one that this person may see, fulfils. For the end of a where."""
-    if not isinstance(workspace, Space) or workspace.manages:
+    """The condition that a row without a project, or with one that this person may see, fulfils. For the end of a where.
+
+    A removed project is gone for everybody, a manager included, so that a list never shows what cannot be opened.
+    """
+    if not isinstance(workspace, Space):
         return '', ()
+    if workspace.manages:
+        return f""" and ({column} is null or exists(select 1 from projects p where p.id={column} and p.removed is null))""", ()
     return (
         f""" and ({column} is null or exists(select 1 from projects p where p.id={column} and p.removed is null and (p.private=0
         or exists(select 1 from project_members pm where pm.project=p.id and pm.user=?))))""",
