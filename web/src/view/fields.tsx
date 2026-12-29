@@ -9,7 +9,8 @@ import { get } from '../api';
 import { Soft } from '../parts';
 import { cronOf, DAYS, simple, type Simple } from '../schedule';
 import { useData, useStudio } from '../studio';
-import type { AppCard, Column, Input as InputSpec, Json, RecordStart, Schedule, Values } from '../types';
+import { ARROW, RecordStartChoice } from './RecordStart';
+import type { AppCard, Column, Input as InputSpec, Json, RecordChoice, Schedule, Values } from '../types';
 
 const useStyles = makeStyles({
   // As many fields beside each other as can be read well. Tables, schedules and long texts keep the whole line.
@@ -89,8 +90,8 @@ function BranchBox({ value, folder, label, remote, onChange, disabled }: { value
   const { data } = useData<{ branches: string[]; remote: string[] }>(/^([a-z]:|\/|\\\\)/i.test(folder) && may('computer') ? `branches?path=${encodeURIComponent(folder)}` : null);
   const known = (remote ? data?.remote : data?.branches) ?? [];
   return (
-    <Combobox freeform aria-label={label} disabled={disabled} value={value} selectedOptions={[value]} style={{ minWidth: 130, width: '100%' }} input={{ style: { minWidth: 0, width: '100%' } }}
-      onChange={(e) => onChange(e.target.value)} onOptionSelect={(_, d) => onChange(d.optionValue ?? '')}>
+    <Combobox freeform expandIcon={ARROW} aria-label={label} disabled={disabled} value={value} selectedOptions={[value]} style={{ minWidth: 130, width: '100%' }} input={{ style: { minWidth: 0, width: '100%' } }}
+      onChange={(e) => onChange(e.target.value)} onOptionSelect={(_, d) => { if (d.optionValue !== undefined) onChange(d.optionValue); }}>
       {known.filter((b) => b.includes(value) || known.includes(value)).map((b) => <Option key={b}>{b}</Option>)}
     </Combobox>
   );
@@ -101,26 +102,6 @@ function AppChoice({ value, label, onChange, disabled }: { value: string; label:
   const { data } = useData<AppCard[]>('apps');
   const all = (data ?? []).filter((a) => a.workflow_id && (!a.archived || a.workflow_id === value));
   return <Select value={value} aria-label={label} disabled={disabled} onChange={(_, d) => onChange(d.value)}><option value="">Choose an app</option>{all.map((a) => <option key={a.id} value={a.workflow_id}>{a.name}</option>)}</Select>;
-}
-
-/** Which records start the app: new ones of a kind, or those that reach a state. The value is app/kind/state. */
-function RecordChoice({ value, label, onChange, disabled }: { value: string; label: string; onChange: (v: string) => void; disabled?: boolean }) {
-  const { data } = useData<RecordStart[]>('record-starts');
-  const all = (data ?? []).map((r) => ({ app: r.app, name: r.name, choices: [
-    [`${r.app}/${r.entity}/`, `New ${r.label.toLowerCase()}`], ...r.states.map((s) => [`${r.app}/${r.entity}/${s.name}`, `${r.label} is “${s.label}”`]),
-  ] as [string, string][] }));
-  const apps = [...new Map(all.map((r) => [r.app, r.name]))];
-  const gone = !!value && !!data && !all.some((r) => r.choices.some(([v]) => v === value));
-  return (
-    <>
-      <Select value={value} aria-label={label} disabled={disabled} onChange={(_, d) => onChange(d.value)}>
-        <option value="">Choose what happens</option>
-        {gone && <option value={value}>Something that is no longer there</option>}
-        {apps.map(([id, name]) => <optgroup key={id} label={name}>{all.filter((r) => r.app === id).flatMap((r) => r.choices).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</optgroup>)}
-      </Select>
-      {data?.length === 0 && <Soft>No app here keeps records yet.</Soft>}
-    </>
-  );
 }
 
 /** The control alone, for a form or a cell of a table. folder is the folder of the same row or form. */
@@ -145,7 +126,7 @@ export function Editor({ spec, value, folder, onChange, disabled }: { spec: Colu
     case 'automation':
       return <AppChoice value={text} label={spec.label} onChange={onChange} disabled={disabled} />;
     case 'record':
-      return <RecordChoice value={text} label={spec.label} onChange={onChange} disabled={disabled} />;
+      return <RecordStartChoice value={value as unknown as RecordChoice | ''} label={spec.label} onChange={(v) => onChange(v as unknown as Json)} disabled={disabled} />;
     case 'branch':
       return <BranchBox value={text} folder={folder} label={spec.label} remote={/from|with|source/i.test(spec.label + spec.name)} onChange={onChange} disabled={disabled} />;
     case 'folder':

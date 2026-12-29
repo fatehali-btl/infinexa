@@ -28,7 +28,12 @@ export interface AppStep {
   over: string; most: number;
 }
 /** What an app keeps that can start another one, with the values that a step can use of it. */
-export interface RecordStart { app: string; name: string; entity: string; label: string; states: { name: string; label: string }[]; values: { name: string; label: string }[] }
+export interface RecordStart { app: string; name: string; entity: string; label: string; states: Named[]; balances: Named[];
+  fields: (Named & { kind: string; options: string[] })[];
+  /** What a step can use: always, when there is a value before, and when a balance is low. */
+  values: { now: Named[]; compared: Named[]; low: Named[] } }
+export interface Named { name: string; label: string }
+export interface RecordChoice { app: string; entity: string; event?: string; state?: string; field?: string; condition?: string }
 export interface AppStart { kind: string; schedule: string; folder: string; branch?: string; follows?: string; record?: string; pattern: string; event?: string; result?: string }
 export interface Definition {
   format: string; name: string; description: string; icon: string; inputs: Input[]; trigger: AppStart;

@@ -35,7 +35,7 @@ from infinexa.kernel.vault import Vault
 from infinexa.persistence.conversations import Conversations
 from infinexa.persistence.database import FILE, Database
 from infinexa.persistence.memories import Memories
-from infinexa.persistence.record_starts import RecordStarts
+from infinexa.persistence.record_starts import FOUND, RecordStarts
 from infinexa.persistence.runs import Run, Runs, RunState, RunStep
 from infinexa.persistence.settings import Settings
 from infinexa.persistence.workflows import Saved, Workflows
@@ -56,11 +56,20 @@ class Review:
     inside: dict[str, list[tuple[str, str, str]]] = field(default_factory=dict)
 
 
+_EVENTS = {
+    'added': 'When a record is added', 'changed': 'When a record is changed', 'deleted': 'When a record is deleted', 'state': 'When a record reaches a state',
+    'field': 'When a field of a record changes', 'condition': 'When a record begins to meet a condition', 'low': 'When a balance gets low',
+}  # fmt: skip
+
+
 def _there(workflow: Workflow, records: RecordStarts) -> dict | None:
     """The files and records that are no event, noted now, because one can arrive before the scheduler looks for the first time."""
     t = workflow.trigger
     if isinstance(t, RecordTrigger):
-        return {'entry': records.newest()}
+        try:
+            return records.begin(t)
+        except ValueError:
+            return None
     if isinstance(t, GitTrigger):
         try:
             return {'commit': head(t.folder, t.branch)}
@@ -286,7 +295,12 @@ class Services:
                     look.append(other)
 
     def _adds(self, trigger: RecordTrigger, keeps: tuple[str, DataModel | None] | None) -> str:
-        """The automation whose results become the records that start something, or ''. Whatever people enter is no circle."""
+        """The automation whose results become the records that start something, or ''. Whatever people enter is no circle.
+
+        Results are only ever added, so they change and delete nothing. A condition or balance can depend on any of them.
+        """
+        if trigger.event in ('changed', 'deleted', 'field'):
+            return ''
         rows = self._database.read(
             'select a.workflow,v.definition from apps a join app_versions v on v.app=a.id and v.version=a.version where a.id=? and a.removed is null',
             trigger.app,
@@ -294,7 +308,7 @@ class Services:
         if not rows or not rows[0]['workflow']:
             return ''
         model = keeps[1] if keeps and keeps[0] == trigger.app else App.model_validate_json(rows[0]['definition']).data
-        return rows[0]['workflow'] if model and any(f.entity == trigger.entity for f in model.feeds) else ''
+        return rows[0]['workflow'] if model and any(trigger.event in FOUND or f.entity == trigger.entity for f in model.feeds) else ''
 
     def new_hook_key(self, ident: str) -> dict[str, str]:
         """A fresh key for the program that starts this app. The earlier one stops working. It is shown once."""
@@ -431,7 +445,7 @@ def when(workflow: Workflow) -> str:
             trigger.result
         ]
     if isinstance(trigger, RecordTrigger):
-        return 'When a record reaches a state' if trigger.state else 'When a record is added'
+        return _EVENTS[trigger.event]
     if isinstance(trigger, HookTrigger):
         return 'When another program on this computer asks for it'
     if isinstance(trigger, SystemTrigger):

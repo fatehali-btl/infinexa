@@ -39,15 +39,22 @@ test('an approved request starts another app once, with its values', async ({ ap
   const made = await send<Made>(app, 'POST', 'apps', { definition: { name: 'Tell the team', steps: [{ id: 'tell', capability: 'notify.show', params: { text: 'Hello' } }] }, values: {}, note: '' });
   await app.goto(to(`/apps/${made.id}`, app));
   await app.getByRole('button', { name: 'Technical view' }).click();
-  await app.getByLabel('How it starts').selectOption('When a record is added or changes its state');
-  await app.getByLabel('What starts it').selectOption('Leave request is “Approved”');
+  await app.getByLabel('How it starts').selectOption('When something happens to a record');
+  await app.getByLabel('What starts it').selectOption('Leave request');
+  await app.getByLabel('When', { exact: true }).selectOption('It reaches “Approved”');
+  await app.getByRole('button', { name: 'Only for some records' }).click();
+  await app.getByLabel('Field of condition 1').selectOption('Days');
+  await app.getByLabel('Comparison of condition 1').selectOption('is at least');
+  await app.getByRole('combobox', { name: 'Value of condition 1' }).fill('1');
+  await app.getByLabel('Comparison of condition 1').focus();
+  await expect(app.getByRole('combobox', { name: 'Value of condition 1' })).toHaveValue('1');
   await look(app, 'record-start');
   await app.getByLabel('Step', { exact: true }).selectOption('tell');
   await app.getByLabel('Runs for').selectOption('the record that starts the app');
   await expect(app.getByLabel('At most')).toHaveCount(0);
   await app.getByRole('button', { name: 'Insert a result' }).click();
   await look(app, 'record-start-values');
-  await app.getByRole('menuitem', { name: 'The record: Employee' }).click();
+  await app.getByRole('menuitem', { name: 'The record: Employee', exact: true }).click();
   const message = app.getByRole('textbox', { name: 'Message' });
   await expect(message).toHaveValue('Hello[[row.employee]]');
   await message.fill('[[row.employee]] is away on [[row.start]].');
@@ -56,7 +63,7 @@ test('an approved request starts another app once, with its values', async ({ ap
 
   await app.goto(to('/approvals', app));
   const review = app.getByLabel('Approval of Tell the team');
-  await expect(review.getByText('When this happens: Leave request is “Approved” in Leave management')).toBeVisible();
+  await expect(review.getByText('When this happens: Leave request is “Approved” in Leave management, only if “Days” is at least 1')).toBeVisible();
   await expect(review.getByText('With the record that starts it: [[row.employee]] is away on [[row.start]].')).toBeVisible();
   await look(app, 'record-start-approval');
   await review.getByRole('button', { name: 'Approve', exact: true }).click();
@@ -72,7 +79,7 @@ test('an approved request starts another app once, with its values', async ({ ap
   await app.goto(to(`/activity/${runs[0]?.id}`, app));
   await app.getByRole('button', { name: 'Notify me, 1 row' }).click();
   await expect(app.getByText(`Asha is away on ${day}.`).first()).toBeVisible();
-  await expect(app.getByText('Leave request is “Approved” in Leave management').first()).toBeVisible();
+  await expect(app.getByText('Leave request is “Approved” in Leave management, only if “Days” is at least 1').first()).toBeVisible();
   await look(app, 'record-start-run');
   await app.waitForTimeout(2500);
   expect(await send<Ran[]>(app, 'GET', `apps/${made.id}/runs`)).toHaveLength(1);
@@ -84,9 +91,25 @@ test('on a narrow screen the choice fits', async ({ app }) => {
   const made = await send<Made>(app, 'POST', 'apps', { definition: { name: 'Tell the team', steps: [{ id: 'tell', capability: 'notify.show', params: { text: 'Hello' } }] }, values: {}, note: '' });
   await app.goto(to(`/apps/${made.id}`, app));
   await app.getByRole('button', { name: 'Technical view' }).click();
-  await app.getByLabel('How it starts').selectOption('When a record is added or changes its state');
+  await app.getByLabel('How it starts').selectOption('When something happens to a record');
   await app.getByLabel('What starts it').scrollIntoViewIfNeeded();
-  await app.getByLabel('What starts it').selectOption('New leave request');
+  await app.getByLabel('What starts it').selectOption('Leave request');
+  await app.getByLabel('When', { exact: true }).selectOption('It begins to meet a condition');
+  await app.getByRole('button', { name: 'Add a condition' }).click();
+  await app.getByLabel('Field of condition 1').selectOption('Status');
+  await app.getByLabel('Value of condition 1').selectOption('Waiting');
+  await app.getByRole('button', { name: 'And', exact: true }).scrollIntoViewIfNeeded();
   expect(await app.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await picture(app, 'mobile/light', 'record-start');
+});
+
+test('a branch that is not known yet can be typed and stays', async ({ app }) => {
+  const made = await send<Made>(app, 'POST', 'apps', { definition: { name: 'Watch a branch', steps: [{ id: 'tell', capability: 'notify.show', params: { text: 'Hello' } }] }, values: {}, note: '' });
+  await app.goto(to(`/apps/${made.id}`, app));
+  await app.getByRole('button', { name: 'Technical view' }).click();
+  await app.getByLabel('How it starts').selectOption('After a new commit');
+  const branch = app.getByRole('combobox', { name: /branch/i });
+  await branch.fill('release/7');
+  await app.getByLabel('How it starts').focus();
+  await expect(branch).toHaveValue('release/7');
 });

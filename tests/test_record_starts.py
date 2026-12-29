@@ -4,7 +4,7 @@ import copy
 
 import pytest
 
-from data_apps import expenses, monday, monitoring
+from data_apps import expenses, inventory, monday, monitoring
 from helpers import finished, wait_for
 from infinexa.agent.executor import Executor
 from infinexa.ai import composer, planner
@@ -20,14 +20,18 @@ from test_data import Business, leave_office, ok, refused, server  # noqa: F401 
 SAYS = '[[row.record]] is [[row.status]]: [[row.days]] days for [[row.employee]].'
 
 
-def follower(source: str, state: str = 'approved', text: str = SAYS, entity: str = 'request', **more) -> dict:
+def follower(
+    source: str, state: str = 'approved', text: str = SAYS, entity: str = 'request', event: str = '', field: str = '', condition: str = '', **more
+) -> dict:
+    event = event or ('state' if state else 'added')
+    start = {'app': source, 'entity': entity, 'event': event, 'state': state if event == 'state' else '', 'field': field, 'condition': condition}
     return {
         'definition': {
             'name': 'Tell the team', 'trigger': {'kind': 'record', 'record': 'records'},
             'inputs': [{'name': 'records', 'label': 'What starts it', 'kind': 'record', 'required': True}],
             'steps': [{'id': 'tell', 'capability': 'notify.show', 'params': {'text': text}, 'over': 'trigger', 'most': 1}], **more,
         },
-        'values': {'records': f'{source}/{entity}/{state}'},
+        'values': {'records': start},
     }  # fmt: skip
 
 
@@ -115,10 +119,12 @@ def test_a_new_record_starts_it_and_a_changed_or_deleted_one_does_not(server):  
 
 
 def test_the_first_state_counts_for_a_new_record(server):  # noqa: F811
-    office = Office(server, state='pending')
+    office = Office(server, state='pending', text='[[row.changes]], before “[[row.before_status]]”')
     office.approve()
     office.ask()
-    assert len(office.tick(2)) == 1
+    (run,) = office.tick(2)
+    assert 'Status: nothing → Waiting' in office.said(run)
+    assert 'before “”' in office.said(run)
 
 
 def test_a_loss_between_the_start_and_the_note_of_it_starts_nothing_twice(office, monkeypatch):
@@ -250,7 +256,8 @@ def test_the_offers_are_those_that_the_person_may_see(server):  # noqa: F811
     offers = ok(owner.get('/api/record-starts'))
     request = next(o for o in offers if o['entity'] == 'request')
     assert [s['name'] for s in request['states']] == ['pending', 'approved', 'rejected']
-    assert {'record', 'status', 'employee', 'days'} <= {v['name'] for v in request['values']}
+    assert {'record', 'status', 'employee', 'days'} <= {v['name'] for v in request['values']['now']}
+    assert {'before_days', 'changes'} <= {v['name'] for v in request['values']['compared']}
     project = ok(owner.post('/api/projects', json={'name': 'Private', 'private': True}))['id']
     ok(owner.patch(f'/api/apps/{office.business.id}', json={'project': project}))
     other = server.client(server.people.add('Other', 'a long password', 'personal', Role.DEVELOPER))
@@ -266,7 +273,7 @@ def test_results_that_become_records_cannot_start_their_own_app(server):  # noqa
     changed = watching | {
         'trigger': {'kind': 'record', 'record': 'records'}, 'inputs': [*watching['inputs'], {'name': 'records', 'label': 'Records', 'kind': 'record'}],
     }  # fmt: skip
-    values = {'addresses': [{'url': 'https://example.invalid'}], 'records': f'{source.id}/check/'}
+    values = {'addresses': [{'url': 'https://example.invalid'}], 'records': {'app': source.id, 'entity': 'check'}}
     refused(source.owner.put(f'/api/apps/{source.id}', json={'definition': changed, 'values': values}), 'for ever')
     # Also when the results start to become records only later.
     calm = {**changed, 'data': {k: v for k, v in watching['data'].items() if k != 'feeds'}}
@@ -309,3 +316,204 @@ def test_another_business_works_the_same_way(server):  # noqa: F811
     made = ok(business.owner.post('/api/apps', json=follower(business.id, state['name'], '[[row.record]]', entity['name'])))
     assert f'{entity["label"]} is “{state["label"]}”' in made['review']['when']
     assert made['review']['problems'] == []
+
+
+# More than added and reached.
+
+
+class Follower:
+    """An app that follows any other one."""
+
+    def __init__(self, server, business: Business, **chosen):  # noqa: F811
+        self.business, self.executor = business, Executor(server.services.database)
+        self.engine = LocalEngine(self.executor)
+        self.app = ok(business.owner.post('/api/apps', json=follower(business.id, **chosen)))
+        self.records = RecordStarts(server.services.database)
+        self.scheduler = Scheduler(self.executor.workflows, self.executor.settings, {Owner.LOCAL: self.engine}, records=self.records)
+        ok(business.owner.post(f'/api/apps/{self.app["id"]}/approve', json={'version': self.app['version']}))
+
+    def said(self, times: int = 2) -> list[str]:
+        """What each run told, oldest first, after so many looks."""
+        for _ in range(times):
+            self.scheduler.tick()
+            for run in self.executor.runs.recent(workflow=self.app['workflow_id']):
+                finished(self.executor, run.id)
+        runs = self.executor.runs.recent(workflow=self.app['workflow_id'])[::-1]
+        return [self.executor.runs.rows(r.id, 'tell')['tell'][0].detail for r in runs]
+
+    @property
+    def when(self) -> str:
+        return self.app['review']['when']
+
+    def problem(self) -> str:
+        return self.executor.workflows.problem(self.app['workflow_id'])
+
+
+def stock(server) -> tuple[Business, str]:  # noqa: F811
+    business = Business(server, inventory())
+    return business, business.add('item', {'name': 'Paper', 'opening': 10, 'minimum_level': 5})
+
+
+def change(business: Business, entity: str, ident: str, **values) -> None:
+    row = business.row(entity, ident)
+    ok(business.owner.put(f'/api/apps/{business.id}/data/{entity}/{ident}', json={'values': values, 'revision': row['revision']}))
+
+
+def take(business: Business, item: str, quantity: int, direction: str = 'Out') -> None:
+    business.add('movement', {'item': item, 'direction': direction, 'quantity': quantity, 'on': '2026-01-05'})
+
+
+def test_a_change_tells_what_was_before_and_one_field_can_be_watched(server):  # noqa: F811
+    business, paper = stock(server)
+    any_change = Follower(server, business, entity='item', event='changed', text='[[row.changes]]')
+    one_field = Follower(server, business, entity='item', event='field', field='minimum_level', text='[[row.before_minimum_level]] to [[row.minimum_level]]')
+    assert one_field.when == 'When this happens: Item: “Warn below” changed in Stock'
+    change(business, 'item', paper, name='White paper')
+    change(business, 'item', paper, minimum_level=7)
+    # Both are told with the values of their own moment, although the second one had happened already.
+    first, second = any_change.said(3)
+    assert 'Name: Paper → White paper' in first
+    assert 'Warn below' not in first
+    assert 'Warn below: 5 → 7' in second
+    assert ['5 to 7' in s for s in one_field.said(3)] == [True]
+
+
+def test_a_calculated_field_can_be_watched(server):  # noqa: F811
+    office = leave_office(server)
+    business, who = office
+    follow = Follower(server, business, event='field', field='days', text='[[row.before_days]] to [[row.days]]')
+    ident = business.add('request', {'type': who['annual'], 'employee': who['asha'][0], 'start': monday(3).isoformat(), 'end': monday(3).isoformat()})
+    change(business, 'request', ident, reason='Family')
+    assert follow.said() == []
+    change(business, 'request', ident, end=monday(3).replace(day=monday(3).day + 1).isoformat())
+    assert ['1 to 2' in s for s in follow.said()] == [True]
+
+
+def test_a_deleted_record_starts_it_with_what_it_was(server):  # noqa: F811
+    business, paper = stock(server)
+    follow = Follower(server, business, entity='item', event='deleted', text='[[row.name]] is gone, [[row.opening]] at first')
+    change(business, 'item', paper, name='Card')
+    assert follow.said() == []
+    ok(business.owner.post(f'/api/apps/{business.id}/data/item/{paper}/remove', json={'revision': 2}))
+    assert ['Card is gone, 10 at first' in s for s in follow.said(3)] == [True]
+
+
+def test_only_the_records_that_meet_the_filter_start_it(server):  # noqa: F811
+    business, paper = stock(server)
+    follow = Follower(server, business, entity='movement', state='', condition="direction == 'Out' and quantity >= 3", text='[[row.quantity]]')
+    assert follow.when.endswith("New movement in Stock, only if “In or out” is 'Out' and “Quantity” is at least 3")
+    for quantity, direction in ((1, 'Out'), (4, 'In'), (3, 'Out')):
+        take(business, paper, quantity, direction)
+    assert ['3' in s for s in follow.said(3)] == [True]
+
+
+def test_a_condition_starts_it_when_it_begins_to_be_met_and_not_while_it_is(server):  # noqa: F811
+    business, _ = stock(server)
+    business.add('item', {'name': 'Met before', 'opening': 1})
+    follow = Follower(server, business, entity='item', event='condition', condition='opening < minimum_level or opening == 1', text='[[row.name]]')
+    assert follow.said() == [], 'what is met already is no event'
+    pens = business.add('item', {'name': 'Pens', 'opening': 2, 'minimum_level': 5})
+    assert ['Pens' in s for s in follow.said()] == [True]
+    change(business, 'item', pens, name='Blue pens')
+    assert len(follow.said()) == 1, 'still met'
+    change(business, 'item', pens, opening=9)
+    assert len(follow.said()) == 1, 'no longer met'
+    change(business, 'item', pens, opening=3)
+    assert ['pens' in s.lower() for s in follow.said()] == [True, True]
+
+
+def test_low_stock_starts_it_once_until_there_is_enough_again(server):  # noqa: F811
+    business, paper = stock(server)
+    follow = Follower(server, business, entity='item', event='low', field='stock', text='[[row.name]]: [[row.balance]] left')
+    assert follow.when == 'When this happens: Item: “Stock on hand” is low in Stock'
+    take(business, paper, 4)
+    assert follow.said() == []
+    take(business, paper, 2)
+    take(business, paper, 1)
+    assert ['Paper: 3 left' in s for s in follow.said(3)] == [True]
+    take(business, paper, 9, 'In')
+    assert len(follow.said()) == 1
+    take(business, paper, 8)
+    assert len(follow.said()) == 2
+
+
+def test_who_begins_to_meet_a_condition_is_not_lost_or_told_twice_by_a_crash(server, monkeypatch):  # noqa: F811
+    business, _ = stock(server)
+    follow = Follower(server, business, entity='item', event='condition', condition='opening > 100', text='[[row.name]]')
+
+    class Lost(BaseException):
+        pass
+
+    note, calls = follow.executor.workflows.set_handled, []
+
+    def lost(ident, handled):
+        calls.append(handled)
+        # Once before anything is written, once after the run was begun.
+        if len(calls) == 1 or follow.executor.runs.recent(workflow=follow.app['workflow_id']):
+            raise Lost
+        note(ident, handled)
+
+    business.add('item', {'name': 'Bricks', 'opening': 500})
+    with monkeypatch.context() as m:
+        m.setattr(follow.executor.workflows, 'set_handled', lost)
+        for _ in range(2):
+            with pytest.raises(Lost):
+                follow.scheduler.tick()
+    business.add('item', {'name': 'Something else', 'opening': 1})
+    assert ['Bricks' in s for s in follow.said(3)] == [True]
+
+
+def test_several_that_begin_at_once_follow_one_after_the_other(server):  # noqa: F811
+    business, _ = stock(server)
+    follow = Follower(server, business, entity='item', event='condition', condition='opening > 100', text='[[row.name]]')
+    for name in ('A', 'B', 'C'):
+        business.add('item', {'name': f'Item {name}', 'opening': 101})
+    assert sorted(s.split('Item ')[1][0] for s in follow.said(5)) == ['A', 'B', 'C']
+
+
+def test_another_way_to_calculate_is_no_event(server):  # noqa: F811
+    business, _ = stock(server)
+    changed = copy.deepcopy(business.definition)
+    changed['data']['entities'][0]['fields'].append({'name': 'much', 'label': 'Much', 'kind': 'flag', 'formula': 'opening > 100'})
+    ok(business.change(changed))
+    follow = Follower(server, business, entity='item', event='condition', condition='much', text='[[row.name]]')
+    changed['data']['entities'][0]['fields'][-1]['formula'] = 'opening > 1'
+    ok(business.change(changed))
+    assert follow.said(3) == []
+    business.add('item', {'name': 'New one', 'opening': 2})
+    assert ['New one' in s for s in follow.said(3)] == [True]
+
+
+def test_results_become_records_and_start_an_app_while_nobody_looks(server):  # noqa: F811
+    source = Business(server, monitoring(), addresses=[{'url': 'http://127.0.0.1:9'}])
+    follow = Follower(server, source, entity='check', state='', text='[[row.address]] [[row.result]]')
+    ok(source.owner.post(f'/api/apps/{source.id}/approve', json={'version': source.saved['version']}))
+    flow = follow.executor.workflows.get(source.saved['workflow_id'])
+    finished(follow.executor, follow.engine.start(flow, 'By hand', 'manual:watch', []))
+    assert ['http://127.0.0.1:9' in s for s in follow.said(3)] == [True]
+    assert len(source.rows('check')) == 1, 'who opens the app afterwards adds nothing'
+
+
+@pytest.mark.parametrize(('chosen', 'words'), [
+    ({'event': 'field', 'field': 'colour'}, 'field that starts'), ({'event': 'low', 'field': 'nothing'}, 'balance that starts'),
+    ({'event': 'condition'}, 'which condition'), ({'event': 'condition', 'condition': 'colour == 1'}, 'reads “colour”'),
+    ({'event': 'condition', 'condition': '__import__("os")'}, 'formula'), ({'event': 'boom'}, 'not a choice'),
+])  # fmt: skip
+def test_a_start_that_cannot_work_is_refused(server, chosen, words):  # noqa: F811
+    business, _ = stock(server)
+    refused(business.owner.post('/api/apps', json=follower(business.id, entity='item', **chosen)), words)
+
+
+def test_changes_by_people_are_no_circle_but_conditions_on_results_are(server):  # noqa: F811
+    watching = monitoring()
+    source = Business(server, watching, addresses=[{'url': 'https://example.invalid'}])
+    definition = watching | {
+        'trigger': {'kind': 'record', 'record': 'records'}, 'inputs': [*watching['inputs'], {'name': 'records', 'label': 'Records', 'kind': 'record'}],
+    }  # fmt: skip
+
+    def save(**start):
+        values = {'addresses': [{'url': 'https://example.invalid'}], 'records': {'app': source.id, 'entity': 'check', **start}}
+        return source.owner.put(f'/api/apps/{source.id}', json={'definition': definition, 'values': values})
+
+    refused(save(event='condition', condition='ms > 5'), 'for ever')
+    ok(save(event='changed'))

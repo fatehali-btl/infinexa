@@ -5,7 +5,6 @@ Every change is checked here, whatever screen or file it comes from. The interfa
 
 import csv
 import datetime as dt
-import hashlib
 import io
 import sqlite3
 import zipfile
@@ -17,13 +16,13 @@ from infinexa.domain import data, formula
 from infinexa.domain.apps import App
 from infinexa.domain.data import DataModel, Entity, Field, Figure, Move, Tally
 from infinexa.domain.roles import ALLOWED, May
-from infinexa.domain.validation import ROW
+from infinexa.persistence import balances
 from infinexa.persistence.apps import SavedApp
 from infinexa.persistence.database import Database
+from infinexa.persistence.feeds import Feeds
 from infinexa.persistence.people import Member, People
 from infinexa.persistence.record_views import Snapshot, shown
 from infinexa.persistence.records import Record, Records
-from infinexa.persistence.runs import TAKEN_OVER, RunRow, RunStep
 
 MOST_SHOWN = 500
 MOST_IMPORTED = 2000
@@ -31,7 +30,6 @@ LARGEST_IMPORT = 2_000_000
 MOST_BALANCES = 2000
 ACTS = ('view', 'create', 'edit', 'delete')
 # How much of a date names the period of a balance.
-_SPAN = {'all': 0, 'year': 4, 'month': 7}
 
 
 class Who:
@@ -91,7 +89,7 @@ class Who:
 
 class DataApps:
     def __init__(self, database: Database, people: People, runs: Any = None, flows: Any = None):
-        self.store = Records(database)
+        self.store, self.feeds = Records(database), Feeds(database)
         self.database, self.people, self.runs, self.flows = database, people, runs, flows
 
     def _open(self, saved: SavedApp, member: Member, connection: sqlite3.Connection | None = None) -> tuple[DataModel, Snapshot, Who]:
@@ -294,38 +292,6 @@ class DataApps:
 
     # Balances.
 
-    @staticmethod
-    def _counts(snapshot: Snapshot, tally: Tally, record: Record, assume: bool = False) -> tuple[tuple[str, ...], float, str] | None:
-        """The balance that a record belongs to, by how much and in which period, or None when it does not count."""
-        key = tuple(record.data.get(b) or '' for b in tally.by)
-        if not all(key):
-            return None
-        view = snapshot.view(record)
-        if not assume and tally.counts and not formula.value(tally.counts, view):
-            return None
-        period = str(record.data.get(tally.date) or '')[: _SPAN[tally.period]]
-        amount = formula.value(tally.amount, view)
-        return (key, float(amount), period) if isinstance(amount, int | float) else None
-
-    def _start(self, snapshot: Snapshot, tally: Tally, key: tuple[str, ...]) -> float:
-        source = snapshot.model.entity(tally.source)
-        assert source  # noqa: S101
-        linked: dict[str, Any] = {}
-        for name, ident in zip(tally.by, key, strict=True):
-            field = source.field(name)
-            found = snapshot.linked(field, ident) if field else None
-            linked[name] = snapshot.view(found) if found else None
-        value = formula.value(tally.start, linked)
-        return float(value) if isinstance(value, int | float) else 0.0
-
-    def _left(self, snapshot: Snapshot, tally: Tally, key: tuple[str, ...], period: str, without: str = '') -> float:
-        used = 0.0
-        for record in snapshot.of(tally.source):
-            found = self._counts(snapshot, tally, record) if record.id != without else None
-            if found and (found[0], found[2]) == (key, period):
-                used += found[1]
-        return self._start(snapshot, tally, key) + (-used if tally.direction == 'subtract' else used)
-
     def _balances(self, snapshot: Snapshot, candidate: Record, assume: bool = False, gone: bool = False) -> None:
         """A change must not take a balance below zero. assume counts a record that is only being asked for."""
         for tally in snapshot.model.tallies:
@@ -333,16 +299,16 @@ class DataApps:
                 continue
             old = snapshot.records.get(candidate.id)
             after = Snapshot(snapshot.model, list((snapshot.records | {candidate.id: candidate}).values()))
-            new = None if gone else self._counts(after, tally, candidate, assume)
-            before = self._counts(snapshot, tally, old, assume=True) if old else None
+            new = None if gone else balances.counts(after, tally, candidate, assume)
+            before = balances.counts(snapshot, tally, old, assume=True) if old else None
             # Each year or month has a balance of its own, so a request for January is checked against January.
             for key, period in {(f[0], f[2]) for f in (new, before) if f}:
-                left = self._left(after, tally, key, period, without=candidate.id)
+                left = balances.left(after, tally, key, period, without=candidate.id)
                 if new and (new[0], new[2]) == (key, period):
                     left += -new[1] if tally.direction == 'subtract' else new[1]
-                was = self._left(snapshot, tally, key, period)
+                was = balances.left(snapshot, tally, key, period)
                 if left < -1e-9 and left < was - 1e-9:
-                    free = self._left(snapshot, tally, key, period, without=candidate.id)
+                    free = balances.left(snapshot, tally, key, period, without=candidate.id)
                     raise ValueError(f'This is more than there is. {tally.label}: {free:g} left.')
 
     def remove(self, saved: SavedApp, member: Member, entity_name: str, ident: str, revision: int) -> None:
@@ -407,14 +373,11 @@ class DataApps:
         for field in (f for b in tally.by if (f := source.field(b))):
             visible = [r.id for r in snapshot.of(field.to) if who.may(r, 'view')]
             keys = [(*k, i) for k in keys for i in visible][:MOST_BALANCES]
-        now = dt.date.today().isoformat()[: _SPAN[tally.period]]
+        amounts = balances.used(snapshot, tally, balances.period(tally))
         rows = []
         for key in keys:
-            left, start = self._left(snapshot, tally, key, now), self._start(snapshot, tally, key)
-            linked = snapshot.records.get(key[0]) if len(key) == 1 else None
-            level = formula.value(tally.low, snapshot.view(linked)) if tally.low and linked else None
-            low = None if level is None else left <= float(level) + 1e-9
-            rows.append((key, start, left, low))
+            left = balances.remains(snapshot, tally, key, amounts.get(key, 0.0))
+            rows.append((key, balances.start(snapshot, tally, key), left, balances.is_low(snapshot, tally, key, left)))
         return rows
 
     def balances(self, saved: SavedApp, member: Member, name: str) -> dict[str, Any]:
@@ -559,66 +522,8 @@ class DataApps:
     # Runs of the automation behind an app.
 
     def collect(self, saved: SavedApp) -> None:
-        """Add a record for each finished step that a feed names. Each result is added once, whoever reads first."""
-        model = saved.app.data
-        if not model or not model.feeds or not saved.workflow or self.runs is None:
-            return
-        known = self.store.known(saved.id)
-        new: list[tuple[str, str, dict[str, Any], str]] = []
-        for run in reversed(self.runs.recent(100, saved.workflow)):
-            if run.finished is None:
-                continue
-            flow = rows = None
-            for step in self.runs.steps(run.id):
-                for feed in model.feeds:
-                    if step.step != feed.step and not (step.step.startswith(feed.step + '_') and step.step[len(feed.step) + 1 :].isdigit()):
-                        continue
-                    entity = model.entity(feed.entity)
-                    if entity is None or str(step.state) == 'skipped':
-                        continue
-                    flow = flow or self.flows.version(run.workflow, run.version)
-                    params = flow.step(step.step).params
-                    rows = rows if rows is not None else self.runs.rows(run.id)
-                    for result in rows.get(step.step) or [step]:
-                        # The run that did it has added it.
-                        if result.detail.startswith(TAKEN_OVER) or (isinstance(result, RunRow) and result.started is None):
-                            continue
-                        place = f'{step.step}.{result.n}' if isinstance(result, RunRow) else step.step
-                        ident = hashlib.sha256(f'{run.id}/{place}/{feed.entity}'.encode()).hexdigest()[:32]
-                        if ident not in known:
-                            values = self._fed(feed.values, entity, result, params, result.finished or run.finished)
-                            new.append((ident, entity.name, values, entity.flow.first if entity.flow else ''))
-        if new:
-            with self.store.write() as c:
-                for ident, entity_name, values, status in new:
-                    if not c.execute('select 1 from records where id=?', (ident,)).fetchone():
-                        self.store.add(c, saved.id, entity_name, values, status, 'automation', ident)
-
-    @staticmethod
-    def _fed(wanted: dict[str, str], entity: Entity, result: RunStep | RunRow, params: dict[str, Any], at: float) -> dict[str, Any]:
-        """The fields of a record from one result."""
-        own = result.value['values'] if isinstance(result, RunRow) else {}
-        values: dict[str, Any] = {}
-        for name, source in wanted.items():
-            field = entity.field(name)
-            if not field or field.formula:
-                continue
-            kind, _, key = source.partition('.')
-            match kind:
-                case 'output':
-                    raw = result.data.get(key, own.get(key))
-                case 'param':
-                    raw = params.get(key)
-                    raw = ROW.sub(lambda m: own.get(m[1], ''), raw) if own and isinstance(raw, str) else raw
-                case 'status':
-                    raw = str(result.state)
-                case _:
-                    raw = dt.datetime.fromtimestamp(at).astimezone().isoformat()
-            try:
-                values[name] = data.convert(field, raw)
-            except ValueError:
-                values[name] = None
-        return values
+        if saved.app.data and saved.app.data.feeds and saved.workflow:
+            self.feeds.add(saved.id, saved.workflow, saved.app.data)
 
     # Changing the definition.
 

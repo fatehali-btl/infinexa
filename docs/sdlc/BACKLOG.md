@@ -137,7 +137,9 @@ All are fixed and have a test unless noted.
 | TASK-305 | Done: a proposed correction for a failed run, as a draft with a comparison. `test_corrections.py`, `corrections.spec.ts`. Not tried with a real model |
 | TASK-306 | Done: a person makes a backup and puts it back into an empty data folder. Keys and passwords are not in it, and nothing counts as approved afterwards. `test_backups.py`, `backup.spec.ts` |
 | TASK-307 | Done, without a model that summarises: the person's older words are sent in short and the answer says so. Measured before and after in [AI](../architecture/AI_ARCHITECTURE.md). `test_ai.py`, `long.spec.ts`. Not tried with a real model |
-| TASK-308 | Done: a record that is added or reaches a state starts an approved app once, also after a crash in between, and its steps can use the values. `test_record_starts.py`, `starts.spec.ts`. Records that an app makes from its own results are added when somebody opens that app, so they start another one only then. Not tried with a real model |
+| TASK-308 | Done: a record that is added or reaches a state starts an approved app once, also after a crash in between, and its steps can use the values. `test_record_starts.py`, `starts.spec.ts`. Not tried with a real model |
+| TASK-313 | Done: also changed, deleted, one field, a condition that begins to be met and a low balance, with a filter and the values before. Results of an automation become records and start others while nobody has the app open. What meets a condition only between two looks (about a second), or while the program is closed, is not seen. `test_record_starts.py`, `starts.spec.ts`. A Jira issue still needs a sign-in or a call with a key |
+| BUG-075 | A branch that is typed and not in the list was emptied when the field was left. `starts.spec.ts` |
 | BUG-074 | The stand-in for a model in the browser tests ended with an error when a question was stopped before it had arrived, so `streaming.spec.ts` failed once under load. Only the test was wrong |
 | BUG-073 | After “End this interface” the page loaded itself again while the server was ending, and a page that ended with an open question stayed hidden from screen readers. `backup.spec.ts` |
 | BUG-072 | A change by an assistant designed the whole app anew, so longest times, repeats and labels set by hand were lost. `test_a_change_in_words_touches_only_what_differs` |
@@ -156,7 +158,12 @@ The phases and their state are in the [roadmap](ROADMAP.md). What can be done ne
 
 | ID | Task | Accepted when |
 |---|---|---|
-| TASK-309 | Preferences and a schedule view of one project | What will run in this project next is seen in one place |
+| TASK-314 | Going on after a correction | Only what is certain to be unchanged and done is taken over. Nothing with an effect runs twice unless a person says so, knowing which steps. Simulated email, ticket, file and request, a step for each row, an app as a step |
+| TASK-309 | Preferences and a schedule view of one project, places of a project beside it | What will run in this project next is seen in one place. "Reverse merge all my repositories every morning at 9" uses the repositories of the project |
+| TASK-315 | Memory of long chats that finds what matters | Measured with 100, 200, 500 and 1,000 messages: found, wrongly found, words sent, time. What was corrected or deleted does not come back. No secrets. Reaching the model is not called understanding |
+| TASK-316 | The live chat and the assistant beside each page, checked against the list of the owner of 2026-12-29 | Each point has a test or is named as missing |
+| TASK-317 | Backups: a password, a look before restoring, large and damaged files, an interruption, keeping only some | Old backups can still be read. Put back in another empty folder. No keys inside |
+| TASK-318 | What each engine can do, in one table that the planner reads, and rows in n8n | A test compares the table with the engines. Nothing changes the engine by itself |
 | TASK-310 | Related chats | Found without AI, and never one that the person may not see |
 | TASK-311 | Files in records | Limits on size and kind, in the backup as well, gone with the record |
 | TASK-312 | An MCP server with a sign-in | The key is in the vault, tried against a real server of our own |

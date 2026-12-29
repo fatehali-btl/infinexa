@@ -8,7 +8,7 @@ import { lazy, Suspense, useState } from 'react';
 import { post } from '../api';
 import { Icon, Soft, StateMark } from '../parts';
 import { useData, useStudio } from '../studio';
-import type { AppStart, AppStep, Capability, Column, Definition, Json, RecordStart, Run, Values } from '../types';
+import type { AppStart, AppStep, Capability, Column, Definition, Json, Named, RecordChoice, RecordStart, Run, Values } from '../types';
 import { Editor, FormFields } from './fields';
 import { before } from './order';
 import { Code } from './Safe';
@@ -22,7 +22,7 @@ const useStyles = makeStyles({
   offer: { justifyContent: 'flex-start', textAlign: 'left', gap: '10px' },
 });
 const STARTS: [string, string][] = [
-  ['manual', 'When you start it'], ['schedule', 'On a schedule'], ['file', 'When files change'], ['run', 'After another app'], ['record', 'When a record is added or changes its state'], ['git', 'After a new commit'], ['system', 'After you sign in'], ['hook', 'When another program asks'],
+  ['manual', 'When you start it'], ['schedule', 'On a schedule'], ['file', 'When files change'], ['run', 'After another app'], ['record', 'When something happens to a record'], ['git', 'After a new commit'], ['system', 'After you sign in'], ['hook', 'When another program asks'],
 ];
 const FROM_TRIGGER = 'trigger';
 type Place = { definition: Definition; values: Values };
@@ -45,7 +45,7 @@ function Offers({ all, onPick, onClose }: { all: Capability[]; onPick: (id: stri
 
 /** One value of a step: fixed, asked in the form of the app, taken from its table row, or put together from earlier results. */
 function Mapping({ step, param, at, record, givers, all, edit, onSet, onAsk, onValues }: {
-  step: AppStep; param: Capability['params'][number]; at: Place; record: RecordStart['values']; givers: AppStep[]; all: Capability[]; edit: boolean; onSet: (v: Json) => void; onAsk: () => void; onValues: (v: Values) => void;
+  step: AppStep; param: Capability['params'][number]; at: Place; record: Named[]; givers: AppStep[]; all: Capability[]; edit: boolean; onSet: (v: Json) => void; onAsk: () => void; onValues: (v: Values) => void;
 }) {
   const s = useStyles();
   const value = step.params[param.name];
@@ -73,7 +73,7 @@ function Mapping({ step, param, at, record, givers, all, edit, onSet, onAsk, onV
         {!row && (field ? <FormFields inputs={[{ ...field, label: field.label }]} values={at.values} onChange={onValues} disabled={!edit} missing={new Set()} /> : <Editor spec={spec} value={value ?? ''} folder="" disabled={!edit} onChange={onSet} />)}
         {param.kind === 'code' && typeof known === 'string' && known && <Code text={known} language={String(resolved(step, 'language', at) ?? 'powershell').toLowerCase()} />}
         {edit && !input && !row && text && (cells.length > 0 ? ['text', 'long_text'] : ['text', 'long_text', 'url']).includes(param.kind) && (givers.length > 0 || cells.length > 0) && (
-          <Menu><MenuTrigger disableButtonEnhancement><Button size="small" appearance="subtle" icon={<AddRegular />}>Insert a result</Button></MenuTrigger><MenuPopover><MenuList>
+          <Menu><MenuTrigger disableButtonEnhancement><Button size="small" appearance="subtle" icon={<AddRegular />}>Insert a result</Button></MenuTrigger><MenuPopover style={{ maxHeight: 'min(420px, 60vh)', overflowY: 'auto' }}><MenuList>
             {cells.map((c) => <MenuItem key={`row.${c.name}`} onClick={() => onSet(`${typeof value === 'string' ? value : ''}[[row.${c.name}]]`)}>{ofRecord ? 'The record' : 'This row'}: {c.label}</MenuItem>)}
             {givers.flatMap((g) => { const c = all.find((x) => x.id === g.capability); const name = g.title || c?.title || g.id; return [
               <MenuItem key={g.id} onClick={() => onSet(`${typeof value === 'string' ? value : ''}[[${g.id}]]`)}>{name}: what happened</MenuItem>,
@@ -131,8 +131,10 @@ export default function Steps({ definition, values, onChange, run, when, problem
   const [adding, setAdding] = useState(false);
   const [tried, setTried] = useState<{ step: string; found: Tried } | null>(null);
   const starts = useData<RecordStart[]>(definition.trigger.kind === 'record' ? 'record-starts' : null).data ?? [];
-  const chosen = String(values[definition.trigger.record ?? ''] ?? '').split('/');
-  const record = starts.find((r) => r.app === chosen[0] && r.entity === chosen[1])?.values ?? [];
+  const chosen = values[definition.trigger.record ?? ''] as RecordChoice | '' | undefined;
+  const offered = chosen ? starts.find((r) => r.app === chosen.app && r.entity === chosen.entity)?.values : undefined;
+  const event = (chosen && chosen.event) || 'added';
+  const record = offered ? (event === 'low' ? offered.low : ['changed', 'field', 'state'].includes(event) ? offered.compared : offered.now) : [];
   const edit = may('edit');
   const at = { definition, values };
   const step = definition.steps.find((x) => x.id === picked);

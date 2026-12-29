@@ -18,7 +18,7 @@
 | A proposed correction for a failed run (TASK-305) | Verified, with a simulated model |
 | Backup and restore by a person (TASK-306) | Verified |
 | Older words of a long chat (TASK-307) | Verified, with a simulated model |
-| An app started by a record (TASK-308) | Verified |
-| Next | TASK-309, then TASK-310 in the [backlog](BACKLOG.md) |
+| An app started by a record, seven kinds of events (TASK-308, 313) | Verified |
+| Next, in this order | TASK-314, 309, 315, 310, 316, 317, 318, 311, 312 in the [backlog](BACKLOG.md) |
 
 Sprints 1 to 4 (0.1 to 0.5) are finished, except what waits for a person: TASK-101, 109, 110, 208 and 209 in the [blockers](../progress/BLOCKERS.md).

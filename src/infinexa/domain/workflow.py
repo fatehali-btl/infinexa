@@ -80,13 +80,19 @@ class SystemTrigger(_Strict):
 
 
 class RecordTrigger(_Strict):
-    """A record of an app that is new or reaches a state. Steps that run for the trigger get the values of this one record."""
+    """Something that happened to a record of an app. Steps that run for the trigger get the values of this one record."""
 
     kind: Literal['record'] = 'record'
     app: str = ''
     entity: str = ''
-    # Empty for a new record.
+    # condition: it begins to meet the condition. low: a balance about it falls to its low level.
+    event: Literal['added', 'changed', 'deleted', 'state', 'field', 'condition', 'low'] = 'added'
+    # The state that is reached.
     state: str = ''
+    # The field that changes, or the balance that gets low.
+    field: str = ''
+    # A formula of the fields. For every other event it leaves out the records that do not meet it.
+    condition: str = Field(default='', max_length=300)
 
 
 type Trigger = Annotated[

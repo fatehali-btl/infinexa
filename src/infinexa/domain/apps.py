@@ -13,6 +13,7 @@ from pydantic import BaseModel, BeforeValidator, ConfigDict
 from pydantic import Field as Entry
 
 from infinexa.domain import data as records
+from infinexa.domain import formula
 from infinexa.domain.capabilities import CATALOGUE, UNAVAILABLE, WAITING, Capability, Param
 from infinexa.domain.validation import MENTION, ROW
 from infinexa.domain.workflow import (
@@ -231,7 +232,7 @@ def check(app: App) -> None:
             wrong.append(f'the table {item.name} has no columns')
         if item.kind != 'table' and item.columns:
             wrong.append(f'{item.name} has columns but is no table')
-        if any(c.kind in ('table', 'schedule') for c in item.columns):
+        if any(c.kind in ('table', 'schedule', 'record') for c in item.columns):
             wrong.append(f'a column of {item.name} is itself a table or schedule')
         if item.kind == 'choice' and not item.options:
             wrong.append(f'{item.name} has no options')
@@ -294,7 +295,7 @@ def _check_step(app: App, step: AppStep) -> list[str]:
         wrong.append(f'step {step.id} runs for each row of {step.each}, which is not a table')
     columns = {c.name for c in table.columns} if table else set()
     for name, value in step.params.items():
-        if isinstance(value, FromInput) and _kind(app, value.input) in ('', 'table', 'schedule'):
+        if isinstance(value, FromInput) and _kind(app, value.input) in ('', 'table', 'schedule', 'record'):
             wrong.append(f'{name} of step {step.id} uses {value.input}, which is not a simple input')
         if isinstance(value, FromRow) and value.row not in columns:
             wrong.append(f'{name} of step {step.id} uses the column {value.row}, which does not exist')
@@ -410,9 +411,7 @@ def _trigger(app: App, values: dict[str, Any]) -> Any:
 
 
 def record_start(value: Any) -> RecordTrigger:
-    """The choice is kept as one text: the app, what it keeps and the state, which is empty for a new record."""
-    app, entity, state = [*str(value or '').split('/', 2), '', '', ''][:3]
-    return RecordTrigger(app=app, entity=entity, state=state)
+    return RecordTrigger.model_validate(value) if isinstance(value, dict) else RecordTrigger()
 
 
 class Gap(_Strict):
@@ -475,6 +474,15 @@ def clean_values(app: App, given: dict[str, Any]) -> dict[str, Any]:
             done[name] = {'on': True, 'zone': '', 'missed': 'run_once'} | value
             calendar.fields(done[name].get('cron', ''))
             calendar.timezone_for(done[name]['zone'])
+        elif item.kind == 'record':
+            try:
+                start = RecordTrigger.model_validate(value or {})
+                if start.condition:
+                    formula.parse(start.condition)
+            except ValueError as error:
+                text = str(error) if isinstance(error, formula.FormulaError) else 'this is not a choice of records.'
+                raise BadApp(f'{item.label}: {text}') from error
+            done[name] = start.model_dump(exclude={'kind'}, exclude_defaults=True) if start.app else ''
         else:
             done[name] = _single(item, value)
     return done
@@ -705,7 +713,7 @@ def _starts(trigger: Any) -> tuple[AppTrigger, list[Input], dict[str, Any]]:
         return AppTrigger(kind='run', follows='follows', result=trigger.result), inputs, {'follows': trigger.workflow}
     if isinstance(trigger, RecordTrigger):
         inputs = [Input(name='records', label='What starts it', kind='record', required=True)]
-        chosen = f'{trigger.app}/{trigger.entity}/{trigger.state}' if trigger.app else ''
+        chosen = trigger.model_dump(exclude={'kind'}, exclude_defaults=True) if trigger.app else ''
         return AppTrigger(kind='record', record='records'), inputs, {'records': chosen}
     return AppTrigger(kind=trigger.kind), [], {}
 
@@ -1031,6 +1039,8 @@ def _changed_in(old: AppStep, new: AppStep, labels: dict[str, str]) -> list[str]
 def _short(value: Any) -> str:
     if isinstance(value, list):
         return f'{len(value)} rows'
+    if isinstance(value, dict) and 'entity' in value:
+        return ' '.join(str(value[k]) for k in ('app', 'entity', 'event', 'state', 'field', 'condition') if value.get(k))
     if isinstance(value, dict):
         if not value.get('on', True):
             return 'off'

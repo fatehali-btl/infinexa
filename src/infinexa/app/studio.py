@@ -18,7 +18,7 @@ from infinexa.domain.workflow import ManualTrigger
 from infinexa.kernel.status import SUCCESS, Status
 from infinexa.persistence.apps import Apps, SavedApp
 from infinexa.persistence.people import People
-from infinexa.persistence.record_starts import values_of
+from infinexa.persistence.record_starts import low_balances, values_of
 from infinexa.persistence.runs import Run, RunRow, RunState
 from infinexa.persistence.templates import Templates
 
@@ -116,7 +116,10 @@ class Studio:
     def record_starts(self, workspace: str) -> list[dict[str, Any]]:
         """What can start an app: each kind of record that the person may see, with its states and values."""
         return [
-            {'app': a.id, 'name': a.app.name, 'entity': e.name, 'label': e.label, 'values': values_of(e),
+            {'app': a.id, 'name': a.app.name, 'entity': e.name, 'label': e.label,
+             'values': {kind: values_of(e, event) for kind, event in (('now', 'added'), ('compared', 'changed'), ('low', 'low'))},
+             'fields': [{'name': f.name, 'label': f.label, 'kind': f.kind, 'options': list(f.options)} for f in e.fields],
+             'balances': [{'name': t.name, 'label': t.label} for t in low_balances(a.app.data, e.name)],
              'states': [{'name': s.name, 'label': s.label} for s in e.flow.states] if e.flow else []}
             for a in self.store.all(workspace) if a.app.data and not a.archived for e in a.app.data.entities
         ]  # fmt: skip

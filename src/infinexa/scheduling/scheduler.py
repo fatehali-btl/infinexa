@@ -13,7 +13,7 @@ from typing import Any
 from infinexa.domain.workflow import FileTrigger, GitTrigger, Owner, RecordTrigger, RunTrigger, ScheduleTrigger, SystemTrigger
 from infinexa.engine.port import Engine
 from infinexa.kernel.encoding import digest, encode
-from infinexa.persistence.record_starts import MOST, RecordStarts
+from infinexa.persistence.record_starts import FOUND, MOST, RecordStarts
 from infinexa.persistence.runs import AlreadyStarted, StillRunning
 from infinexa.persistence.settings import Settings
 from infinexa.persistence.workflows import Saved, Workflows
@@ -139,11 +139,15 @@ class Scheduler:
         _, handled = self._workflows.watching(saved.id)
         if handled is None:
             # What was there at the first look is no event.
-            self._workflows.set_handled(saved.id, {'entry': records.newest()})
+            self._workflows.set_handled(saved.id, records.begin(trigger))
             return
-        done = handled.get('entry', 0)
+        records.collect(trigger.app)
+        if trigger.event in FOUND:
+            self._began(saved, trigger, records, handled)
+            return
+        done = handled['entry']
         # Asked every second, so the records are read only when something is new and it could start.
-        if (newest := records.newest()) <= done or self._workflows.busy(saved.id):
+        if (newest := records.newest(trigger.app)) <= done or self._workflows.busy(saved.id):
             return
         source = records.check(saved.workflow)
         assert source  # noqa: S101 - the trigger is one of a record
@@ -156,8 +160,29 @@ class Scheduler:
                 except StillRunning:
                     return  # The next one waits for its turn.
                 self._workflows.set_handled(saved.id, {'entry': number})
-        # When nothing was left out, the rest up to the newest one belongs to other apps.
-        self._workflows.set_handled(saved.id, {'entry': newest if len(entries) < MOST else entries[-1][0]})
+        # When it was cut off, the next look goes on from there.
+        self._workflows.set_handled(saved.id, {'entry': max(newest, entries[-1][0]) if len(entries) < MOST else entries[-1][0]})
+        self._problem(saved.id, '')
+
+    def _began(self, saved: Saved, trigger: RecordTrigger, records: RecordStarts, handled: dict[str, Any]) -> None:
+        """Records that began to meet a condition. They are put in line first, together with who meets it now, and leave it when their run is there."""
+        if records.quiet(trigger, handled):
+            return
+        source = records.check(saved.workflow)
+        assert source  # noqa: S101 - the trigger is one of a record
+        now = records.look(trigger, source, handled)
+        if now != handled:
+            self._workflows.set_handled(saved.id, now)
+        while now['waiting'] and not self._workflows.busy(saved.id):
+            (ident, number, day), *rest = now['waiting']
+            if event := records.waited(trigger, source, ident, number):
+                given = {'title': event.title, 'values': event.values}
+                try:
+                    self._begin(saved, source.happens(trigger), f'record:{saved.id}:{number}:{day}:{ident}', [], given)
+                except StillRunning:
+                    return
+            now = {**now, 'waiting': rest}
+            self._workflows.set_handled(saved.id, now)
         self._problem(saved.id, '')
 
     def _files_starting(self, ident: str, state: dict | None) -> None:

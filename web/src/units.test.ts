@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { conditionOf, rulesOf } from './view/conditions';
 import { COMMANDS, keysOf, problemWith, shortcutOf, shown } from './commands';
 import { ordered, PLACES } from './places';
 import { cronOf, simple } from './schedule';
@@ -159,4 +160,12 @@ describe('an answer in parts', () => {
     expect(visible(stored, changed).messages.map((x) => x.text)).toEqual(['other']);
     expect(visible([m(1, 'user', 9)], changed).waiting).toBe(false);
   });
+});
+
+describe('the condition of a record that starts an app', () => {
+  it('goes from rules to a formula and back', () => {
+    for (const text of ['', 'stock < minimum', 'status == "approved" and days >= 2.5', 'name != "this and that == \\"x\\""']) expect(conditionOf(rulesOf(text) ?? [])).toBe(text);
+  });
+  it('leaves alone what is more than rules', () => { for (const text of ['a == 1 or b == 2', 'days(start, end) > 3', 'not done']) expect(rulesOf(text)).toBeNull(); });
+  it('leaves out a rule that is not complete', () => { expect(conditionOf([{ field: 'days', how: '>', to: '' }, { field: 'days', how: '>', to: '2' }])).toBe('days > 2'); });
 });

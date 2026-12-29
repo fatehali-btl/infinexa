@@ -36,6 +36,10 @@ class Records:
         rows = connection.execute(sql, (app,)).fetchall() if connection else self._database.read(sql, app)
         return [_record(r) for r in rows]
 
+    def deleted(self, app: str, ident: str) -> Record | None:
+        rows = self._database.read('select * from records where app=? and id=? and removed is not null', app, ident)
+        return _record(rows[0]) if rows else None
+
     def write(self):
         """One transaction, so that a rule that looks at other records and the change itself cannot be split apart."""
         return self._database.write()

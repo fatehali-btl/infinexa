@@ -146,4 +146,11 @@ An app started by a record (TASK-308, first part), on the working tree after `0d
 |---|---|
 | `check.py all` | 577 of 578 Python and 90 of 91 browser tests passed; types, style, rules and web units passed. The first failure was a sentence that this change had made less exact, and it is exact again. The second was a fault of the stand-in for a model (BUG-074). Afterwards `test_other_app.py`, `test_record_starts.py` and the Stop tests, six times each, passed. The rest was not run again |
 
+Seven kinds of events of records (TASK-313), 2026-12-29, on the working tree after `bbffa68`:
+
+| Check | Result |
+|---|---|
+| `check.py all` | Passed: 595 Python and 92 browser tests, types, style, rules, web units |
+| Pictures of the choice, light, dark, phone | 9 taken and looked at. Found and fixed: an arrow of 20 pixels that was too small to hit, a menu that covered the page, values of before ahead of those of now |
+
 **Not tried:** a live AI with the changed prompt (memory and project), real business accounts, a second computer, and everything in [INTERACTIVE](INTERACTIVE.md).

@@ -19,7 +19,9 @@ One event starts one run, and only of an approved app.
 - Every start has a key that is unique for good, so that the same event cannot start twice.
 - Circles of apps that start each other, by following, as a step or by the records that one adds, are refused when saving.
 - What happened while the computer was off follows the choice of the person, and is never made up for silently.
-- A start by a record uses the number of the entry in the history of the records as its key, and hands on the values of that one record.
+- A start by a record uses the number of the entry in the history of the records as its key, and hands on the values of that moment.
+- A condition or a low balance has no entry of its own. Who begins to meet it is put in line in the same write as who meets it now.
+  What is met already, or only since the app was changed, is no event.
   Whose records can start an app is limited to what its author may see.
 
 ## Recommended
