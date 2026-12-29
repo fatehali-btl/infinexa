@@ -225,3 +225,6 @@ Missing: the assistant beside a page does not get the record that is open or the
 
 Cause, from the documentation of Claude Code and the settings of this computer: hooks in an agent file run only in a folder whose trust was accepted, a parent folder is not enough, and `claude -p` does not count. The folder above is trusted, this one is not. Not tried again since.
 The alias `sonnet` ran as `claude-sonnet-5-5` in that run.
+
+Tried again the same day after the owner had accepted the trust of the folder (`~/.claude.json` says so): **failed in the same way**, neither command was refused, and the written file was removed. No setting turns hooks off on this computer.
+So trust was not the whole cause. The documentation, as far as it was read through a summary, says that a `claude -p` session does not count as trusted. Not verified in an interactive session.

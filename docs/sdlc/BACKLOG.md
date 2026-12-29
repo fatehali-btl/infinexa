@@ -155,7 +155,7 @@ All are fixed and have a test unless noted.
 | BUG-093 | Open, P3. A password on the line below its name is hidden in older messages only, not in the newest 20 |
 | BUG-095 | Open, P3. Some ordinary sentences lose words (“Passcode: ask Marta”), and some ways of saying a password still pass (“Winter-77-Elk is the password”) |
 | BUG-096 | Open, P4. A preview does not check the branches of a remote that is a folder on this computer, and says so. The run does |
-| BUG-097 | Open, P1 for the way of working. The guard of the agents did not run where the folder was not trusted, and nothing said so. Until the owner accepted the trust of the folder and a try refused both commands, an agent is not held by it |
+| BUG-097 | Open, P1 for the way of working. The guard of the agents did not run where the folder was not trusted, and nothing said so. The trust of the folder was accepted and it still did not run in `claude -p`. Next: a hook in `.claude/settings.json` that reads `agent_type`, which needs a yes of the owner. Until a try refuses both commands, an agent is not held by it |
 | BUG-094 | Open, P3. After a message was edited, a draft that an earlier answer also made can keep words of the old one |
 | BUG-081 | Folder names with words such as “from”, “and” or a comma were read as part of the request. `test_each_repository_that_does_not_fit_gets_its_own_sentence` |
 | BUG-080 | P1. Two preferences saved at the same moment: one was lost, also one of another person. All are changed in one transaction now. `test_choices_of_two_people_at_once_are_both_kept` |
