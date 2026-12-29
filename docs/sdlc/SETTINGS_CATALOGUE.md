@@ -2,7 +2,7 @@
 
 <!-- Made by scripts/catalogue.py. Change the code, then run: python scripts/catalogue.py write -->
 
-Source: `domain/preferences.py`. Order of values: person, then workspace, then computer or default. A test fails when nothing uses one.
+Source: `domain/preferences.py`. Order of values: project, then person, then workspace, then computer or default. A test fails when nothing uses one.
 
 | Key | Group | Name | Default | Values | Set for | Needs |
 |---|---|---|---|---|---|---|
@@ -27,10 +27,10 @@ Source: `domain/preferences.py`. Order of values: person, then workspace, then c
 | `chat.list_width` | Chat,  | Width of the list of chats (kept by the interface, not on the page) | 260 | 180 to 480 | person |  |
 | `chat.details` | Chat,  | Show the draft beside the chat (kept by the interface, not on the page) | on | on, off | person |  |
 | `chat.details_width` | Chat,  | Width of the draft (kept by the interface, not on the page) | 440 | 300 to 900 | person |  |
-| `apps.view` | Apps, My apps | Open an app in | Normal view | Normal view, Technical view | person, workspace |  |
+| `apps.view` | Apps, My apps | Open an app in | Normal view | Normal view, Technical view | person, workspace, project |  |
 | `apps.sort` | Apps, My apps | Order of my apps | Last changed | Last changed, Name | person, workspace |  |
-| `apps.confirm` | Apps, Running | Ask before an app runs | off | on, off | person, workspace |  |
-| `automation.minutes` | Automation, New steps | Time limit of a new step | 10 | 1 to 240 | person, workspace |  |
+| `apps.confirm` | Apps, Running | Ask before an app runs | off | on, off | person, workspace, project |  |
+| `automation.minutes` | Automation, New steps | Time limit of a new step | 10 | 1 to 240 | person, workspace, project |  |
 | `automation.suggestions` | Automation, Suggestions | Suggest automations | off | on, off | person |  |
 | `notifications.results` | Notifications, Messages | Tell me about results | Only problems | Every finished run, Only problems, Nothing | person, workspace |  |
 | `notifications.browser` | Notifications, Messages | Also use notifications of the system | off | on, off | person |  |

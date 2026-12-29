@@ -183,7 +183,9 @@ class Conversation:
             names = [f['name'] for f in messages[-1].extra.get('files', [])]
             request += ''.join(f' "{n[:-1]}"' for n in names if n.endswith('\\') and Path(n).is_absolute())
         if not paths(request):
-            request += ''.join(f' "{p}"' for p in self.contexts.together(known, request))
+            # Before the end of the sentence, so that they belong to it.
+            said = request.rstrip(' .!?')
+            request = said + ''.join(f' "{p}"' for p in self.contexts.together(known, request)) + request[len(said) :]
         made: Composed | None = None
         keep: tuple[App, dict[str, Any], str] | None = None
         text = ''
@@ -205,6 +207,9 @@ class Conversation:
         if made is None and provider.name == 'guide':
             self.answers.step(live, 'Looking for actions that fit')
             made = composer.compose(request)
+            if made:
+                # The words of the person, without the folders that were added to them.
+                made.app = made.app.model_copy(update={'description': messages[-1].text.strip()[:2000]})
             text = '' if made else self._lost(request)
         elif made is None:
             text, made, answer = self._ask(provider, messages, draft, live, known)
@@ -214,13 +219,21 @@ class Conversation:
         if made:
             self.answers.step(live, 'Preparing the draft')
             new = draft is None or not (correcting or self._same(draft[0], made.app))
-            changes = apps.differences((draft[0], draft[1]), (made.app, made.values)) if draft and not new else []
             saved = draft[2] if draft and not new else ''
-            made.values = branches(known, made.values, messages[-1].text)
+            made.values, seen = branches(known, made.values, messages[-1].text, lambda f: self.services.branches(f, live.stop.is_set),
+                                         draft[1] if draft and not new else None)  # fmt: skip
+            changes = apps.differences((draft[0], draft[1]), (made.app, made.values)) if draft and not new else []
+            seen += self._not_held(made, known)
+            if not text and (new or draft is None):
+                # Before the last sentence, which says what to do now.
+                made.notes += seen
+                seen = []
             if new and not saved and (there := discovery.similar(self.studio, workspace, made.app, known.project.id if known.project else '')):
                 extra['existing'] = there
             keep = (made.app, made.values, saved)
             text = text or (self._changed(changes) if draft and not new else self._made(made))
+            if seen:
+                text = f'{text}\n\n' + '\n'.join(f'- {n}' for n in seen)
             if correcting and changes:
                 text = f'{text}\n\n{AGAIN}'
             extra |= {'app': made.app.model_dump(mode='json'), 'changes': changes, 'questions': questions(made.app, made.values)}
@@ -313,6 +326,14 @@ class Conversation:
             f'I can, for example:\n{examples}\n\nYou can connect an AI in Settings, or add an extension.'
         )
 
+    @staticmethod
+    def _not_held(made: Composed, known: Known) -> list[str]:
+        """What the project could know and does not, so that it has to be asked for."""
+        if known.project is None or any(p.kind == 'repository' for p in known.parts):
+            return []
+        needs = any(s.capability.startswith('git.') for s in made.app.steps) and apps.gaps(made.app, made.values)
+        return [f'The project “{known.project.name}” holds no repositories yet. Add them under Resources, and I know them the next time.'] if needs else []
+
     def _made(self, made: Composed) -> str:
         lines = [f'I made an app called **{made.app.name}**.', '']
         if made.app.data:
@@ -331,7 +352,7 @@ class Conversation:
             lines += ['', f'It runs: {when(apps.build(made.app, _filled(made)))}.']
         if made.unclear:
             lines += ['', 'I could not do this part: ' + '; '.join(f'“{u}”' for u in made.unclear) + '.']
-        lines += ['', *made.notes] if made.notes else []
+        lines += ['', *(made.notes if len(made.notes) == 1 else [f'- {n}' for n in made.notes])] if made.notes else []
         missing = apps.gaps(made.app, made.values)
         lines += [
             '',

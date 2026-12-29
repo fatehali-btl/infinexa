@@ -30,6 +30,7 @@ EARLIER = {
     'packaging/install.ps1': 'updates an installation of the earlier name',
     'scripts/check_install.py': 'checks that update',
     'scripts/move_project.ps1': 'moves the folder of this project',
+    'scripts/team.py': 'names the other product, which no agent may touch',
     'scripts/benchmark.py': 'measures the other product',
     'tests/': 'the compatibility is tested',
     'web/e2e/': 'the compatibility is tested',

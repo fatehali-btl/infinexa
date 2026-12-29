@@ -162,3 +162,21 @@ Going on after a correction (TASK-314), 2026-12-29, on the working tree after `8
 | Pictures of the three dialogs | 7 taken and looked at, no defect |
 
 **Not tried:** a live AI with the changed prompt (memory and project), real business accounts, a second computer, and everything in [INTERACTIVE](INTERACTIVE.md).
+
+## TASK-309, with the team
+
+2026-12-29. The first task that went through [the team](../team/COLLABORATION.md). The reviewers were sub-agents of Claude Code with their own context. Each worked from the file of its role in `docs/team/roles`
+as a general agent: this session had begun before `.claude/agents` existed, so it could not call them by name, and the guard of the roles was tested by `test_team.py` only.
+
+| Role | What it did | Found, all repaired unless it says otherwise |
+|---|---|---|
+| Lead | Built it, repaired what was found, ran the checks | |
+| `code-reviewer` | Three looks | 5 P1 and several P2 and P3, among them a repository that was dropped in silence and a branch that a later message changed. The third look found two P2 in the repairs themselves: “nightly” moved a time by 12 hours, and a backup took its target as its source |
+| `security-engineer` | Two looks, with real repositories that name programs | Two P1: looking at branches (BUG-079) and trying a step (BUG-082) started a program that the repository names. The repair of the second was read by `code-reviewer`, not tried again by `security-engineer` |
+| `functional-qa` | Two rounds with a real server and real Git | D1 to D9 and N1 to N6. Open: D9, some names of apps read oddly (TASK-319) |
+| `visual-qa` | One look at the pictures | 7 P2. The P3 are TASK-319 |
+
+After the last repairs nobody but the lead looked again: tests hold each of them (`test_projects.py`, `test_ai.py`, `test_team.py`). Not tried: a real provider of AI, and a scheduled start at its real time.
+
+The full check before the commit: 786 of 787 Python tests and 85 of 96 browser tests passed. The 12 others expected what had been changed on purpose, and no fault of the program was behind them: an app of a project now has the places of
+the project beside it, one label has new words, and the guard names the other product. After those tests were brought up to date, the files with them passed (5 and 11 tests). No source was changed after the full check, so the others were not repeated.

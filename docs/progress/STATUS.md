@@ -1,4 +1,4 @@
-# Status, 2026-12-28
+# Status, 2026-12-29
 
 Infinexa 0.5.0 (up to 0.4 AutoPilot Studio Next) works on this Windows 11 computer. **Ready for a trial by its owner, not for general release.**
 
@@ -19,6 +19,7 @@ Verified: used for real by a test or by hand. Tested: passed against simulated s
 | Package | Verified: installs, updates, goes back, removes, also from a real build of 0.4 with data in it. Not signed |
 | Folder of the project | `D:\Utilities\Infinexa`, renamed by the owner on 2026-12-28 with `scripts/move_project.ps1` |
 | Projects, memory by place, assistant beside pages, own templates, unknown results | Verified with the built-in guide. Live AI not tried with them |
+| A project as a place of work: one sentence takes its repositories and branches | Verified with the built-in guide and real Git |
 | Triggers, suggestions, steps by hand | Verified |
 | Several computers, central server, PostgreSQL | Planned |
 | Focus, taskbar, real notifications, screen reader | [Pending](../testing/INTERACTIVE.md), needs a person |

@@ -1,0 +1,225 @@
+"""The guard of the agents and the claims of files: what one agent may write, and what none may do."""
+
+import io
+import json
+import sys
+from pathlib import Path
+
+import pytest
+
+sys.path.insert(0, str(Path(__file__).parents[1] / 'scripts'))
+import team  # pyright: ignore[reportMissingImports]
+
+
+@pytest.fixture
+def roles(tmp_path, monkeypatch):
+    monkeypatch.setattr(team, 'CLAIMS', tmp_path / 'claims.json')
+    return {r.name: r for r in team.load()}
+
+
+def test_a_file_has_one_writer(roles):
+    assert not team.claim('backend-engineer', ['src/infinexa/app/**'])
+    assert 'backend-engineer is writing' in team.claim('ai-engineer', ['src/infinexa/app/context.py'])
+    assert 'backend-engineer is writing' in team.claim('database-engineer', ['src/infinexa/app/not_there_yet.py']), 'a new file counts as well'
+    assert 'backend-engineer is writing' in team.claim('ai-engineer', ['src/**'])
+    assert not team.claim('frontend-engineer', ['web/src/**'])
+    assert not team.claim('backend-engineer', ['tests/test_server.py']), 'more for the same role'
+    assert list(team.claims()) == ['backend-engineer', 'frontend-engineer'], 'what was refused is not kept'
+
+
+def test_an_agent_writes_only_what_it_was_given(roles):
+    team.claim('backend-engineer', ['src/infinexa/app/studio.py'])
+    write = lambda role, path: team.refused(roles[role], 'Edit', {'file_path': path})  # noqa: E731
+    for path in ('src/infinexa/app/studio.py', str(team.ROOT / 'src/infinexa/app/studio.py'), '.work/qa/probe.py'):
+        assert not write('backend-engineer', path), path
+    for path in (
+        'src/infinexa/app/data.py',
+        '../elsewhere.txt',
+        'src/infinexa/app/../server/api.py',
+        'C:/Windows/x',
+        '.work/team/claims.json',
+        '.git/config',
+        '',
+    ):
+        assert write('backend-engineer', path), path
+    assert write('frontend-engineer', 'src/infinexa/app/studio.py')
+
+
+@pytest.mark.parametrize(
+    'command',
+    [
+        'git commit -m x',
+        'git -c user.name=x push',
+        'git --no-pager stash',
+        'cd web && git checkout .',
+        'gh pr create',
+        'pip install x',
+        'npm --prefix web ci || npm install left-pad',
+        'curl https://example.com/x.exe',
+        'taskkill /im infinexa.exe',
+        'powershell -c "Remove-Item x"',
+        'ls D:/Utilities/AutoPilotStudio',
+        'python -m pytest tests',
+        'npx playwright test',
+        'echo x > src/infinexa/app/data.py',
+        'sed -i s/a/b/ src/infinexa/app/data.py',
+        'rm -rf src',
+        'cp a.txt docs/x.md',
+        'echo x | tee -a README.md',
+        'cat a >> AGENTS.md',
+        'python scripts/team.py claim functional-qa src/x.py',
+        'cat > web/src/new.ts <<E\nx\nE',
+        'cat > .work/x.py <<E\na > b\nE\nrm README.md',
+        'echo x > "docs/a b.md"',
+        'echo "x" > README.md && echo "done"',
+        'sed -i "s/a/b/" src/infinexa/app/data.py && echo "ok"',
+        "sed 's/a/b/' -i README.md",
+        "sed -e 's/a/b/' -i README.md",
+        'sed --in-place s/a/b/ README.md',
+        'for f in a b; do rm src/$f; done',
+        'if true; then rm README.md; fi',
+        'ls src | xargs rm',
+        'find src -name "*.py" -delete',
+        'F=src; rm -rf $F',
+        '.venv/Scripts/python.exe -m ruff format src',
+        'npx eslint web/src --fix',
+        'python scripts/rules.py write',
+        'curl -o README.md http://127.0.0.1:8000/',
+        'git -C "a b" commit -m x',
+        'git update-index --assume-unchanged x',
+        'git diff --output=README.md',
+        'git branch new',
+        'git tag v1',
+        'npm --prefix web install x',
+        'cmd //c del README.md',
+        'echo $(git push)',
+        'cd docs && mkdir .work',
+        'ls\nrm README.md',
+        "echo 'not closed",
+        'python -m pytest tests; echo "scripts/quiet.py"',
+        '(cd web && npx tsc --noEmit) && touch src/new.ts',
+        'npx --prefix web eslint --fix src',
+        'D=.work/a; D=$(pwd)/src; rm -rf $D',
+        'npx --no-install eslint --fix src',
+        'npx --prefix web playwright test',
+        'python -u -m pytest tests',
+        'python -X utf8 -m pytest tests',
+        'env -u X rm README.md',
+        'timeout -k 5 10 rm README.md',
+        'python scripts/quiet.py --windows-ok rm README.md',
+        'diff <(git stash) x',
+        """echo "$(git commit -m 'a (b)')\"""",
+        'ruff check --fix-only src',
+        'sort x -o README.md',
+        'python -m json.tool a.json README.md',
+        'node web/node_modules/eslint/bin/eslint.js --fix src',
+        'find . -name "*.md" -exec rm {} \\;',
+        'git config user.name x',
+        'git branch --list && git branch x',
+    ],
+)
+def test_the_shell_is_no_way_around(roles, command):
+    for name in ('functional-qa', 'backend-engineer'):
+        assert team.refused(roles[name], 'Bash', {'command': command}), command
+
+
+@pytest.mark.parametrize(
+    'command',
+    [
+        'git status --short',
+        'git diff HEAD~1 -- src',
+        'git --no-pager log -3',
+        'git show HEAD:src/infinexa/app/data.py',
+        'grep -rn "x" src 2>/dev/null | head',
+        'grep pytest pyproject.toml',
+        '.venv/Scripts/python.exe scripts/quiet.py .venv/Scripts/python.exe -m pytest tests/test_server.py -q -n 6 > .work/qa/out.txt 2>&1',
+        'python scripts/rules.py for changed',
+        'mkdir -p .work/qa && cat > .work/qa/probe.py <<E',
+        'python .work/qa/probe.py',
+        "cat > .work/qa/p.py <<'E'\nprint(1 > x)\nrm(y)\nE\npython .work/qa/p.py",
+        'python scripts/team.py claims',
+        'curl http://127.0.0.1:8000/api/state',
+        'python -c "print(1 if 2 > 1 else 0)"',
+        'git merge-base main HEAD',
+        'git branch --show-current',
+        'git stash list',
+        'git config --get user.name',
+        'git remote -v',
+        'git worktree list',
+        'git tag -l',
+        'grep -rn "git commit" docs',
+        'grep -n "x>y" README.md',
+        "awk '$1>5' README.md",
+        "sed -n '1,20p' README.md",
+        'cd .work/qa && echo x > out.txt',
+        'cd web && grep -rn "a" src',
+        'for f in a b; do echo $f; done',
+        '.venv/Scripts/python.exe -m ruff check src',
+        '.venv/Scripts/python.exe -m ruff format --check src',
+        'cat README.md | head -3 && echo "a; b"',
+        'grep ">" README.md',
+        'find src -name "*.py" -exec grep -l foo {} \\;',
+        'git branch --list "x*"',
+        'git branch -a --sort=-committerdate',
+        'git branch --no-merged',
+        'git tag --sort=-creatordate',
+        'git config user.name',
+        'unzip -l a.zip',
+        'tar -czf .work/a.tgz src',
+        'D=.work/q; mkdir -p "$D"',
+        'git ls-files | xargs sed -n 1p',
+        "ls # don't stop",
+        '(cd web && ls) && echo x > .work/x.txt',
+    ],
+)
+def test_reading_and_own_probes_are_allowed(roles, command):
+    assert not team.refused(roles['functional-qa'], 'Bash', {'command': command}), command
+
+
+def test_a_folder_that_was_entered_counts(roles):
+    team.claim('frontend-engineer', ['web/src/**'])
+    run = lambda command: team.refused(roles['frontend-engineer'], 'Bash', {'command': command})  # noqa: E731
+    assert not run('cd web && touch src/view/New.tsx')
+    assert not run('cd web; cd src && touch view/New.tsx')
+    assert run('cd web && touch package.json')
+    assert run('cd web && rm -rf ../src')
+
+
+def test_the_guard_refuses_what_it_cannot_read(roles, monkeypatch, capsys):
+    for text, name in (('nonsense', 'code-reviewer'), (json.dumps({'tool_name': 'Bash', 'tool_input': {'command': 'ls'}}), 'nobody'), ('{}', 'code-reviewer')):
+        monkeypatch.setattr(sys, 'stdin', io.StringIO(text))
+        assert team.guard(name) == 2
+        assert 'could not read' in capsys.readouterr().err
+    call = json.dumps({'tool_name': 'Bash', 'tool_input': {'command': 'ls'}})
+    monkeypatch.setattr(sys, 'stdin', io.StringIO(call))
+    assert team.guard('code-reviewer') == 0
+
+    def broken():
+        raise SystemExit('a role has no head')
+
+    monkeypatch.setattr(team, 'load', broken)
+    monkeypatch.setattr(sys, 'stdin', io.StringIO(call))
+    assert team.guard('code-reviewer') == 2
+
+
+def test_a_change_finds_who_has_to_look_at_it(roles):
+    assert set(team.reviewers(['docs/progress/STATUS.md'])) == set()
+    assert set(team.reviewers(['src/infinexa/app/context.py'])) == {'code-reviewer', 'functional-qa', 'security-engineer'}
+    assert 'visual-qa' in team.reviewers(['web/src/pages/Home.tsx'])
+    all_roles = list(roles.values())
+    for file, name in (
+        ('src/infinexa/app/context.py', 'ai-engineer'),
+        ('src/infinexa/app/studio.py', 'backend-engineer'),
+        ('web/src/App.tsx', 'frontend-engineer'),
+    ):
+        found = team.owner(all_roles, file)
+        assert found
+        assert found.name == name
+
+
+def test_only_writers_can_write_and_everybody_with_a_shell_has_a_guard(roles):
+    for role in roles.values():
+        made = team.agent(role)
+        assert ('Edit' in made.split('---')[1]) == (role.access == 'write')
+        assert (f'guard {role.name}' in made) == (role.access != 'read')
+        assert 'bypassPermissions' not in made

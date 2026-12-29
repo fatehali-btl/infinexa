@@ -18,6 +18,9 @@ _COUNTED = 'one two three four five six seven eight nine ten eleven twelve thirt
 _NUMBERS = {w: n for n, w in enumerate(_COUNTED.split(), 1)}
 _WORD = re.compile(r'[a-z\u0900-\u097f][a-z\u0900-\u097f-]*')
 _PART = re.compile(r'[.;,!?]+(?:\s+|$)|\s+(?:and then|then|and also|and|aur|phir)\s+', re.IGNORECASE)
+_RIGHT_AFTER = re.compile(r'\s*(?:(?:in|into|to|at|inside|from)\s+)?(?:the\s+)?(?:folder\s+)?["“]((?:[A-Za-z]:|~)?[\\/][^"“”]*)["”]', re.IGNORECASE)
+_HOW_OFTEN = re.compile(r'\b(?:each|days? a week|month)\b', re.IGNORECASE)
+_STANDS_IN = re.compile(r'C:\\(?:application\\)?placea+(?:\.\w+)?')
 _EVERY = re.compile(r'\bevery\s+(\d+|[a-z]+)?\s*(minute|hour)s?\b', re.IGNORECASE)
 _ARRIVES = re.compile(r'\b(?:when(?:ever)?|if|jab)\b[^.,;]*?\b(arrives?|appears?|comes in|is added|is saved|lands|received?|aaye|aata)\b', re.IGNORECASE)
 _UNITS = {
@@ -34,7 +37,9 @@ _ASK_FIRST = re.compile(
     r'|\b(?:ask|check with|let) me\b[^.;]{0,25}\b(?:first|before|approve|decide|confirm)\b|\bprepare\b|\bdraft\b',
     re.IGNORECASE,
 )
-_PLURAL = re.compile(r'\b(repositories|projects|apis|urls|websites|services|servers|folders|drives|applications|apps|programs|addresses)\b', re.IGNORECASE)
+_PLURAL = re.compile(
+    r'\b(repositories|repos|projects|apis|urls|websites|services|servers|folders|drives|applications|apps|programs|addresses)\b', re.IGNORECASE
+)
 
 
 @dataclass
@@ -240,12 +245,45 @@ def _text_for(c: Capability, earlier: list[PlanStep]) -> dict[str, Any]:
 
 def compose(text: str) -> Composed | None:
     """An application for a request, or None when nothing that is installed fits it."""
+    # The name of a folder can hold words that would mean something, as “work and play” or “every monday”. They are never read as the request.
+    places: dict[str, str] = {}
+
+    def stand_in(m: re.Match[str]) -> str:
+        ending = re.search(r'\.\w{1,5}$', m[1])
+        # A program is something to open.
+        kind = 'application\\' if ending and ending[0].lower() in ('.exe', '.lnk') else ''
+        name = f'C:\\{kind}place{"a" * (len(places) + 1)}{ending[0] if ending else ""}'
+        places[name] = m[1]
+        return f'"{name}"'
+
+    def real(value: Any) -> Any:
+        if isinstance(value, str):
+            return _STANDS_IN.sub(lambda m: places.get(m[0], m[0]), value)
+        if isinstance(value, dict):
+            return {k: real(v) for k, v in value.items()}
+        return [real(v) for v in value] if isinstance(value, list | tuple) else value
+
+    made = _compose(re.sub(r'["“]((?:[A-Za-z]:|~)?[\\/][^"“”]*)["”]', stand_in, text))
+    if made is None or not places:
+        return made
+    shown = f'{made.app.model_dump(exclude={"description"})}{made.values}{made.unclear}'
+    # A folder that was named and that nothing uses is said, never dropped.
+    left = [f'"{name}"' for name in places if name.replace('\\', '\\\\') not in shown]
+    app = App.model_validate(real(made.app.model_dump(mode='json')) | {'description': text.strip()[:2000]})
+    return Composed(app, real(made.values), real(made.unclear + left), real(made.notes))
+
+
+def _compose(text: str) -> Composed | None:
     written, text = text, plain(text)
     usable = [c for c in CATALOGUE.values() if c.verbs]
     starts = trigger(text)
     event = _event(text)
     # What names the start is not work to do.
     rest = text.replace(event[1][0], ' ', 1) if event else text
+    if event and isinstance(starts, FileTrigger | GitTrigger) and not starts.folder and (at := _RIGHT_AFTER.match(text, event[1].end())):
+        # The folder right after these words is the one to watch, and not one that a step works with.
+        starts = starts.model_copy(update={'folder': at[1]})
+        rest = text[: event[1].start()] + ' ' + text[at.end() :]
     rest = _EVERY.sub(' ', rest)
     steps: list[PlanStep] = []
     unclear: list[str] = []
@@ -281,6 +319,10 @@ def compose(text: str) -> Composed | None:
             items = [{folders[0]: p, **params} for p in found_paths] if folders and found_paths else []
             items += [dict(params)] * (min(count or 1, 40) - len(items))
         else:
+            # “When a file appears in A, back up the folder to B” is about A as well.
+            watched = starts.folder if isinstance(starts, FileTrigger | GitTrigger) else ''
+            if watched and not c.needs_files and len(found_paths) < len(folders) and watched not in found_paths:
+                found_paths = [watched, *found_paths]
             params |= dict(zip(folders, found_paths, strict=False))
             found_paths = found_paths[len(folders) :]
         tells = c.id == 'notify.show' or c.runs_on == 'n8n' or c.extension
@@ -317,6 +359,7 @@ def _with_question(steps: list[PlanStep]) -> list[PlanStep]:
 def _about_several(c: Capability, part: str, whole: str) -> bool:
     """“Merge them” is about the repositories that an earlier sentence named."""
     own = {w for w in _words(f'{c.objects} {c.many}') if _PLURAL.fullmatch(w)}
+    own |= {'repos'} if 'repositories' in own else set()
     named = {m[1].casefold() for m in _PLURAL.finditer(part)}
     if not named and re.search(r'\b(them|these|those|all)\b', part, re.IGNORECASE):
         named = {m[1].casefold() for m in _PLURAL.finditer(whole)}
@@ -338,6 +381,7 @@ def _name(part: str, c: Capability, whole: str) -> str:
         plain = re.sub(r'\b(them|these|those)\b', several.lower(), plain, flags=re.IGNORECASE)
     drop = r'\b(please|i want to|can you|my|me|it|the|a|an|to|from|every (?:\w*day|morning|evening|week)|daily|at \d+(?::\d\d)?(?:\s*[ap]m)?)\b'
     title = ' '.join(re.sub(drop, ' ', _EVERY.sub(' ', plain), flags=re.IGNORECASE).split())[:60].strip(' .')
+    title = re.sub(r'(?:\s+(?:in|into|for|at|of|on|from|with|and))+$', '', title, flags=re.IGNORECASE)
     return title[:1].upper() + title[1:] if len(title.split()) > 1 else c.title
 
 
@@ -504,12 +548,14 @@ def change(app: App, values: dict[str, Any], text: str) -> Composed | None:
         return Composed(new, given, [])
     if not isinstance(starts, ScheduleTrigger) and re.search(r'\bweekdays?\b', low):
         starts = ScheduleTrigger(cron='0 9 * * 1-5')
-    if isinstance(starts, ScheduleTrigger) and re.search(r'schedul|every|daily|weekday|\bat \d|day\b|minutes?|hour|roz', low):
+    if isinstance(starts, ScheduleTrigger) and re.search(r'schedul|every|daily|weekday|\bat \d|day\b|minutes?|hour|roz|\d\s*(?:am|pm|baje)\b|\d:\d\d', low):
         if app.trigger.kind == 'schedule':
             old = given.get(app.trigger.schedule) or {}
             cron = starts.cron
             if not re.search(r'\d', text) and len(old.get('cron', '').split()) == 5:
                 cron = ' '.join([*old['cron'].split()[:2], *cron.split()[2:]])  # Only the days were named, so the time stays.
+            elif len(old.get('cron', '').split()) == 5 and not _EVERY.search(text) and not schedule(re.sub(r'\d', '', text)) and not _HOW_OFTEN.search(text):
+                cron = ' '.join([*cron.split()[:2], *old['cron'].split()[2:]])  # And here only the time, as in “make it 8 am”.
             given[app.trigger.schedule] = {**old, 'on': True, 'cron': cron}
         elif app.trigger.kind == 'manual':
             block = Tab(title='Schedule', blocks=({'component': 'form', 'title': 'When it runs', 'inputs': ('schedule',)},))  # type: ignore[arg-type]

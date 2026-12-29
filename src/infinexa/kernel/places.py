@@ -1,5 +1,6 @@
 """Where this application keeps its data. Never the folder of AutoPilotStudio, which is another product."""
 
+import ctypes
 import logging
 import os
 import shutil
@@ -96,3 +97,12 @@ def start_log(root: Path, name: str) -> None:
     top.setLevel(logging.INFO)
     # It logs every request with its address.
     logging.getLogger('httpx').setLevel(logging.WARNING)
+
+
+def on_network(path: Path) -> bool:
+    """Whether looking at the path would ask another computer: a share, or a drive that stands for one. The path itself is not touched."""
+    if str(path).startswith(('\\\\', '//')):
+        return True
+    if os.name != 'nt' or not path.drive:
+        return False
+    return ctypes.windll.kernel32.GetDriveTypeW(f'{path.drive}\\') == 4  # DRIVE_REMOTE

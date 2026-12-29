@@ -2,15 +2,21 @@
 
 import json
 import sqlite3
+import subprocess
 import time
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
+from pathlib import Path
 
 import pytest
 
-from helpers import repository, wait_for
+from helpers import git, repository, wait_for
 from infinexa.agent.executor import Executor
+from infinexa.ai.composer import compose
+from infinexa.ai.guide import schedule
 from infinexa.ai.providers import Billing, Ready
 from infinexa.app.context import BUDGET, Contexts
+from infinexa.app.services import Services
 from infinexa.app.studio import Studio
 from infinexa.domain.capabilities import relevant
 from infinexa.domain.roles import Role
@@ -19,6 +25,7 @@ from infinexa.engine.local import LocalEngine
 from infinexa.persistence import database
 from infinexa.persistence.database import FILE, Database
 from infinexa.persistence.memories import Memories
+from infinexa.persistence.projects import Projects
 from test_server import Server, ask
 
 
@@ -288,6 +295,332 @@ def test_the_repositories_of_a_project_are_filled_in_with_their_branches(server,
     assert saved['project'] == one
     again = ask(owner, 'Reverse merge the project repositories every evening', owner.post(f'/api/chats?project={one}').json()['id'])
     assert again['messages'][-1]['extra']['existing'][0]['id'] == saved['id'], 'it says that there is one already'
+
+
+def hold(client, one, folder, name, **more):
+    body = {'kind': 'repository', 'name': name, 'value': str(folder), 'more': more}
+    assert client.post(f'/api/projects/{one}/items', json=body).status_code == 200
+
+
+SENTENCE = 'Reverse merge all my repositories every morning at 9.'
+
+
+def test_the_sentence_uses_what_the_project_and_git_know(server, owner, tmp_path):
+    one, other, empty = project(owner), project(owner, 'Other'), project(owner, 'Empty')
+    hold(owner, one, repository(tmp_path / 'r', 'web'), 'web')
+    hold(owner, one, repository(tmp_path / 'r', 'payments'), 'payments', source='develop', target='qa')
+    hold(owner, other, repository(tmp_path / 'r', 'foreign'), 'foreign')
+
+    def said(place):
+        return ask(owner, SENTENCE, owner.post(f'/api/chats?project={place}').json()['id'])
+
+    answer = said(one)
+    draft, last = answer['draft'], answer['messages'][-1]
+    rows = {Path(r['folder']).name: (r['source'], r['target']) for r in draft['values']['repositories']}
+    assert rows == {'web': ('main', 'feature'), 'payments': ('develop', 'qa')}, 'only this project, and what it says itself counts first'
+    assert draft['values']['schedule']['cron'] == '0 9 * * *'
+    assert 'In “web”, changes from “main” go into “feature”, the branch that is open there now.' in last['text']
+    assert 'In “payments”, changes from “develop” go into “qa”, as the project says.' in last['text']
+    assert last['text'].endswith('Nothing runs before you approve it.'), 'what to do now stands last'
+    assert draft['definition']['description'] == SENTENCE, 'the folders are not part of the words'
+    assert 'could not do' not in last['text'], last['text']
+    assert not last['extra'].get('questions'), 'nothing is asked that was known'
+    assert 'I still need' not in last['text'], last['text']
+
+    nothing = said(empty)['messages'][-1]
+    assert '“Empty” holds no repositories yet' in nothing['text']
+    assert nothing['extra']['questions'], 'what is missing is asked for'
+
+
+def test_a_branch_is_not_guessed_when_git_says_that_it_cannot_be_right(server, owner, tmp_path):
+    one, folder = project(owner), repository(tmp_path / 'r', 'web')
+    git(folder, 'checkout', '-q', 'main')
+    hold(owner, one, folder, 'web')
+    answer = ask(owner, SENTENCE, owner.post(f'/api/chats?project={one}').json()['id'])
+    assert answer['draft']['values']['repositories'][0]['target'] == ''
+    assert '“web” has “main” open now' in answer['messages'][-1]['text']
+
+
+def test_a_branch_that_a_person_named_stays_with_the_next_message(server, owner, tmp_path):
+    one = project(owner)
+    folder = repository(tmp_path / 'r', 'web')
+    git(folder, 'branch', 'develop')
+    hold(owner, one, folder, 'web', source='develop', target='feature')
+    chat = owner.post(f'/api/chats?project={one}').json()['id']
+    first = ask(owner, 'Reverse merge main into feature in all my repositories every morning at 9.', chat)
+    second = ask(owner, 'Every day at 10.', chat)
+    for answer in (first, second):
+        assert [(r['source'], r['target']) for r in answer['draft']['values']['repositories']] == [('main', 'feature')]
+    assert second['draft']['values']['schedule']['cron'] == '0 10 * * *'
+    assert 'develop' not in second['messages'][-1]['text']
+
+
+@pytest.mark.parametrize('name', ['at 5 pm', 'every 5 minutes', 'every monday', 'when commit', "bob's site", 'draft', 'ask me first', 'from x into y'])
+def test_the_name_of_a_folder_is_never_read_as_the_request(name):
+    made = compose(f'Reverse merge all my repositories every morning at 9 "C:\\{name}\\web".')
+    plain = compose('Reverse merge all my repositories every morning at 9 "C:\\web".')
+    assert made
+    assert plain
+    assert made.values == json.loads(json.dumps(plain.values).replace('C:\\\\web', f'C:\\\\{name}\\\\web'))
+    assert [s.capability for s in made.app.steps] == [s.capability for s in plain.app.steps]
+
+
+def test_a_new_time_keeps_the_days_and_says_nothing_twice(server, owner, tmp_path):
+    one = project(owner)
+    folder = repository(tmp_path / 'r', 'web')
+    git(folder, 'branch', '-m', 'main', 'develop')
+    git(folder, 'update-ref', '-d', 'refs/remotes/origin/main')
+    git(folder, 'checkout', '-q', '--detach')
+    hold(owner, one, folder, 'web')
+    chat = owner.post(f'/api/chats?project={one}').json()['id']
+    first = ask(owner, 'Reverse merge all my repositories every monday at 9.', chat)
+    assert 'neither' in first['messages'][-1]['text']
+    second = ask(owner, 'make it 8 am', chat)
+    assert second['draft']['values']['schedule']['cron'] == '0 8 * * 1'
+    assert '“web”' not in second['messages'][-1]['text'], 'nothing about it changed'
+    daily = ask(owner, 'at 8:00 each morning', chat)
+    assert daily['draft']['values']['schedule']['cron'] == '0 8 * * *'
+    third = ask(owner, 'also notify me when it fails', chat)
+    assert '“”' not in third['messages'][-1]['text']
+
+
+def test_the_folder_that_is_watched_is_not_the_one_to_copy_to():
+    made = compose(r'When a file arrives in "C:\in" copy it to "D:\out"')
+    assert made
+    assert (made.values['watched'], made.values['folder'], made.unclear) == (r'C:\in', r'D:\out', [])
+    kept = compose(r'When a file appears in "C:\in", back up the folder to "D:\b".')
+    assert kept
+    assert (kept.values['watched'], kept.values['folder'], kept.values['destination']) == (r'C:\in', r'C:\in', r'D:\b')
+
+
+def test_a_folder_that_was_named_and_not_used_is_said(server, owner):
+    text = ask(owner, r'Reverse merge main into feature in "C:\r\web" and "C:\r and s\api".')['messages'][-1]['text']
+    assert r'C:\r and s\api' in text, text
+
+
+@pytest.mark.parametrize(
+    ('words', 'cron'),
+    [
+        ('every morning at 8', '0 8 * * *'), ('Every day at 10.', '0 10 * * *'), ('every evening at 7', '0 19 * * *'), ('roz shaam 7 baje', '0 19 * * *'),
+        ('every night at 2', '0 2 * * *'), ('every night at 11', '0 23 * * *'), ('raat 12 baje roz', '0 0 * * *'), ('every day at 7 pm', '0 19 * * *'),
+        ('every evening at 18:30', '30 18 * * *'), ('every morning', '0 9 * * *'), ('every day keep it at 10 copies', '0 9 * * *'),
+        ('Copy the nightly report every day at 8:00.', '0 8 * * *'), ('Send the night shift report every day at 07:00.', '0 7 * * *'),
+        (r'Back up D:\Nightly every day at 6:00', '0 6 * * *'), ('every day at 7:00 and tell me if the overnight copy fails', '0 7 * * *'),
+        ('every evening at 7:00', '0 19 * * *'), ('raat ki report roz subah 8 baje', '0 8 * * *'), ('every monday at 6', '0 6 * * 1'),
+    ],
+)  # fmt: skip
+def test_the_hour_that_was_named_counts(words, cron):
+    assert schedule(words) == cron
+
+
+@pytest.mark.parametrize(
+    'words',
+    [
+        'reverse merge all my repos every morning at 9',
+        'merge my repos daily at 9 am',
+        'Mere saare repos roz subah 9 baje reverse merge karo',
+        'reverse-merge my repos daily at 9 am',
+    ],
+)
+def test_other_words_for_all_repositories(server, owner, tmp_path, words):
+    one = project(owner)
+    for name in ('web', 'payments'):
+        hold(owner, one, repository(tmp_path / 'r', name), name)
+    values = ask(owner, words, owner.post(f'/api/chats?project={one}').json()['id'])['draft']['values']
+    assert sorted(Path(r['folder']).name for r in values['repositories']) == ['payments', 'web']
+    assert values['schedule']['cron'] == '0 9 * * *'
+
+
+def test_each_repository_that_does_not_fit_gets_its_own_sentence(server, owner, tmp_path):
+    one, made = (
+        project(owner),
+        {n: repository(tmp_path / 'r', n) for n in ('fine', 'loose', 'gone', 'dev', 'odd', 'typo', 'old (from x)', 'work and play, daily')},
+    )
+    for name, folder in made.items():
+        hold(owner, one, folder, name, **({'source': 'nope', 'target': 'feature'} if name == 'typo' else {}))
+    git(made['loose'], 'checkout', '-q', '--detach')
+    (made['gone'] / '.git').rename(tmp_path / 'away')
+    for name in ('dev', 'old (from x)'):
+        to = 'develop' if name == 'dev' else 'master'
+        git(made[name], 'branch', '-m', 'main', to)
+        git(made[name], 'update-ref', '-d', 'refs/remotes/origin/main')
+    (made['odd'] / '.git' / 'HEAD').write_text('ref: refs/heads/--upload-pack=x\n', encoding='utf-8')
+    answer = ask(owner, SENTENCE, owner.post(f'/api/chats?project={one}').json()['id'])
+    text, rows = answer['messages'][-1]['text'], {Path(r['folder']).name: (r['source'], r['target']) for r in answer['draft']['values']['repositories']}
+    assert rows == {
+        'fine': ('main', 'feature'), 'loose': ('main', ''), 'gone': ('main', ''), 'dev': ('', 'feature'), 'odd': ('main', ''),
+        'work and play, daily': ('main', 'feature'), 'typo': ('nope', 'feature'), 'old (from x)': ('master', 'feature'),
+    }  # fmt: skip
+    for sentence in (
+        '“loose” is on no branch now', '“gone” could not be read', '“dev” has neither “main” nor “master”', 'open in “odd” now',
+        'I do not see a branch “nope” in “typo”', 'In “old (from x)”, changes from “master” go into “feature”',
+    ):  # fmt: skip
+        assert sentence in text, sentence
+    assert 'upload-pack' not in text
+    assert 'could not do' not in text
+
+
+def test_a_look_at_branches_starts_no_program_of_the_repository(tmp_path):
+    folder, mark = repository(tmp_path / 'r', 'web'), tmp_path / 'started'
+    git(folder, 'config', 'remote.origin.uploadpack', f'echo x > "{mark.as_posix()}"; false')
+    git(folder, 'config', 'remote.origin.promisor', 'true')
+    git(folder, 'config', 'extensions.partialClone', 'origin')
+    git(folder, 'config', 'core.repositoryformatversion', '1')
+    (folder / '.git' / 'refs' / 'heads' / 'lost').write_text('1' * 40 + '\n', encoding='utf-8')
+    subprocess.run(['git', 'for-each-ref', '--sort=-committerdate', 'refs/heads'], cwd=folder, capture_output=True, check=False)
+    assert mark.exists(), 'this repository really is set up so'
+    mark.unlink()
+    Services.branches([str(folder)])
+    assert not mark.exists()
+
+
+@pytest.mark.parametrize('way', ['filter', 'word', 'uploadpack', 'ssh', 'proxy', 'helper'])
+def test_trying_a_step_starts_no_program_of_the_repository(server, owner, tmp_path, way):
+    folder, mark = repository(tmp_path / 'r', 'web'), tmp_path / 'started'
+    order = f'echo x > "{mark.as_posix()}"; cat'
+    capability, params = 'git.reverse_merge', {'folder': str(folder), 'source': 'main', 'target': 'feature', 'remote': 'origin'}
+    if way == 'filter':
+        git(folder, 'config', 'filter.x.clean', order)
+        (folder / '.git' / 'info' / 'attributes').write_text('* filter=x\n', encoding='utf-8')
+        (folder / 'file.txt').write_text('two\n', encoding='utf-8')
+        capability, params = 'git.status', {'folder': str(folder)}
+    elif way == 'word':
+        git(folder, 'config', 'filter.x.clean', 'logoff')
+    elif way == 'proxy':
+        git(folder, 'config', 'core.sshCommand', f'ssh -i a -o "ProxyCommand {mark.as_posix()}"')
+    elif way == 'uploadpack':
+        git(folder, 'config', 'remote.origin.uploadpack', order)
+    elif way == 'ssh':
+        git(folder, 'config', 'remote.origin.url', 'ssh://nowhere.invalid/x')
+        git(folder, 'config', 'core.sshCommand', order)
+    else:
+        git(folder, 'config', 'credential.helper', f'!{order}')
+    app = {'name': 'x', 'steps': [{'id': 'a', 'capability': capability, 'title': 'x', 'params': params}]}
+    body = {'definition': app, 'values': {}, 'step': 'a'}
+    answer = owner.post('/api/draft/try', json=body).json()
+    assert not mark.exists()
+    assert not answer['good']
+    assert 'name a program of their own' in str(answer), answer
+    _, operator = person(server, Role.OPERATOR)
+    assert operator.post('/api/draft/try', json=body).status_code == 403, 'who may only run apps does not make up steps'
+
+
+def test_a_step_can_be_tried_in_an_ordinary_repository(owner, tmp_path):
+    folder = repository(tmp_path / 'r', 'web')
+    git(folder, 'config', 'filter.lfs.clean', 'git-lfs clean -- %f')
+    git(folder, 'config', 'core.hooksPath', '.husky')
+    git(folder, 'config', 'core.sshCommand', 'ssh -i ~/.ssh/id_work')
+    git(folder, 'config', 'credential.helper', 'cache --timeout=3600')
+    params = {'folder': str(folder), 'source': 'main', 'target': 'feature', 'remote': 'origin'}
+    app = {'name': 'x', 'steps': [{'id': 'a', 'capability': 'git.reverse_merge', 'title': 'x', 'params': params}]}
+    answer = owner.post('/api/draft/try', json={'definition': app, 'values': {}, 'step': 'a'}).json()
+    assert answer['good'], answer
+
+
+def test_a_folder_inside_a_repository_is_not_taken_for_it(tmp_path):
+    inner = repository(tmp_path / 'r', 'web') / 'inner'
+    (inner / '.git').mkdir(parents=True)
+    assert not Services.branches([str(inner)])[str(inner)]['branches']
+
+
+def test_repositories_that_do_not_answer_do_not_hold_up_the_chat(tmp_path, monkeypatch):
+    folders = [str(repository(tmp_path / 'r', f'r{n}')) for n in range(12)]
+
+    def slow(folder, stop, seconds):
+        stop.wait(20)
+
+    monkeypatch.setattr('infinexa.app.services.branches_of', slow)
+    began = time.monotonic()
+    assert Services.branches(folders, seconds=0.5) == {}
+    assert Services.branches(folders, stopped=lambda: True) == {}
+    assert time.monotonic() - began < 3
+
+
+def test_choices_of_two_people_at_once_are_both_kept(server, owner):
+    one, app = project(owner), 'apps.view'
+    for n in range(15):
+        value = ('normal', 'technical')[n % 2]
+        with ThreadPoolExecutor(2) as pool:
+            work = [
+                pool.submit(owner.put, f'/api/projects/{one}/preferences/{app}', json={'value': value}),
+                pool.submit(owner.put, '/api/preferences/automation.minutes', json={'value': n + 1}),
+            ]
+            assert all(w.result().status_code == 200 for w in work)
+        assert owner.get(f'/api/projects/{one}').json()['preferences'] == {app: value}
+        assert owner.get('/api/me').json()['preferences']['automation.minutes']['value'] == n + 1
+
+
+def test_opening_a_project_does_not_ask_the_network(server, owner, tmp_path, monkeypatch):
+    one = project(owner)
+    folder = tmp_path / 'there'
+    folder.mkdir()
+    owner.post(f'/api/projects/{one}/items', json={'kind': 'folder', 'name': 'there', 'value': str(folder)})
+    store = Projects(server.services.database)
+    store.keep(one, 'owner', 'folder', 'share', r'\\files.invalid\share\x', {})
+    real, asked = Path.is_dir, []
+
+    def is_dir(self):
+        asked.append(str(self))
+        if 'there' in self.name:
+            raise OSError(5, 'refused')
+        return real(self)
+
+    monkeypatch.setattr(Path, 'is_dir', is_dir)
+    answer = owner.get(f'/api/projects/{one}')
+    assert answer.status_code == 200, 'a folder that cannot be looked at does not close the page'
+    assert list(answer.json()['missing'].values()) == ['This folder is not there any more.']
+    assert not [a for a in asked if 'files.invalid' in a]
+
+
+def test_a_project_shows_what_is_not_there_any_more(server, owner, tmp_path):
+    one, folder = project(owner), tmp_path / 'gone'
+    folder.mkdir()
+    owner.post(f'/api/projects/{one}/items', json={'kind': 'folder', 'name': 'gone', 'value': str(folder)})
+    assert owner.get(f'/api/projects/{one}').json()['missing'] == {}
+    folder.rmdir()
+    assert list(owner.get(f'/api/projects/{one}').json()['missing'].values()) == ['This folder is not there any more.']
+
+
+def test_the_plan_of_a_project_holds_only_its_own_starts(server, owner, tmp_path):
+    one, other = project(owner), project(owner, 'Other', private=True)
+    for place, name in ((one, 'web'), (other, 'foreign')):
+        hold(owner, place, repository(tmp_path / 'r', name), name)
+        chat = owner.post(f'/api/chats?project={place}').json()['id']
+        draft = ask(owner, SENTENCE, chat)['draft']
+        made = owner.post('/api/apps', json={'definition': draft['definition'], 'values': draft['values'], 'conversation': chat}).json()
+        if place == one:
+            assert owner.get(f'/api/projects/{one}/plan').json()['starts'] == [], 'nothing starts before it is approved'
+        assert owner.post(f'/api/apps/{made["id"]}/approve', json={'version': made['version']}).status_code == 200
+        server.services.switch(owner.get(f'/api/apps/{made["id"]}').json()['workflow_id'], True)
+    plan = owner.get(f'/api/projects/{one}/plan').json()
+    assert len(plan['apps']) == 1
+    assert [s['app'] for s in plan['starts']] == [plan['apps'][0]['id']], 'one row for each automation, however often it starts'
+    assert all(time.localtime(s['at']).tm_hour == 9 for s in plan['starts'])
+    _, ria = person(server, Role.DEVELOPER)
+    assert ria.get(f'/api/projects/{other}/plan').status_code == 400
+    server.services.settings.set('paused', True)
+    paused = owner.get(f'/api/projects/{one}/plan').json()
+    assert (paused['starts'], paused['paused']) == ([], True)
+
+
+def test_a_project_decides_for_its_apps(server, owner):
+    one, hidden = project(owner), project(owner, 'Hidden', private=True)
+    app = app_in(owner, one)
+    where = f'/api/projects/{one}/preferences'
+    assert owner.put(f'{where}/apps.view', json={'value': 'technical'}).json()['preferences'] == {'apps.view': 'technical'}
+    assert owner.get(f'/api/apps/{app["id"]}').json()['preferences'] == {'apps.view': 'technical'}
+    assert owner.put(f'{where}/appearance.theme', json={'value': 'dark'}).status_code == 400, 'this is only for the person'
+    assert owner.put(f'{where}/apps.view', json={'value': 'nonsense'}).status_code == 400
+    owner.put(f'{where}/automation.minutes', json={'value': 30})
+    body = {'definition': app['definition'], 'values': app['values'], 'change': {'do': 'add', 'capability': 'files.find', 'after': []}}
+    for place, seconds in (('', 600), (one, 1800)):
+        assert owner.post('/api/draft/edit', json=body | {'project': place}).json()['definition']['steps'][-1]['timeout'] == seconds
+    _, ria = person(server, Role.VIEWER)
+    assert ria.put(f'{where}/apps.view', json={'value': 'normal'}).status_code == 403
+    assert ria.put(f'/api/projects/{hidden}/preferences/apps.view', json={'value': 'normal'}).status_code == 400
+    copy = owner.post(f'/api/projects/{one}/duplicate', json={'apps': False}).json()['id']
+    assert owner.get(f'/api/projects/{copy}').json()['preferences'] == {'apps.view': 'technical', 'automation.minutes': 30}
+    assert owner.put(f'{where}/apps.view', json={'value': None}).json()['preferences'] == {'automation.minutes': 30}
 
 
 def test_a_question_about_a_failed_run_is_answered_from_the_record(server, owner, tmp_path):

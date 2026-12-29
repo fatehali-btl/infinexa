@@ -38,7 +38,7 @@ One set of parts, in every theme, at every size.
 | Editor | `Page layout="editor"` | A working area as high as the window, with properties beside it | Technical view of an app |
 | Form | `Page layout="form"` | A few fields that belong together, at most 880 pixels | A page that is only a form. None at the moment |
 | Settings | `Split` with `Sidebar` | Categories on the left, one of them on the right | Settings |
-| List and detail | `Split` with `Sidebar` | One thing, with the others or its parts beside it | One run in Activity, one project |
+| List and detail | `Split` with `Sidebar` | One thing, with the others or its parts beside it | One run in Activity, one project, an app of a project |
 | Conversation | `Sidebar` with a `Splitter` | Chats, messages, draft. Messages at most 760 pixels, or wide if the person chose it | Chat |
 
 Cards of one size are in `Columns of="cards"`, sections in `Columns`: as many beside each other as fit, at least 280 or 560 pixels wide.

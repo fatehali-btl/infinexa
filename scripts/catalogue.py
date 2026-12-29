@@ -13,14 +13,14 @@ sys.path.insert(0, str(ROOT / 'src'))
 MADE = '<!-- Made by scripts/catalogue.py. Change the code, then run: python scripts/catalogue.py write -->'
 SETTINGS = ROOT / 'docs/sdlc/SETTINGS_CATALOGUE.md'
 SHORTCUTS = ROOT / 'docs/architecture/SHORTCUTS.md'
-SCOPES = {'user': 'person', 'workspace': 'workspace', 'device': 'computer'}
+SCOPES = {'user': 'person', 'workspace': 'workspace', 'device': 'computer', 'project': 'project'}
 
 
 def settings() -> str:
     from infinexa.domain.preferences import BY_KEY, PREFERENCES
 
     lines = [
-        '# Settings', '', MADE, '', 'Source: `domain/preferences.py`. Order of values: person, then workspace, then computer or default. A test fails when nothing uses one.', '',
+        '# Settings', '', MADE, '', 'Source: `domain/preferences.py`. Order of values: project, then person, then workspace, then computer or default. A test fails when nothing uses one.', '',
         '| Key | Group | Name | Default | Values | Set for | Needs |', '|---|---|---|---|---|---|---|',
     ]  # fmt: skip
     for p in PREFERENCES:

@@ -1,7 +1,7 @@
 # Backlog
 
 Source files are below `src/infinexa/`, tests below `tests/`. Tests that ran and their results: [TEST_RESULTS](../testing/TEST_RESULTS.md).
-Every finished task was also used in the running program. "Blocker –" means none.
+Every finished task was also used in the running program. "Blocker –" means none. States and priorities P0 to P4: [COLLABORATION](../team/COLLABORATION.md#states-of-a-task).
 
 ## Finished
 
@@ -139,10 +139,19 @@ All are fixed and have a test unless noted.
 | TASK-307 | Done, without a model that summarises: the person's older words are sent in short and the answer says so. Measured before and after in [AI](../architecture/AI_ARCHITECTURE.md). `test_ai.py`, `long.spec.ts`. Not tried with a real model |
 | TASK-308 | Done: a record that is added or reaches a state starts an approved app once, also after a crash in between, and its steps can use the values. `test_record_starts.py`, `starts.spec.ts`. Not tried with a real model |
 | TASK-314 | Done: a run goes on after its app was corrected. Each step is compared and stays, is done, or stands in the way with a reason. Rows, questions and an app inside follow the same rules, and a new run says what happens twice. `test_recovery.py` (mail, tickets and requests are simulated), `recovery.spec.ts`. A run in n8n cannot go on in the middle |
+| TASK-309 | Done: a project as a place of work. One sentence takes its repositories with the branches that the project or Git knows and says which. Next start of each automation, three preferences for its apps, marks for what is gone, its places beside its apps. `test_projects.py`, `place.spec.ts`. Roles: lead, `code-reviewer`, `security-engineer`, `functional-qa`, `visual-qa`; findings and results in [TEST_RESULTS](../testing/TEST_RESULTS.md#task-309-with-the-team) |
 | BUG-076 | A step whose rows were taken over handed none of them to the next one, so that one did nothing. `test_recovery.py` |
 | BUG-077 | A run that was tried again already could be tried again once more, which did the rest twice. `test_recovery.py` |
 | BUG-078 | After an app inside another one was changed, trying again began it from the start and repeated what had worked. `test_recovery.py` |
 | TASK-313 | Done: also changed, deleted, one field, a condition that begins to be met and a low balance, with a filter and the values before. Results of an automation become records and start others while nobody has the app open. What meets a condition only between two looks (about a second), or while the program is closed, is not seen. `test_record_starts.py`, `starts.spec.ts`. A Jira issue still needs a sign-in or a call with a key |
+| BUG-082 | P1. “Try this step” started programs that the repository names in its own settings, before anybody had approved something, and for an operator too. Such a repository is refused with the reason, and trying needs the right to edit. `test_trying_a_step_starts_no_program_of_the_repository` |
+| BUG-083 | P1. A second folder in a request was dropped without a word. It is named as not done now. `test_a_folder_that_was_named_and_not_used_is_said` |
+| BUG-084 | P1. The next message changed a branch that the person had named. `test_a_branch_that_a_person_named_stays_with_the_next_message` |
+| BUG-085 | “every morning at 8” ran at 9, and “make it 8 am” was not understood. `test_the_hour_that_was_named_counts` |
+| BUG-086 | “When a file arrives in A, copy it to B” copied to A. `test_the_folder_that_is_watched_is_not_the_one_to_copy_to` |
+| BUG-081 | Folder names with words such as “from”, “and” or a comma were read as part of the request. `test_each_repository_that_does_not_fit_gets_its_own_sentence` |
+| BUG-080 | P1. Two preferences saved at the same moment: one was lost, also one of another person. All are changed in one transaction now. `test_choices_of_two_people_at_once_are_both_kept` |
+| BUG-079 | P1. Looking at the branches of a repository could start a program that its own `.git/config` names, because Git fetched a missing commit by itself. `test_a_look_at_branches_starts_no_program_of_the_repository` |
 | BUG-075 | A branch that is typed and not in the list was emptied when the field was left. `starts.spec.ts` |
 | BUG-074 | The stand-in for a model in the browser tests ended with an error when a question was stopped before it had arrived, so `streaming.spec.ts` failed once under load. Only the test was wrong |
 | BUG-073 | After “End this interface” the page loaded itself again while the server was ending, and a page that ended with an open question stayed hidden from screen readers. `backup.spec.ts` |
@@ -162,7 +171,7 @@ The phases and their state are in the [roadmap](ROADMAP.md). What can be done ne
 
 | ID | Task | Accepted when |
 |---|---|---|
-| TASK-309 | Preferences and a schedule view of one project, places of a project beside it | What will run in this project next is seen in one place. "Reverse merge all my repositories every morning at 9" uses the repositories of the project |
+| TASK-319 | The same time format in the words of a schedule and beside them. Focus stays in the choice of the project. The main navigation marks Projects while an app of a project is open. The chosen tab of a project scrolls into view on a phone. Names of apps such as “Reverse merge all repositories main”. A local link to a folder on the network is not recognised as such. Up to eight looks at folders that do not answer can delay the end of the program | Found by `visual-qa`, `functional-qa` and `security-engineer` in TASK-309, P3 and P4 |
 | TASK-315 | Memory of long chats that finds what matters | Measured with 100, 200, 500 and 1,000 messages: found, wrongly found, words sent, time. What was corrected or deleted does not come back. No secrets. Reaching the model is not called understanding |
 | TASK-316 | The live chat and the assistant beside each page, checked against the list of the owner of 2026-12-29 | Each point has a test or is named as missing |
 | TASK-317 | Backups: a password, a look before restoring, large and damaged files, an interruption, keeping only some | Old backups can still be read. Put back in another empty folder. No keys inside |

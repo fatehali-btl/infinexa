@@ -10,7 +10,7 @@ from typing import Any
 from infinexa import brand
 from infinexa.app.data import DataApps
 from infinexa.app.services import Review, Services
-from infinexa.domain import apps, validation
+from infinexa.domain import apps, preferences, validation
 from infinexa.domain.apps import App, BadApp
 from infinexa.domain.capabilities import CATALOGUE, OTHER_APP, UNAVAILABLE
 from infinexa.domain.validation import MENTION
@@ -267,6 +267,7 @@ class Studio:
         found = self.card(saved) | {
             'definition': saved.app.model_dump(mode='json'), 'values': saved.values, 'workflow': None, 'review': None,
             'gaps': [g.model_dump() for g in apps.gaps(saved.app, saved.values)],
+            'preferences': preferences.of_project(self.services.settings.get('preferences'), saved.project),
         }  # fmt: skip
         if saved.workflow_version is not None:
             flow = self.services.workflows.get(saved.workflow)

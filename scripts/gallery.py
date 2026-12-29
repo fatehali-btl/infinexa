@@ -43,6 +43,7 @@ TESTS = (
     'long',
     'starts',
     'recovery',
+    'place',
 )
 WIDTHS = {'desktop': (1360, 2560), 'tablet': (820, 820), 'mobile': (360, 400)}
 # Less than this is a clock or a cursor and no change of the screen.

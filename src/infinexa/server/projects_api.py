@@ -72,6 +72,11 @@ class Remember(_Body):
     days: int = Entry(default=0, ge=0, le=LONGEST_KEEP)
 
 
+class Prefer(_Body):
+    # None takes the choice back.
+    value: Any = None
+
+
 class Use(_Body):
     on: bool
 
@@ -114,6 +119,15 @@ def add(app: FastAPI, room: Workroom, view: Any, mine: Callable[[str, Member], N
     def delete(ident: str, body: Gone, who: Member = view) -> dict:
         room.remove(who, ident, body.name, body.apps)
         return {}
+
+    @app.get('/api/projects/{ident}/plan')
+    def plan(ident: str, who: Member = view) -> dict:
+        return room.plan(who, ident)
+
+    @app.put('/api/projects/{ident}/preferences/{key}')
+    def prefer(ident: str, key: str, body: Prefer, who: Member = view) -> dict:
+        room.prefer(who, ident, key, body.value)
+        return room.detail(who, ident)
 
     @app.get('/api/projects/{ident}/history')
     def history(ident: str, who: Member = view) -> list:

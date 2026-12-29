@@ -1,6 +1,7 @@
 """Preferences. Secrets do not belong here, see kernel/vault.py."""
 
 import json
+from collections.abc import Callable
 from typing import Any
 
 from infinexa.persistence.database import Database
@@ -47,4 +48,11 @@ class Settings:
         if name not in DEFAULTS:
             raise KeyError(name)
         with self._database.write() as c:
+            c.execute('insert or replace into settings values(?,?)', (name, json.dumps(value)))
+
+    def change(self, name: str, how: Callable[[Any], Any]) -> None:
+        """Read and write in one transaction, for a value that several people change parts of. how gets the value and gives the new one."""
+        with self._database.write() as c:
+            row = c.execute('select value from settings where name=?', (name,)).fetchone()
+            value = how(json.loads(row[0]) if row else DEFAULTS[name])
             c.execute('insert or replace into settings values(?,?)', (name, json.dumps(value)))

@@ -1,15 +1,16 @@
 # Handover
 
-2026-12-28. Read [STATUS](STATUS.md) first.
+2026-12-29. Read [STATUS](STATUS.md) first.
 
 **State.** Everything is on `main` and pushed. The owner allowed on 2026-12-28 that finished and tested work is committed and pushed without asking again. Since `18c727d` (0.5.0): the workspace evolution, phases 1 to 5, a part of 8, and 10 of the [roadmap](../sdlc/ROADMAP.md).
 The live conversation and the pictures of every change ([sprint](../sdlc/CURRENT_SPRINT.md)). Projects, scoped memory, the assistant beside every page, finding what is there, own templates, unknown results, the way back for data. All checks passed, see [TEST_RESULTS](../testing/TEST_RESULTS.md#workspace-evolution-2026-12-28).
-`dist` holds the checked build `28c156e73935`, which is older than TASK-302, 303, 305, 306, 307, 308, 313 and 314. The owner's computer still has `5de145be0521`; a copy is in `.work/builds`.
+`dist` holds the checked build `28c156e73935`, which is older than TASK-302, 303, 305, 306, 307, 308, 309, 313 and 314. The owner's computer still has `5de145be0521`; a copy is in `.work/builds`.
 
-**To continue.** `git status`, then TASK-309 in the [backlog](../sdlc/BACKLOG.md). Migration 6 is in the build in `dist`, so it stays. Migrations 7 and 8 may be changed until a build with them is given to somebody. The open question is whether a real model can design good apps ([ADR-011](../decisions/ADR-011-records.md)).
+**To continue.** `git status`, then TASK-315 in the [backlog](../sdlc/BACKLOG.md). Migration 6 is in the build in `dist`, so it stays. Migrations 7 and 8 may be changed until a build with them is given to somebody. The open question is whether a real model can design good apps ([ADR-011](../decisions/ADR-011-records.md)).
 
 **Worth knowing**
 
+- Work goes through [the team](../team/COLLABORATION.md). A session finds the agents by name only when `.claude/agents` was there at its start. Try that first and write the result into [TEST_RESULTS](../testing/TEST_RESULTS.md#task-309-with-the-team).
 - The folder is `D:\Utilities\Infinexa` since 2026-12-28. `dist/AutoPilotStudioNext` is the old program of 0.4; ask the owner before it is deleted.
 - `.work/infinexa` holds the state before the change of the name: `before.bundle` (all of Git), `before.patch`, and the build of 0.4 for `check_install.py --earlier .work/infinexa/legacy/AutoPilotStudioNext`.
 - The interface must be built before the server can show it: `.\dev.ps1 build-web`. `test` and `build` do it themselves.

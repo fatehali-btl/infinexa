@@ -1,23 +1,22 @@
 /** Projects: what belongs together, with its own chats, apps, resources, memory and people. */
 import { Avatar, Badge, Button, Card, Field, Input, MessageBar, MessageBarActions, MessageBarBody, Radio, RadioGroup, Select, Switch, Tab, TabList, Text, Textarea } from '@fluentui/react-components';
 import {
-  AddRegular, AppsRegular, ArchiveRegular, ArrowLeftRegular, BookRegular, BrainCircuitRegular, ChatRegular, CopyRegular, DeleteRegular, FolderRegular, HistoryRegular, HomeRegular, InfoRegular, PeopleRegular, SettingsRegular,
+  AddRegular, AppsRegular, ArchiveRegular, CalendarClockRegular, ChatRegular, CopyRegular, DeleteRegular, FolderRegular, InfoRegular, PeopleRegular,
 } from '@fluentui/react-icons';
 import { type ComponentType, useEffect, useState } from 'react';
 import { patch, post, put, remove } from '../api';
-import { Columns, Find, Page, Section, Sidebar, SideItem, Split } from '../layout';
+import { Columns, Find, Page, Section, Split } from '../layout';
 import { PHONE, useMedia } from '../media';
 import { ago, AppState, Ask, Empty, Icon, Loading, Soft, StateMark } from '../parts';
 import { useData, useStudio } from '../studio';
-import type { AppCard, ChatCard, Project, ProjectCard, ProjectItem } from '../types';
+import { dayOf, timeOf } from '../times';
+import type { AppCard, ChatCard, Json, Project, ProjectCard, ProjectItem, ProjectPlan } from '../types';
+import { AutomationList } from '../view/AutomationList';
 import { PlaceDialog } from '../view/fields';
+import { PLACES, placeOf, ProjectSide } from '../view/ProjectSide';
 import { Remembered } from '../view/Remembered';
 import { useCards } from './Home';
 
-const MODULES: [string, string, ComponentType][] = [
-  ['overview', 'Overview', HomeRegular], ['chats', 'Chats', ChatRegular], ['apps', 'Apps', AppsRegular], ['resources', 'Resources', FolderRegular], ['knowledge', 'Knowledge', BookRegular],
-  ['memory', 'Memory', BrainCircuitRegular], ['people', 'People', PeopleRegular], ['history', 'History', HistoryRegular], ['settings', 'Project settings', SettingsRegular],
-];
 const KINDS: Record<string, string> = { repository: 'Repository', folder: 'Folder', file: 'File', extension: 'Connection or extension', variable: 'Variable', note: 'Knowledge' };
 const SYMBOLS: Record<string, string> = { repository: 'git', folder: 'folder', file: 'template', extension: 'bolt', variable: 'code', note: 'list' };
 const PICTURES = [['folder', 'Folder'], ['bolt', 'Lightning'], ['branch', 'Branch'], ['chart', 'Chart'], ['code', 'Code'], ['files', 'Documents'], ['globe', 'Globe'], ['grid', 'Grid'], ['shield', 'Shield'], ['send', 'Message']];
@@ -55,16 +54,16 @@ function Entry({ project, kinds, old, onClose }: { project: string; kinds: strin
   );
 }
 
-function Items({ project, kinds, title, text, again }: { project: Project; kinds: string[]; title: string; text: string; again: () => void }) {
+function Items({ project, kinds, title, icon, text, again }: { project: Project; kinds: string[]; title: string; icon?: ComponentType; text: string; again: () => void }) {
   const { act } = useStudio();
   const [asked, setAsked] = useState<ProjectItem | 'new' | null>(null);
   const edit = project.may.includes('edit');
   const found = project.items.filter((i) => kinds.includes(i.kind));
   return (
-    <Section title={title} text={text} actions={edit && <Button icon={<AddRegular />} onClick={() => setAsked('new')}>Add</Button>}>
+    <Section title={title} icon={icon} text={text} actions={edit && <Button icon={<AddRegular />} onClick={() => setAsked('new')}>Add</Button>}>
       {found.length === 0 && <Soft>Nothing yet.</Soft>}
       {found.map((i) => <div key={i.id} style={row}><Icon name={SYMBOLS[i.kind] ?? 'folder'} /><div style={wide}><Text weight="semibold">{i.name}</Text> <Badge appearance="outline" size="small">{KINDS[i.kind]}</Badge><br />
-        <Soft>{i.value.length > 240 ? `${i.value.slice(0, 240)}…` : i.value}{i.more.source || i.more.target ? `. ${i.more.source || 'main'} into ${i.more.target || 'the branch that is checked out'}` : ''}</Soft></div>
+        <Soft>{i.value.length > 240 ? `${i.value.slice(0, 240)}…` : i.value}{i.more.source || i.more.target ? `. ${i.more.source || 'main'} into ${i.more.target || 'the branch that is checked out'}` : ''}</Soft>{project.missing[i.id] && <div style={{ marginTop: 4 }}><StateMark group="warning" text={project.missing[i.id] ?? ''} /></div>}</div>
         {edit && <><Button size="small" aria-label={`Change ${i.name}`} onClick={() => setAsked(i)}>Change</Button><Button size="small" aria-label={`Remove ${i.name}`} onClick={() => void act(() => remove(`projects/${project.id}/items/${i.id}`), 'Removed from the project. The files are unchanged.').then(again)}>Remove</Button></>}</div>)}
       {asked && <Entry project={project.id} kinds={kinds} old={asked === 'new' ? null : asked} onClose={(changed) => { setAsked(null); if (changed) again(); }} />}
     </Section>
@@ -148,6 +147,7 @@ function Options({ project, again }: { project: Project; again: () => void }) {
         {edit && <div><Button disabled={!name.trim() || (name === project.name && text === project.description)} onClick={() => change({ name, description: text })}>Save</Button></div>}
         <Field label="Symbol"><Select value={project.icon} disabled={!edit} onChange={(_, d) => change({ icon: d.value })}>{PICTURES.map(([id, label]) => <option key={id} value={id}>{label}</option>)}</Select></Field>
       </Section>
+      <Choices project={project} again={again} />
       <Section title="Privacy" icon={PeopleRegular}>
         <Switch checked={project.private} disabled={!project.leads || !edit} label="Only people of the project see it" onChange={(_, d) => change({ private: d.checked })} />
         <Switch checked={project.personal} disabled={!edit} label="Chats here may use the personal memory of the person who asks" onChange={(_, d) => change({ personal: d.checked })} />
@@ -167,33 +167,63 @@ function Options({ project, again }: { project: Project; again: () => void }) {
   );
 }
 
-function One({ id, all }: { id: string; all: ProjectCard[] }) {
+/** What starts by itself in this project, and when. */
+function Plan({ project }: { project: Project }) {
+  const { go } = useStudio();
+  const { data, again } = useData<ProjectPlan>(`projects/${project.id}/plan`);
+  if (!data) return <Loading />;
+  return (
+    <>
+      {data.paused && <MessageBar intent="warning"><MessageBarBody>All automations are paused, so nothing starts by itself.</MessageBarBody></MessageBar>}
+      <Section title="What starts next" icon={CalendarClockRegular} text={`The next planned start of each automation, within ${data.days} days and in your local time. When a file, a record or another event starts one cannot be known ahead.`}>
+        {data.starts.length === 0 && <Soft>Nothing is planned.</Soft>}
+        <ul aria-label="What starts next" style={{ listStyle: 'none', margin: 0, padding: 0 }}>{data.starts.map((s) => <li key={s.app} style={row}><Text weight="semibold" style={{ minWidth: 150 }}>{`${dayOf(new Date(s.at * 1000))}, ${timeOf(new Date(s.at * 1000))}`}</Text>
+          <Button appearance="transparent" aria-label={`${s.name}, open what starts next`} style={{ ...wide, justifyContent: 'flex-start', textAlign: 'left' }} onClick={() => go(`/apps/${s.app}`)}>{s.name}</Button></li>)}</ul>
+      </Section>
+      <AutomationList apps={data.apps} again={again} />
+    </>
+  );
+}
+/** What the project decides for its apps, before what each person chose for all of theirs. */
+function Choices({ project, again }: { project: Project; again: () => void }) {
+  const { act, me } = useStudio();
+  const edit = project.may.includes('edit');
+  const set = (key: string, value: Json) => void act(() => put(`projects/${project.id}/preferences/${key}`, { value }), 'Saved.').then(again);
+  return (
+    <Section title="Apps of this project" icon={AppsRegular} text="What is chosen here counts for everybody in this project. Otherwise each person has their own setting.">
+      {me.schema.filter((p) => p.scopes.includes('project')).map((p) => {
+        const now = project.preferences[p.key];
+        const options: [string, string][] = p.kind === 'flag' ? [['true', 'Always'], ['false', 'Only for people who chose it']] : p.kind === 'number' ? [...new Set([1, 5, 10, 30, 60, 120, p.high, ...(typeof now === 'number' ? [now] : [])])].sort((a, b) => a - b).map((n) => [String(n), `${n} minutes`]) : p.options;
+        const read = (v: string): Json => (v === '' ? null : p.kind === 'flag' ? v === 'true' : p.kind === 'number' ? Number(v) : v);
+        return <Field key={p.key} label={p.label} hint={p.help}><Select disabled={!edit} value={now === undefined ? '' : String(now)} onChange={(_, d) => set(p.key, read(d.value))}><option value="">Each person decides</option>{(p.kind === 'flag' ? options.slice(0, 1) : options).map(([v, name]) => <option key={v} value={v}>{name}</option>)}</Select></Field>;
+      })}
+    </Section>
+  );
+}
+
+function One({ id }: { id: string }) {
   const { go, query, act } = useStudio();
   const phone = useMedia(PHONE);
   const { data: project, problem, again } = useData<Project>(`projects/${id}`);
   const asked = query.get('tab') ?? '';
-  const tab = MODULES.some(([m]) => m === asked) ? asked : 'overview';
-  const open = (m: string) => go(`/projects/${id}${m === 'overview' ? '' : `?tab=${m}`}`);
+  const tab = PLACES.some(([m]) => m === asked) ? asked : 'overview';
+  const open = (m: string) => go(placeOf(id, m));
   if (problem) return <Page title="Project"><MessageBar intent="error"><MessageBarBody>{problem}</MessageBarBody></MessageBar><div><Button onClick={() => go('/projects')}>Back to Projects</Button></div></Page>;
   if (!project) return <Loading />;
   const edit = project.may.includes('edit');
-  const side = !phone && (
-    <Sidebar title="Project" label="Pages of the project" actions={<Button size="small" appearance="subtle" icon={<ArrowLeftRegular />} onClick={() => go('/projects')}>All</Button>}
-      tools={<Select aria-label="Project" value={id} onChange={(_, d) => go(`/projects/${d.value}${tab === 'overview' ? '' : `?tab=${tab}`}`)}>{all.filter((p) => !p.archived || p.id === id).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select>}>
-      {MODULES.map(([m, name, icon]) => <SideItem key={m} icon={icon} text={name} on={m === tab} onClick={() => open(m)} />)}
-    </Sidebar>
-  );
-  const name = MODULES.find(([m]) => m === tab)?.[1] ?? '';
+  const side = !phone && <ProjectSide id={id} tab={tab} />;
+  const name = PLACES.find(([m]) => m === tab)?.[1] ?? '';
   return (
     <Split side={side}>
       <Page title={tab === 'overview' ? project.name : `${project.name}: ${name}`} text={tab === 'overview' ? project.description || 'No description yet.' : undefined} back={phone ? { label: 'Back to Projects', go: () => go('/projects') } : undefined}
         actions={edit && <Button appearance="primary" icon={<AddRegular />} onClick={() => go(`/chat?project=${id}`)}>New chat</Button>}
-        tools={phone && <div style={{ overflowX: 'auto', maxWidth: '100%' }}><TabList selectedValue={tab} onTabSelect={(_, d) => open(String(d.value))}>{MODULES.map(([m, label]) => <Tab key={m} value={m}>{label}</Tab>)}</TabList></div>}>
+        tools={phone && <div style={{ overflowX: 'auto', maxWidth: '100%' }}><TabList selectedValue={tab} onTabSelect={(_, d) => open(String(d.value))}>{PLACES.map(([m, label]) => <Tab key={m} value={m}>{label}</Tab>)}</TabList></div>}>
         {project.archived && <MessageBar intent="warning" layout="multiline"><MessageBarBody>This project is archived. Nothing in it runs by itself or can be changed.</MessageBarBody>{project.leads && <MessageBarActions><Button size="small" onClick={() => void act(() => post(`projects/${id}/archive`, { on: false }), 'Restored. Its automations stay off until you switch them on.').then(again)}>Restore</Button></MessageBarActions>}</MessageBar>}
         {tab === 'overview' && <><Instructions key={id} project={project} again={again} /><AppsOf project={project} /><Chats project={project} /></>}
         {tab === 'chats' && <Chats project={project} />}
         {tab === 'apps' && <AppsOf project={project} />}
-        {tab === 'resources' && <Items project={project} kinds={['repository', 'folder', 'file', 'extension']} title="Resources" text="Repositories, folders, files and connections that chats of this project can name. Say “the project repositories” and they are filled in." again={again} />}
+        {tab === 'automations' && <Plan project={project} />}
+        {tab === 'resources' && <Items project={project} kinds={['repository', 'folder', 'file', 'extension']} title="Resources" icon={FolderRegular} text="Repositories, folders, files and connections that chats of this project can name. Say “the project repositories” and they are filled in." again={again} />}
         {tab === 'knowledge' && <><Items project={project} kinds={['note']} title="Knowledge" text="Texts that the assistant uses when they fit the question." again={again} /><Items project={project} kinds={['variable']} title="Variables" text="Names with a value, such as the region or the address of a test system." again={again} /></>}
         {tab === 'memory' && <Remembered scope="project" place={id} title="What the assistant remembers in this project" text="Everybody in the project sees it, and no other project gets it. Say “remember that …” in a chat of the project to add to it." edit={edit} />}
         {tab === 'people' && <People project={project} again={again} />}
@@ -215,7 +245,7 @@ export default function Projects({ id }: { id: string }) {
   const [text, setText] = useState('');
   const [hidden, setHidden] = useState(false);
   if (!data) return <Loading />;
-  if (id) return <One key={id} id={id} all={data} />;
+  if (id) return <One key={id} id={id} />;
   const shown = data.filter((p) => p.archived === archived && `${p.name} ${p.description}`.toLowerCase().includes(find.toLowerCase()));
   const create = () => { setMaking(false); void act(async () => { const made = await post<{ id: string }>('projects', { name, description: text, private: hidden }); again(); go(`/projects/${made.id}`); }); };
   return (

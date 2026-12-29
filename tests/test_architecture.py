@@ -32,7 +32,7 @@ ALLOWED = {
     'domain/apps.py': {'infinexa.scheduling.calendar'},
     'domain/validation.py': {'infinexa.scheduling.calendar'},
     'server/computer.py': {'infinexa.agent.review.branches'},
-    'app/services.py': {'infinexa.agent.review.head', 'infinexa.agent.review.of_workflow', 'infinexa.agent.review.preview'},
+    'app/services.py': {'infinexa.agent.review.branches', 'infinexa.agent.review.head', 'infinexa.agent.review.of_workflow', 'infinexa.agent.review.preview'},
     'scheduling/scheduler.py': {'infinexa.engine.port.Engine'},
 }
 OUTSIDE = {'PySide6', 'sqlite3', 'httpx'}

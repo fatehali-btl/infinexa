@@ -55,7 +55,9 @@ async function fill(app: Page, studio: Studio) {
 const SIZES = [['1366', 1366, 768], ['1920', 1920, 1080], ['2560', 2560, 1440], ['tablet', 820, 1180], ['phone', 390, 844]] as const;
 const GROUPS = ['Appearance', 'General', 'Chat', 'Apps', 'Automation', 'Notifications', 'Privacy', 'Developer', 'Shortcuts', 'Assistant', 'People', 'Records', 'System', 'About'];
 /** The layout of each page, as docs/engineering/10-design-system.md names it. */
-const LAYOUT: Record<string, string> = { home: 'dashboard', 'app-steps': 'editor', run: 'split' };
+const LAYOUT: Record<string, string> = { home: 'dashboard', 'app-steps': 'editor', run: 'split',
+  // This app belongs to a project, so the places of the project stand beside it.
+  'app-records': 'split' };
 
 /** What a machine can see of a layout. A person still looks at the pictures. */
 const judge = (app: Page) => app.evaluate(() => {
@@ -84,7 +86,7 @@ for (const [size, width, height] of SIZES) for (const theme of ['light', 'dark']
     await send(app, 'PUT', 'preferences/appearance.theme', { value: theme });
     await app.setViewportSize({ width, height });
     const pages: [string, string][] = [
-      ['home', '/'], ['chat-new', '/chat'], ['chat', made.chat], ['apps', '/apps'], ['app', made.backup], ['app-steps', made.backup], ['app-records', made.records], ['projects', '/projects'], ...['overview', 'chats', 'resources', 'knowledge', 'memory', 'people', 'history', 'settings'].map((t): [string, string] => [`project-${t}`, `${made.project}?tab=${t}`]), ['extensions-actions', '/extensions?tab=actions'], ['automations', '/automations'], ['activity', '/activity'], ['run', `/activity/${run}`], ['approvals', '/approvals'],
+      ['home', '/'], ['chat-new', '/chat'], ['chat', made.chat], ['apps', '/apps'], ['app', made.backup], ['app-steps', made.backup], ['app-records', made.records], ['projects', '/projects'], ...['overview', 'chats', 'apps', 'automations', 'resources', 'knowledge', 'memory', 'people', 'history', 'settings'].map((t): [string, string] => [`project-${t}`, `${made.project}?tab=${t}`]), ['extensions-actions', '/extensions?tab=actions'], ['automations', '/automations'], ['activity', '/activity'], ['run', `/activity/${run}`], ['approvals', '/approvals'],
       ['templates', '/templates'], ['extensions', '/extensions?show=x'], ['connections', '/connections'], ['devices', '/devices'], ['help', '/help'], ...GROUPS.map((g): [string, string] => [`settings-${g.toLowerCase()}`, `/settings?group=${g}`]), ['settings-find', '/settings?find=time'], ['settings', '/settings'],
     ];
     for (const [name, path] of pages.filter(([name]) => wanted(name))) {

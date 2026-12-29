@@ -197,8 +197,8 @@ DESKTOP = (
             Param('target', 'Into my branch', 'branch', '', required=True, follows=('into',)),
             Param('push', 'Push the result', 'flag', False, assistant=False, advanced=True),
         ),
-        verbs='merge reverse-merge', objects='repository repositories branch branches projects reverse', many='Repositories',
-        words='git reverse merge branch projects repositories qa develop update मर्ज',
+        verbs='merge reverse-merge', objects='repository repositories repo repos branch branches projects reverse', many='Repositories',
+        words='git reverse merge branch projects repositories repos qa develop update मर्ज',
     ),
     Capability(
         'apps.open', 'Open an application', 'computer', 'Computer', 'Open an application unless it is already open.',

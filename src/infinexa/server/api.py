@@ -122,6 +122,8 @@ class Edit(_Body):
     values: dict[str, Any]
     change: dict[str, Any] = Entry(default_factory=dict)
     step: str = ''
+    # The project of the app, for what it decided about new steps.
+    project: str = ''
 
 
 class Target(_Body):
@@ -626,10 +628,12 @@ def create(host: Host) -> FastAPI:
     @app.post('/api/draft/edit')
     def edit_draft(body: Edit, who: Member = edit) -> dict:
         chosen = preferences.resolve(services.settings.get('preferences'), who.user, who.workspace)
-        return studio.edit(who.workspace, body.definition, body.values, body.change, chosen['automation.minutes']['value'] * 60)
+        here = room.preferences(who, body.project) if body.project else {}
+        minutes = here.get('automation.minutes', chosen['automation.minutes']['value'])
+        return studio.edit(who.workspace, body.definition, body.values, body.change, minutes * 60)
 
     @app.post('/api/draft/try')
-    def try_step(body: Edit, who: Member = run) -> dict:
+    def try_step(body: Edit, who: Member = edit) -> dict:
         return studio.try_step(body.definition, body.values, body.step)
 
     @app.post('/api/draft')
@@ -1007,11 +1011,7 @@ def create(host: Host) -> FastAPI:
             page, turn = latest.get((place, key), ('', 0))
             if not body.page or body.page != page or body.turn > turn:
                 latest[place, key] = (body.page, body.turn)
-                everything = services.settings.get('preferences')
-                chosen = {k: v for k, v in everything.get(place, {}).items() if k != key}
-                if not body.reset:
-                    chosen[key] = value
-                services.settings.set('preferences', everything | {place: chosen})
+                services.settings.change('preferences', lambda old: preferences.chosen(old, place, key, value))
         return preferences.resolve(services.settings.get('preferences'), who.user, who.workspace)
 
     def wants_ideas(who: Member) -> bool:

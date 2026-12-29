@@ -96,7 +96,7 @@ export interface AppCard {
   id: string; name: string; description: string; icon: string; version: number; pinned: boolean; archived: boolean; updated: number; state: string;
   text: string; last: RunCard | null; category: string; trigger: string; workflow_id: string; project: string;
 }
-export interface AppDetail extends AppCard { definition: Definition; values: Values; workflow: Flow | null; review: Review | null; gaps: Gap[] }
+export interface AppDetail extends AppCard { definition: Definition; values: Values; workflow: Flow | null; review: Review | null; gaps: Gap[]; preferences: Record<string, Json> }
 export interface DraftSteps { workflow: Flow | null; gaps: Gap[]; problems: string[]; lines: { id: string; title: string; settings: string }[]; when?: string }
 
 export interface PreferenceSpec {
@@ -130,7 +130,8 @@ export interface ChatCard { id: string; title: string; updated: number; pinned: 
 export interface Memory { id: number; name: string; value: string; created: number; enabled: boolean; until: number | null }
 export interface ProjectCard { id: string; name: string; description: string; icon: string; private: boolean; archived: boolean; updated: number; apps: number; may: string[]; leads: boolean }
 export interface ProjectItem { id: number; kind: string; name: string; value: string; more: Record<string, string> }
-export interface Project extends ProjectCard { instructions: string; personal: boolean; items: ProjectItem[]; members: { id: string; name: string; role: string }[]; created: number }
+export interface Project extends ProjectCard { instructions: string; personal: boolean; items: ProjectItem[]; members: { id: string; name: string; role: string }[]; created: number; missing: Record<string, string>; preferences: Record<string, Json> }
+export interface ProjectPlan { apps: AppCard[]; starts: { at: number; app: string; name: string }[]; days: number; paused: boolean }
 export interface Capability {
   id: string; title: string; icon: string; category: string; summary: string; access: string; risk: string; needs_files: boolean; gives_files: boolean; gives_rows: boolean; runs_on: string; extension: string;
   params: { name: string; label: string; kind: Kind; options: string[]; required: boolean }[]; outputs: { name: string; label: string; kind: Kind }[];

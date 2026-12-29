@@ -10,7 +10,7 @@ from typing import Any, Literal
 
 _TIME = re.compile(r'([01]\d|2[0-3]):[0-5]\d')
 
-type Scope = Literal['user', 'workspace', 'device']
+type Scope = Literal['user', 'workspace', 'device', 'project']
 
 
 @dataclass(frozen=True)
@@ -78,14 +78,15 @@ PREFERENCES = (
     Preference('chat.list_width', 'Chat', 'Width of the list of chats', '', 'number', 260, low=180, high=480, hidden=True, scopes=('user',)),
     Preference('chat.details', 'Chat', 'Show the draft beside the chat', '', 'flag', True, hidden=True, scopes=('user',)),
     Preference('chat.details_width', 'Chat', 'Width of the draft', '', 'number', 440, low=300, high=900, hidden=True, scopes=('user',)),
-    Preference('apps.view', 'Apps', 'Open an app in', 'Technical shows the steps, versions and definition.', 'choice', 'normal',
-        (('normal', 'Normal view'), ('technical', 'Technical view')), words='developer advanced nodes', section='My apps'),
+    Preference('apps.view', 'Apps', 'Open an app in', 'The technical view shows the steps, the versions and how the app is built.', 'choice', 'normal',
+        (('normal', 'Normal view'), ('technical', 'Technical view')), scopes=('user', 'workspace', 'project'),
+        words='developer advanced nodes', section='My apps'),
     Preference('apps.sort', 'Apps', 'Order of my apps', 'Pinned apps always come first.', 'choice', 'recent',
         (('recent', 'Last changed'), ('name', 'Name')), words='sort list alphabetical', section='My apps'),
     Preference('apps.confirm', 'Apps', 'Ask before an app runs', 'One more question after a click on Run. Approval is always needed, whatever you choose here.',
-        'flag', False, words='confirm start safety', section='Running'),
-    Preference('automation.minutes', 'Automation', 'Time limit of a new step', 'In minutes. For steps that you add in the technical view.', 'number', 10,
-        low=1, high=240, words='timeout duration limit', section='New steps'),
+        'flag', False, scopes=('user', 'workspace', 'project'), words='confirm start safety', section='Running'),
+    Preference('automation.minutes', 'Automation', 'Time limit of a new step', 'For steps that are added in the technical view, in minutes.', 'number', 10,
+        low=1, high=240, scopes=('user', 'workspace', 'project'), words='timeout duration limit', section='New steps'),
     Preference('automation.suggestions', 'Automation', 'Suggest automations',
         'Looks only at the runs of your own apps, for example to offer a schedule for what you start each morning. Nothing is switched on by itself.',
         'flag', False, scopes=('user',), words='ideas proactive recommend', section='Suggestions'),
@@ -147,6 +148,18 @@ def resolve(stored: dict[str, dict[str, Any]], user: str, workspace: str) -> dic
         )
         found[p.key] = {'value': value, 'from': scope, 'workspace': ours.get(p.key, p.default)}
     return found
+
+
+def chosen(everything: dict[str, Any], place: str, key: str, value: Any) -> dict[str, Any]:
+    """All preferences with one of them changed at one place. None takes the choice back."""
+    here = {k: v for k, v in everything.get(place, {}).items() if k != key}
+    return everything | {place: here if value is None else here | {key: value}}
+
+
+def of_project(stored: dict[str, dict[str, Any]], project: str) -> dict[str, Any]:
+    """What a project decided for the work in it. It counts there before what a person chose for everything."""
+    chosen = stored.get(f'project:{project}', {}) if project else {}
+    return {k: v for k, v in chosen.items() if k in BY_KEY and 'project' in BY_KEY[k].scopes}
 
 
 def device(stored: dict[str, dict[str, Any]], key: str) -> Any:

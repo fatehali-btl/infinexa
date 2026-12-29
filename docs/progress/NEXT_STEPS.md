@@ -1,6 +1,6 @@
 # Next steps
 
-Without waiting for anybody: TASK-309, 315, 310, 316, 317, 318, 311 and 312, in the [backlog](../sdlc/BACKLOG.md).
+Without waiting for anybody: TASK-315, 317, 310, 316, 318, 311, 319 and 312, in the [backlog](../sdlc/BACKLOG.md).
 The order of everything is in the [ROADMAP](../sdlc/ROADMAP.md). These wait for a person or a decision:
 
 0. The owner names publisher, website and support for `brand.json`, if there are any.

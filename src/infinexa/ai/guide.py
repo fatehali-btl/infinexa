@@ -16,6 +16,14 @@ _QUOTED = re.compile(r'["“”\']((?:[A-Za-z]:[\\/]|~[\\/]|\\\\)[^"“”\']+)[
 _PLAIN = re.compile(r'(?<![\w"“\'])((?:[A-Za-z]:[\\/]|~[\\/]|\\\\)[^\s"“”\',;]+)')
 _KNOWN = re.compile(r'\b(downloads|documents|desktop|pictures|videos|music)\b', re.IGNORECASE)
 _CLOCK = re.compile(r'\b([01]?\d|2[0-3])(?::([0-5]\d))?\s*(am|pm|baje|बजे)|\b([01]?\d|2[0-3]):([0-5]\d)\b', re.IGNORECASE)
+# “every morning at 8” names an hour without saying so. “at 10 copies” does not.
+_HOUR = re.compile(r'\b(?:at|um)\s+([01]?\d|2[0-3])(?=\s*(?:[.,;!?]|$|and\b|on\b|in\b|every\b|daily\b|instead\b|o.clock\b))', re.IGNORECASE)
+# The part of the day that a time belongs to. The night shift, a nightly report or a folder of that name say nothing about it.
+_LATE = re.compile(
+    r'\b(?:every|each|in\s+the|at)\s+(evening|afternoon|night)\b|\b(evenings?|afternoons?|nights?)\s+(?:at\s+)?\d'
+    r'|\d\s*(?:o.clock\s+)?(?:at|in\s+the)\s+(evening|afternoon|night)\b|\b(shaam|raat|dopahar)\b'
+)
+_EARLY = re.compile(r'\b(?:mornings?|subah|savere)\b')
 _DAYS = {
     'sunday': 0, 'monday': 1, 'tuesday': 2, 'wednesday': 3, 'thursday': 4, 'friday': 5, 'saturday': 6,
     'ravivar': 0, 'somvar': 1, 'mangalvar': 2, 'budhvar': 3, 'guruvar': 4, 'shukravar': 5, 'shanivar': 6,
@@ -40,12 +48,19 @@ def schedule(text: str) -> str:
     low = text.casefold()
     minute, hour = 0, 9
     clock = _CLOCK.search(low)
-    if clock:
-        hour, minute = int(clock[1] or clock[4]), int(clock[2] or clock[5] or 0)
-        if clock[3] == 'pm' and hour < 12:
+    bare = _HOUR.search(low)
+    part = None if _EARLY.search(low) else _LATE.search(re.sub(r'[a-z]:[\\/]\S*', ' ', low))
+    word = next((w for w in part.groups() if w), '') if part else ''
+    if found := clock or bare:
+        hour, minute = (int(clock[1] or clock[4]), int(clock[2] or clock[5] or 0)) if clock else (int(found[1]), 0)
+        half = clock[3] if clock else ''
+        # “07:00” and “18:30” say it exactly.
+        written = bool(clock and clock[4] and (clock[4].startswith('0') or hour > 12))
+        if half == 'am' or (half != 'pm' and word.startswith(('night', 'raat')) and not written):
+            # “12 at night” is midnight, and “2 at night” is before the morning.
+            hour = 0 if hour == 12 else hour + 12 if half != 'am' and 6 <= hour < 12 else hour
+        elif hour < 12 and (half == 'pm' or (word and not written)):
             hour += 12
-        elif clock[3] == 'am' and hour == 12:
-            hour = 0
     elif re.search(r'evening|night|shaam|raat', low):
         hour = 20
     days = [n for name, n in _DAYS.items() if re.search(rf'\b{name}s?\b', low)]

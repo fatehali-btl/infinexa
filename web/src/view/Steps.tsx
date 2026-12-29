@@ -123,7 +123,7 @@ function Start({ at, edit, onChange, change }: { at: Place; edit: boolean; onCha
 }
 
 interface Tried { good: boolean; steps: { id: string; title: string; good: boolean; lines: string[] }[] }
-export default function Steps({ definition, values, onChange, run, when, problems }: { definition: Definition; values: Values; onChange: (p: Place) => void; run: Run | null; when: string; problems: string[] }) {
+export default function Steps({ project = '', definition, values, onChange, run, when, problems }: { project?: string; definition: Definition; values: Values; onChange: (p: Place) => void; run: Run | null; when: string; problems: string[] }) {
   const s = useStyles();
   const { act, may } = useStudio();
   const all = useData<Capability[]>('capabilities').data ?? [];
@@ -139,7 +139,7 @@ export default function Steps({ definition, values, onChange, run, when, problem
   const at = { definition, values };
   const step = definition.steps.find((x) => x.id === picked);
   const capability = step && all.find((c) => c.id === step.capability);
-  const change = (body: object) => act(async () => onChange(await post<Place>('draft/edit', { ...at, change: body })));
+  const change = (body: object) => act(async () => onChange(await post<Place>('draft/edit', { ...at, change: body, project })));
   const set = (id: string, more: Partial<AppStep>) => onChange({ ...at, definition: { ...definition, steps: definition.steps.map((x) => (x.id === id ? { ...x, ...more } : x)) } });
   /** What may come before a step: everything that does not itself wait for it. */
   const possible = (id: string) => definition.steps.filter((x) => x.id !== id && !before(definition.steps, x.id).some((y) => y.id === id));
@@ -196,7 +196,7 @@ export default function Steps({ definition, values, onChange, run, when, problem
             <Field label="Try again when it fails"><SpinButton min={0} max={5} value={step.retries} disabled={!edit} onChange={(_, d) => { const n = d.value ?? Number(d.displayValue); if (n >= 0 && n <= 5) set(step.id, { retries: n }); }} style={{ width: 90 }} /></Field>
           </div>
           <div className={s.row}>
-            {may('run') && <Button icon={<BeakerRegular />} onClick={() => void act(async () => setTried({ step: step.id, found: await post<Tried>('draft/try', { ...at, step: step.id }) }))}>Try this step without its effect</Button>}
+            {may('edit') && <Button icon={<BeakerRegular />} onClick={() => void act(async () => setTried({ step: step.id, found: await post<Tried>('draft/try', { ...at, step: step.id }) }))}>Try this step without its effect</Button>}
             {edit && definition.steps.length > 1 && <Button icon={<DeleteRegular />} onClick={() => { void change({ do: 'remove', step: step.id }).then((ok) => { if (ok) setPicked(''); }); }}>Remove step</Button>}
           </div>
           {tried?.step === step.id && <div role="status"><StateMark group={tried.found.good ? 'good' : 'warning'} text={tried.found.good ? 'It can run. Nothing was changed.' : 'It would not run as it is. Nothing was changed.'} />{tried.found.steps.map((x) => <div key={x.id}><Text size={200} weight="semibold">{x.title}</Text>{x.lines.map((l, n) => <div key={n}><Soft>{l}</Soft></div>)}</div>)}</div>}

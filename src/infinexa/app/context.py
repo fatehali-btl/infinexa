@@ -4,6 +4,7 @@ One place puts it together for the built-in guide, for every provider and for th
 """
 
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -12,6 +13,7 @@ from infinexa.app.studio import Studio
 from infinexa.domain import preferences
 from infinexa.domain.capabilities import CATALOGUE
 from infinexa.domain.projects import KINDS
+from infinexa.domain.validation import valid_ref
 from infinexa.kernel.status import SUCCESS
 from infinexa.persistence.memories import Scope
 from infinexa.persistence.projects import Project, Projects
@@ -96,7 +98,11 @@ class Contexts:
                 always.append(Part('Instructions of the project', '', project.instructions, 'instructions'))
             for item in self.projects.items(project.id):
                 part = Part(
-                    'What the project holds', f'{KINDS[item["kind"]]} “{item["name"]}”', item['value'], item['kind'], item['more'] | {'name': item['name']}
+                    'What the project holds',
+                    f'{KINDS[item["kind"]]} “{item["name"]}”',
+                    item['value'],
+                    item['kind'],
+                    item['more'] | {'name': item['name'], 'place': item['value']},
                 )
                 if item['kind'] == 'repository' and any(item['more'].values()):
                     part.text += f' (from {item["more"].get("source") or "?"} into {item["more"].get("target") or "?"})'
@@ -182,7 +188,7 @@ class Contexts:
         # The narrower entry stands first and counts.
         for part in [p for p in known.parts if p.kind in ('folder', 'file', 'repository')] + [p for p in known.parts if p.kind in set(Scope)]:
             name = part.more.get('name') or part.name
-            value = part.text.split(' (from ')[0] if part.kind == 'repository' else part.text
+            value = part.more.get('place') or part.text
             named.setdefault(name.casefold(), value.strip('"“” '))
         for name, value in named.items():
             if not re.match(r'(?:[A-Za-z]:|~)[\\/]|[\\/]{2}|/', value):
@@ -196,23 +202,96 @@ class Contexts:
     def together(known: Known, request: str) -> list[str]:
         """All repositories or folders of the project, when the request speaks of them without naming one."""
         for kind, words in (('repository', r'repositor(?:y|ies)|repos'), ('folder', r'folders')):
-            held = [p.text.split(' (from ')[0] for p in known.parts if p.kind == kind]
+            held = [p.more['place'] for p in known.parts if p.kind == kind]
             if held and re.search(rf'\b(?:{words})\b', request, re.IGNORECASE):
                 return held
         return []
 
 
-def branches(known: Known, values: dict[str, Any], request: str) -> dict[str, Any]:
-    """The settings of an app with the branches that the project gives each repository. What is filled in already stays."""
+def _held(known: Known) -> dict[str, dict[str, Any]]:
+    """The repositories of the project by their folder: name, and the branches if somebody entered them."""
+    return {str(Path(p.more['place'])).casefold(): p.more for p in known.parts if p.kind == 'repository'}
+
+
+def _listed(names: list[str]) -> str:
+    quoted = [f'“{n}”' for n in names]
+    return f'{", ".join(quoted[:-1])} and {quoted[-1]}' if len(quoted) > 1 else quoted[0]
+
+
+def branches(
+    known: Known, values: dict[str, Any], request: str, look: Callable[[list[str]], dict[str, dict[str, Any]]], before: dict[str, Any] | None = None
+) -> tuple[dict[str, Any], list[str]]:
+    """The settings of an app with the branches that nobody named, and what has to be said about them.
+
+    What the project says counts first, then what the repository has now. Only repositories that the project holds are looked at, never a path
+    that somebody wrote. What is filled in already stays, and so does what before, the draft until now, has for a repository.
+    """
+    held = _held(known)
     # “main” is the default of the setting, unless the person said it.
-    standard = ('', None) if re.search(r'\bmain\b', request, re.IGNORECASE) else ('', None, 'main')
-    mapped = {str(Path(p.text.split(' (from ')[0])).casefold(): p.more for p in known.parts if p.kind == 'repository'}
+    standard = ('',) if re.search(r'\bmain\b', request, re.IGNORECASE) else ('', 'main')
+    notes: list[str] = []
+    taken: dict[tuple[str, str, str], list[str]] = {}
+
+    def ours(row: Any) -> dict[str, Any] | None:
+        """What the project says about this row, if it is one with the branches of a repository."""
+        fits = isinstance(row, dict) and {'folder', 'source', 'target'} <= row.keys() and row['folder'] and isinstance(row['folder'], str)
+        return held.get(str(Path(row['folder'])).casefold()) if fits else None
+
+    def by_project(row: dict[str, Any], more: dict[str, Any]) -> dict[str, Any]:
+        return row | {k: more[k] for k in ('source', 'target') if more.get(k) and (row[k] or '') in standard}
 
     def filled(row: Any) -> Any:
-        if not isinstance(row, dict) or not isinstance(row.get('folder'), str) or not row['folder']:
+        if (more := ours(row)) is None or (row['folder'], row['source'], row['target']) in settled:
             return row
-        more = mapped.get(str(Path(row['folder'])).casefold(), {})
-        return row | {k: more[k] for k in ('source', 'target') if more.get(k) and row.get(k, '') in standard}
+        name, given, row = more['name'], row, by_project(row, more)
+        how = 'as the project says' if row != given else ''
+        nobodys = not more.get('source') and (given['source'] or '') in standard
+        found = seen.get(row['folder'])
+        there = {*found['branches'], *found['remote']} if found else set()
+        if not there:
+            unread = f'“{name}” could not be read. Look whether its folder is still there and holds a repository.'
+            notes.append(f'“{name}” has no commits yet.' if found and found['current'] else unread)
+            return row
+        if row['source'] not in there:
+            if nobodys and (other := next((b for b in ('main', 'master') if b in there), '')):
+                how = how or (f'because there is no “main” in {_listed([name])}' if other == 'master' else 'the usual one')
+                row['source'] = other
+            elif nobodys and not (given['source'] and given['target']):
+                row['source'] = ''
+                notes.append(f'“{name}” has neither “main” nor “master”. Choose where the changes come from.')
+            else:
+                notes.append(f'I do not see a branch “{row["source"]}” in “{name}”. Look whether the name is right.')
+        now = found['current'] if found else ''
+        if row['target']:
+            if row['target'] not in there:
+                notes.append(f'I do not see a branch “{row["target"]}” in “{name}”. Look whether the name is right.')
+        elif not now:
+            notes.append(f'“{name}” is on no branch now. Choose the one that the changes go into.')
+        elif now == row['source']:
+            notes.append(f'“{name}” has “{now}” open now, which is where the changes come from. Choose your own branch.')
+        elif not valid_ref(now):
+            notes.append(f'An app cannot use the name of the branch that is open in “{name}” now. Choose another one.')
+        else:
+            row['target'], how = now, 'the branch that is open there now'
+        if how and row['source'] and row['target']:
+            taken.setdefault((row['source'], row['target'], how), []).append(name)
+        return row
 
-    found = {k: [filled(r) for r in v] if isinstance(v, list) else v for k, v in values.items()}
-    return filled(found)
+    def rows(of: dict[str, Any]) -> list[Any]:
+        return [of, *(r for v in of.values() if isinstance(v, list) for r in v)]
+
+    settled = {(r['folder'], r['source'], r['target']) for r in rows(before or {}) if ours(r) is not None and r['source'] and r['target']}
+    # A row that stays as it was has been spoken of.
+    known_rows = {(r['folder'], r['source'], r['target']) for r in rows(before or {}) if ours(r) is not None}
+    seen = look([r['folder'] for r in rows(values) if ours(r) is not None and (r['folder'], r['source'], r['target']) not in settled])
+
+    def quietly(row: Any) -> Any:
+        said = len(notes)
+        new = filled(row)
+        if ours(row) is not None and new == row and (row['folder'], row['source'], row['target']) in known_rows:
+            del notes[said:]
+        return new
+
+    done = quietly({k: [quietly(r) for r in v] if isinstance(v, list) else v for k, v in values.items()})
+    said = [f'In {_listed(names)}, changes from “{source}” go into “{target}”, {how}.' for (source, target, how), names in taken.items()]
+    return done, said + list(dict.fromkeys(notes))

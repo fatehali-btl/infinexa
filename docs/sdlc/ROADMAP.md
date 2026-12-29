@@ -10,7 +10,7 @@ used the real thing on this computer. **Blocked**: waits for something that only
 | Phase | State | There | Missing, in the order of work |
 |---|---|---|---|
 | 1 Architecture | Verified | One program with checked borders. Preview is apart from execution (`agent/review.py`) | – |
-| 2 Projects | Verified | [ADR-014](../decisions/ADR-014-projects.md): instructions, folders, files, repositories with branches, extensions, variables, knowledge, chats, apps, memory, people, history. Create, change, copy, archive, restore, delete. Kept apart where rows are read | Preferences of a project, a schedule view of one project |
+| 2 Projects | Verified | [ADR-014](../decisions/ADR-014-projects.md): instructions, folders, files, repositories with branches, extensions, variables, knowledge, chats, apps, memory, people, history. Create, change, copy, archive, restore, delete. Kept apart where rows are read. Next start of each automation, preferences for its apps | – |
 | 3 Context and memory | In progress | Memory of a person, workspace, project, app and chat, with an end and a switch. A budget, and a look at what is sent | Teams: there is no such group, the people of a project are one. Summaries of long chats by a model: the person's older words are sent in short instead |
 | 4 Capabilities | Verified for built-in ones | One description for each action. What is there already is found without AI | The same for an MCP server that is not ours |
 | 5 Infinexa AI everywhere | In progress | Beside every page and as a page, one chat, knows page, app, run and project. Answers why a run failed without AI | Live AI with the new context. Related chats |

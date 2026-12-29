@@ -1,11 +1,14 @@
 """Projects as people use them, and the one place that decides what a person may do in one."""
 
 from collections.abc import Callable
+from pathlib import Path
 from typing import Any
 
 from infinexa.app.studio import Studio, run_card
+from infinexa.domain import preferences
 from infinexa.domain import projects as rules
 from infinexa.domain.roles import ALLOWED, May, Role
+from infinexa.kernel.places import on_network
 from infinexa.persistence.memories import Scope, secret
 from infinexa.persistence.people import Member
 from infinexa.persistence.projects import Project, Projects
@@ -57,8 +60,61 @@ class Workroom:
         project = self.store.get(who.workspace, ident)
         return self.card(who, project) | {
             'instructions': project.instructions, 'personal': project.personal, 'items': self.store.items(ident), 'members': self.store.members(ident),
-            'created': project.created,
+            'created': project.created, 'missing': self.missing(ident),
+            'preferences': preferences.of_project(self.services.settings.get('preferences'), ident),
         }  # fmt: skip
+
+    def missing(self, ident: str) -> dict[int, str]:
+        """Entries that cannot be used as they are, by their number."""
+        found, known = {}, {i.manifest.id for i in self.services.registry.installed()}
+
+        def gone(path: Path, there: Callable[[], bool]) -> bool:
+            # The network is asked only when somebody uses the entry. Else opening the page would wait for it, and sign in there.
+            if on_network(path):
+                return False
+            try:
+                return not there()
+            except OSError:
+                return True
+
+        for one in self.store.items(ident):
+            kind, value = one['kind'], one['value']
+            path = Path(value)
+            if kind == 'extension' and value not in known:
+                found[one['id']] = 'This extension is not installed any more.'
+            elif kind in ('folder', 'repository') and gone(path, path.is_dir):
+                found[one['id']] = 'This folder is not there any more.'
+            elif kind == 'repository' and gone(path / '.git', (path / '.git').exists):
+                found[one['id']] = 'This folder is no repository any more.'
+            elif kind == 'file' and gone(path, path.is_file):
+                found[one['id']] = 'This file is not there any more.'
+        return found
+
+    def preferences(self, who: Member, ident: str) -> dict[str, Any]:
+        self.store.get(who.workspace, ident)
+        return preferences.of_project(self.services.settings.get('preferences'), ident)
+
+    def prefer(self, who: Member, ident: str, key: str, value: Any) -> None:
+        """None takes the choice of the project back."""
+        self.need(who, ident, May.EDIT)
+        known = preferences.BY_KEY.get(key)
+        if known is None or 'project' not in known.scopes:
+            raise ValueError('A project has no such setting.')
+        checked = None if value is None else preferences.check(key, value)
+        self.services.settings.change('preferences', lambda old: preferences.chosen(old, f'project:{ident}', key, checked))
+        self.store.note(ident, who.user, 'Changed', known.label)
+
+    def plan(self, who: Member, ident: str, days: int = 7) -> dict[str, Any]:
+        """The automations of the project, and the next start of each that is known ahead."""
+        self.store.get(who.workspace, ident)
+        cards, starts = [], []
+        for app in self.studio.store.all(who.workspace):
+            if app.project != ident or app.archived or not app.app.steps:
+                continue
+            cards.append(self.studio.card(app))
+            if app.workflow and (at := self.services.next_start(app.workflow, days)):
+                starts.append({'at': at, 'app': app.id, 'name': app.app.name})
+        return {'apps': cards, 'starts': sorted(starts, key=lambda s: s['at']), 'days': days, 'paused': bool(self.services.settings.get('paused'))}
 
     def history(self, who: Member, ident: str) -> list[dict[str, Any]]:
         """What people did in the project and what its apps did, the newest first."""
@@ -102,6 +158,7 @@ class Workroom:
                            private=old.private, personal=old.personal)  # fmt: skip
         for one in self.store.items(ident):
             self.store.keep(made, who.user, one['kind'], one['name'], one['value'], one['more'])
+        self.services.settings.change('preferences', lambda old: old | ({f'project:{made}': old[here]} if (here := f'project:{ident}') in old else {}))
         if apps:
             for app in self.studio.store.all(who.workspace):
                 if app.project == ident and not app.archived:
@@ -123,6 +180,7 @@ class Workroom:
                 if app.project == ident:
                     self.studio.remove(who.workspace, app.id)
         self.store.remove(who.workspace, ident, who.user)
+        self.services.settings.change('preferences', lambda old: {k: v for k, v in old.items() if k != f'project:{ident}'})
         self.services.database.audit('Project deleted', project.name)
 
     def keep(self, who: Member, ident: str, body: dict[str, Any], number: int = 0) -> int:

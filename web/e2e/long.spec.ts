@@ -29,6 +29,6 @@ test('what was said at the start of a long chat is not forgotten', async ({ app 
   for (let n = 11; n <= 13; n++) await say(`Question number ${n}`, n);
   expect(sent).toContain('- Every report of mine goes to the folder Reports');
   expect(sent).toContain('Question number 13');
-  await expect(answers(app).last()).toContainText('It was told: your earlier messages, shortened');
+  await expect(answers(app).last()).toContainText('It knew: your earlier messages, shortened');
   await pictures(app, 'long-chat')('told');
 });

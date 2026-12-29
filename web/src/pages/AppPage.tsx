@@ -6,12 +6,14 @@ import { lazy, Suspense, useEffect, useState } from 'react';
 import { get, patch, post, put } from '../api';
 import { useCommand } from '../commands';
 import { AppState, ago, Ask, Loading, Soft, StateMark } from '../parts';
-import { Columns, Page, Section } from '../layout';
+import { Columns, Page, Section, Split } from '../layout';
+import { useMedia } from '../media';
 import { useData, useStudio } from '../studio';
 import { Remembered } from '../view/Remembered';
 import type { AppDetail, Definition, DraftSteps, Run, RunCard, Values } from '../types';
 import { AppView } from '../view/AppView';
 import { useHistory } from '../view/history';
+import { ProjectSide } from '../view/ProjectSide';
 import { Preview, Review } from '../view/Review';
 import { asks, Recover } from '../view/Recover';
 import { useCopy } from '../view/Safe';
@@ -71,7 +73,7 @@ function Technical({ app, at, onChange, run, again }: { app: AppDetail; at: Plac
   return (
     <>
       <div style={{ overflowX: 'auto', flexShrink: 0 }}><TabList selectedValue={tab} onTabSelect={(_, d) => { setTab(String(d.value)); if (d.value === 'code') setCode(JSON.stringify(definition, null, 2)); }}><Tab value="steps">Steps</Tab><Tab value="settings">Behaviour</Tab><Tab value="exact">What runs</Tab><Tab value="code">Definition</Tab><Tab value="versions">Versions</Tab><Tab value="memory">Memory</Tab></TabList></div>
-      {tab === 'steps' && <Suspense fallback={<Spinner />}><Steps definition={definition} values={values} onChange={onChange} run={run} when={steps?.when ?? ''} problems={steps?.problems ?? []} /></Suspense>}
+      {tab === 'steps' && <Suspense fallback={<Spinner />}><Steps project={app.project} definition={definition} values={values} onChange={onChange} run={run} when={steps?.when ?? ''} problems={steps?.problems ?? []} /></Suspense>}
       {tab === 'settings' && <Columns><Section title="About this app" icon={InfoRegular}>
         <Field label="Name"><Input value={definition.name} disabled={!edit} onChange={(_, d) => set({ name: d.value })} /></Field>
         <Field label="What it is for"><Textarea value={definition.description} disabled={!edit} onChange={(_, d) => set({ description: d.value })} /></Field>
@@ -123,6 +125,11 @@ export default function AppPage({ id }: { id: string }) {
   // Another version from elsewhere never overwrites what is being typed here.
   if (app && (!base || (base.version !== app.version && !changed))) { setBase(app); history.reset({ definition: app.definition, values: app.values }); }
   useEffect(() => { setDirty(`app:${id}`, changed); return () => setDirty(`app:${id}`, false); }, [changed, id, setDirty]);
+  // What the project decided counts for its apps. An extra question that a person wants is never taken away.
+  const inProject = app?.preferences['apps.view'];
+  const [seen, setSeen] = useState(false);
+  if (app && !seen) { setSeen(true); if (inProject !== undefined) setTechnical(inProject === 'technical'); }
+  const wide = useMedia('(min-width: 1201px)');
   const editing = may('edit') && !app?.archived;
   const save = () => void act(async () => {
     const saved = await put<AppDetail>(`apps/${id}`, { definition, values });
@@ -132,7 +139,7 @@ export default function AppPage({ id }: { id: string }) {
   const possible = !!app && !changed && !running && (app.state === 'ready' || app.state === 'on' || app.state === 'off') && may('run');
   const begin = (retry = '') => void act(async () => { const made = await post<{ run: string }>(`apps/${id}/run${retry ? `?retry=${retry}` : ''}`); setPicked(made.run); const results = definition?.view.find((t) => t.blocks.some((b) => b.component === 'results')); if (results) setTab(results.title); });
   // An empty text means that nothing is asked.
-  const start = (retry = '') => { if (!retry && asks(run)) setRecover(true); else if (pref<boolean>('apps.confirm')) setAsking(retry || 'all'); else begin(retry); };
+  const start = (retry = '') => { if (!retry && asks(run)) setRecover(true); else if (pref<boolean>('apps.confirm') || app?.preferences['apps.confirm'] === true) setAsking(retry || 'all'); else begin(retry); };
   const rename = (wanted: string) => void act(() => patch(`apps/${id}`, { name: wanted }), 'Renamed.').then(again);
   useCommand('app.undo', editing && history.canUndo ? history.undo : null);
   useCommand('app.redo', editing && history.canRedo ? history.redo : null);
@@ -146,8 +153,8 @@ export default function AppPage({ id }: { id: string }) {
   const timed = app.workflow && app.workflow.trigger.kind !== 'manual';
   // An app that only keeps records has nothing to run.
   const runnable = definition.steps.length > 0;
-  return (
-    <Page layout={technical ? 'editor' : 'workspace'} back={{ label: 'Back to My Apps', go: () => go('/apps') }} title={app.name} text={app.description} actions={<>
+  const page = (
+    <Page layout={technical ? 'editor' : 'workspace'} back={app.project ? { label: 'Back to the project', go: () => go(`/projects/${app.project}?tab=apps`) } : { label: 'Back to My Apps', go: () => go('/apps') }} title={app.name} text={app.description} actions={<>
       <Button onClick={() => setTechnical(!technical)} aria-pressed={technical}>{technical ? 'Normal view' : 'Technical view'}</Button>
       {editing && <Button icon={<SparkleRegular />} onClick={() => void act(async () => { go(`/chat/${(await post<{ id: string }>(`chats?app_id=${id}`)).id}`); })}>Change with the assistant</Button>}
       {editing && (runnable || technical) && <><Tooltip content="Undo (Ctrl+Z)" relationship="label"><Button appearance="subtle" icon={<ArrowUndoRegular />} disabled={!history.canUndo} onClick={history.undo} /></Tooltip>
@@ -182,4 +189,5 @@ export default function AppPage({ id }: { id: string }) {
         <Field label="Address"><Input readOnly value={key?.address ?? ''} /></Field><Field label="Header"><Input readOnly value={key?.header ?? ''} /></Field><Field label="Key"><Input readOnly value={key?.key ?? ''} /></Field></Ask>
     </Page>
   );
+  return app.project ? <Split side={wide && !technical && <ProjectSide id={app.project} tab="apps" />}>{page}</Split> : page;
 }

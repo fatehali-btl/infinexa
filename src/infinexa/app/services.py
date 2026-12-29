@@ -4,9 +4,12 @@ import secrets
 import threading
 import time
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor, wait
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
+from infinexa.agent.review import branches as branches_of
 from infinexa.agent.review import head, of_workflow
 from infinexa.agent.review import preview as preview_step
 from infinexa.app.agent_client import AgentClient
@@ -361,6 +364,31 @@ class Services:
         self.vault.remove(hook_key(ident))
         if saved.workflow.owner is Owner.N8N:
             self.agent.withdraw(ident)
+
+    @staticmethod
+    def branches(folders: list[str], stopped: Callable[[], bool] = lambda: False, seconds: float = 10) -> dict[str, dict[str, Any]]:
+        """The branches of several repositories, looked at together. One that does not answer within the time is left out."""
+        end, stop = time.monotonic() + seconds, threading.Event()
+
+        def look(folder: str) -> dict[str, Any] | None:
+            # Git would otherwise answer for a repository around this folder.
+            return branches_of(folder, stop, max(0.1, end - time.monotonic())) if (Path(folder) / '.git').exists() else None
+
+        pool = ThreadPoolExecutor(8, 'branches')
+        work = {pool.submit(look, f): f for f in dict.fromkeys(folders)}
+        waiting = set(work)
+        while waiting and time.monotonic() < end and not stopped():
+            waiting = wait(waiting, 0.1).not_done
+        stop.set()
+        pool.shutdown(wait=False, cancel_futures=True)
+        return {folder: found for f, folder in work.items() if f.done() and not f.cancelled() and not f.exception() and (found := f.result())}
+
+    def next_start(self, ident: str, days: int) -> float | None:
+        """When an automation starts by itself, if that is within the next days. Only a schedule can say that ahead."""
+        saved = self.workflows.get(ident)
+        if not saved.active or not saved.approved or not isinstance(saved.workflow.trigger, ScheduleTrigger) or self.settings.get('paused'):
+            return None
+        return calendar.upcoming(saved.workflow.trigger.cron, saved.workflow.trigger.zone, time.time(), days)
 
     def upcoming(self, limit: int = 5) -> list[tuple[float, Saved]]:
         """The next planned starts."""

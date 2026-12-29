@@ -7,7 +7,7 @@ import { ArrowClockwiseRegular, AttachRegular, CheckmarkRegular, ChevronDownRegu
 import { memo, type ReactNode, type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { post } from '../api';
 import { useCommand } from '../commands';
-import { ago, Soft, StateMark } from '../parts';
+import { ago, Ask, Soft, StateMark } from '../parts';
 import { useData, useStudio } from '../studio';
 import type { AppDetail, Chat, Decision, Message, Run, Values } from '../types';
 import { ended, nameOf, send as onTheWay, shown, type Step, useSent, useWriting } from '../writing';
@@ -113,7 +113,7 @@ function Theirs({ m, live, last, busy, may, missing, acts }: { m: Message; live?
         {last && extra.questions && (missing > 0 ? <Card><Surface message={extra.questions} inputs={extra.app?.inputs} onEvent={(name, values) => { if (name === 'answer') acts.answers(values); }} /></Card> : <StateMark group="good" text="All details are there." />)}
         {last && extra.existing?.map((a) => <MessageBar key={a.id} layout="multiline"><MessageBarBody>There is an app for this already: {a.name}. {a.text}</MessageBarBody><MessageBarActions><Button size="small" onClick={() => go(`/apps/${a.id}`)}>Open {a.name}</Button></MessageBarActions></MessageBar>)}
         {!!extra.extensions?.length && <Card size="small"><Text>An extension can do this. Look at what it may do and install it, then ask again.</Text><div><Button size="small" onClick={() => go(`/extensions?show=${extra.extensions?.join(',')}`)}>Look at the extension</Button></div></Card>}
-        {!!extra.known?.length && <Soft>It was told: {extra.known.map((k) => k.name || k.source).join(', ')}</Soft>}
+        {!!extra.known?.length && <Soft>It knew: {extra.known.map((k) => (k.source === 'The project' ? 'the project' : k.name || k.source)).join(', ')}</Soft>}
         <div className={s.tools}>
           {m.text && <Tooltip content="Copy" relationship="label"><Button size="small" appearance="subtle" icon={<CopyRegular />} onClick={() => copy(m.text)} /></Tooltip>}
           {last && may && !busy && !extra.broken && <Tooltip content="Answer again" relationship="label"><Button size="small" appearance="subtle" icon={<ArrowClockwiseRegular />} onClick={acts.again} /></Tooltip>}
@@ -135,22 +135,24 @@ const Place = memo(function Place({ m, chat, last, busy, may, missing, acts }: {
 /** The app that this chat became: what it waits for, what it does now, and how it ended. */
 function InChat({ id, beside }: { id: string; beside: boolean }) {
   const s = useStyles();
-  const { act, go, may } = useStudio();
+  const { act, go, may, pref } = useStudio();
   const { data: app, again } = useData<AppDetail>(`apps/${id}`);
   const { data: run } = useData<Run>(app?.last ? `runs/${app.last.id}` : null);
   const { data: waiting } = useData<{ questions: Decision[] }>(run && !run.finished ? 'approvals' : null);
   const [recover, setRecover] = useState(false);
+  const [asking, setAsking] = useState(false);
   if (!app) return null;
   if (app.review && app.state === 'review') return <Review app={app} again={again} />;
   const total = app.workflow?.steps.length ?? 0;
   const done = run?.steps.filter((x) => x.finished).length ?? 0;
   const now = run?.steps.find((x) => x.started && !x.finished);
   const asked = waiting?.questions.filter((q) => q.run === run?.id) ?? [];
+  const begin = () => void act(() => post(`apps/${id}/run`)).then(again);
   const decide = (d: Decision, on: boolean) => void act(() => post(`decisions/${d.run}/${d.step}`, { on }), on ? 'Agreed. The run goes on.' : 'Declined. The step does not run.').then(again);
   return (
     <Card aria-label={`State of ${app.name}`} size="small">
       <div className={s.row}><Text as="h2" size={300} weight="semibold" style={{ margin: 0, flex: 1, minWidth: 120 }}>{app.name}</Text>
-        {app.workflow?.approved && may('run') && !!total && !(run && !run.finished) && <Button size="small" icon={<PlayRegular />} onClick={() => { if (asks(run)) setRecover(true); else void act(() => post(`apps/${id}/run`)).then(again); }}>Run now</Button>}
+        {app.workflow?.approved && may('run') && !!total && !(run && !run.finished) && <Button size="small" icon={<PlayRegular />} onClick={() => { if (asks(run)) setRecover(true); else if (pref<boolean>('apps.confirm') || app.preferences['apps.confirm'] === true) setAsking(true); else begin(); }}>Run now</Button>}
         {!beside && <Button size="small" appearance="subtle" icon={<OpenRegular />} onClick={() => go(`/apps/${id}`)}>Open app</Button>}</div>
       {asked.map((d) => <div key={d.step} className={s.stack}><StateMark group="waiting" text="Waiting for your approval" /><Text style={{ whiteSpace: 'pre-wrap' }}>{d.text}</Text>
         {may('approve') && <div className={s.row}><Button size="small" appearance="primary" onClick={() => decide(d, true)}>Agree</Button><Button size="small" onClick={() => decide(d, false)}>Decline</Button></div>}</div>)}
@@ -158,6 +160,7 @@ function InChat({ id, beside }: { id: string; beside: boolean }) {
       {run?.finished ? <div className={s.stack}><StateMark group={run.group} text={`The last run, ${ago(run.finished)}: ${run.state}`} />{run.explanation && <Text>{run.explanation}</Text>}
         <div><Button size="small" onClick={() => go(`/activity/${run.id}`)}>Look at the report</Button></div></div> : null}
       {!run && <Soft>{app.text}</Soft>}
+      <Ask open={asking} title={`Run “${app.name}” now?`} text={app.text} yes="Run" onNo={() => setAsking(false)} onYes={() => { setAsking(false); begin(); }} />
       {recover && run && <Recover run={run.id} onClose={() => setRecover(false)} onStarted={() => { setRecover(false); void again(); }} />}
     </Card>
   );

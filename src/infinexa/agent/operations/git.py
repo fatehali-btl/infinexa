@@ -26,13 +26,16 @@ UNFINISHED = (
 
 
 def inspect(task):
-    """What has not been committed. Refuses a repository that is in the middle of another operation."""
+    """What has not been committed. Refuses a repository that is in the middle of another operation.
+
+    A look does not go into submodules, because each has settings of its own.
+    """
     if not Path(task.git('rev-parse', '--show-toplevel')).samefile(task.folder):
         raise ValueError('Select the repository root.')
     for name in UNFINISHED:
         if (task.folder / task.git('rev-parse', '--git-path', name)).exists():
             raise Skip('Finish the existing Git operation first. ' + name)
-    return task.git('status', '--porcelain', '--untracked-files=normal', '--ignore-submodules=none')
+    return task.git('status', '--porcelain', '--untracked-files=normal', f'--ignore-submodules={"dirty" if task.looks else "none"}')
 
 
 def merge(task, a, dry):

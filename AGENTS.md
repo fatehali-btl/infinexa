@@ -28,6 +28,12 @@ Go on with the next executable task without restarting finished phases.
 - Never call simulated results live, report an untested system as verified, or weaken a test to make it pass.
 - Tests use temporary folders and `INFINEXA_HOME`, never real repositories or data.
 
+## The team
+
+The main session is the technical lead of 20 roles that are real agents in `.claude/agents`. It calls the two to six that a task needs, never all, and nobody reviews only their own work.
+`python scripts/team.py for <files>` names owners and reviewers. Before two agents write at the same time: `team.py claim`. Only the lead commits. See
+[COLLABORATION](docs/team/COLLABORATION.md), [AGENT_ROUTING](docs/team/AGENT_ROUTING.md) and [when a task is done](docs/sdlc/DEFINITION_OF_DONE.md).
+
 ## Work
 
 `.\dev.ps1 install | start | services | build-web | test [unit|integration|ui|package] [-Live] | rules | build | screenshots`. After a build also run
