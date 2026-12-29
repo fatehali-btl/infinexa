@@ -18,6 +18,7 @@ New abilities without a new version of the program and without trusting the auth
 
 ## Mandatory
 
+- Settings, steps and parts of an extension are drawn by the program and follow the [design system](10-design-system.md). An extension brings no look of its own.
 - An extension is a description, format `infinexa-extension/1`: capabilities with an HTTP, Git, table or MCP action. It contains no program.
 - An MCP server is reached over HTTP only; no program is started for it. Its own words about a tool are not believed, and a tool that changed is not called.
 - Permissions are worked out from the actions, never from what the package says about itself.

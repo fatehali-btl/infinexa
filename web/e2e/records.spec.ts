@@ -99,7 +99,19 @@ test('leave is entered, approved and reported, and half days are added', async (
   await app.setViewportSize({ width: 375, height: 780 });
   await open(app, 'Leave requests');
   expect(await app.evaluate(() => { const main = document.querySelector('main'); return main ? main.scrollWidth - main.clientWidth : 0; })).toBeLessThanOrEqual(1);
+  // On a phone a record is a card, and all that can be done with it is on the screen.
+  const card = app.getByRole('group', { name: /Asha/ }).first();
+  await expect(card).toContainText('Annual');
+  await card.getByRole('button', { name: /^More for/ }).click();
+  await expect(app.getByRole('menuitem')).toHaveText(['Ask Infinexa AI about this', 'History', 'Delete']);
+  for (const one of await app.getByRole('menuitem').all()) await expect(one).toBeInViewport();
+  await app.waitForTimeout(350);
+  await picture(app, 'interactions', 'records-phone-menu-light');
+  await app.keyboard.press('Escape');
+  await expect(app.getByRole('menu')).toHaveCount(0);
   await picture(app, 'mobile/light', 'records-table');
+  const found = await new AxeBuilder({ page: app }).exclude('[data-tabster-dummy]').withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
+  expect(found.violations.map((v) => `phone ${v.id} ${v.nodes[0]?.target.join(' ')}`)).toEqual([]);
 });
 
 test('a refusal is shown in the form, and stock stays right', async ({ app }) => {
@@ -118,7 +130,21 @@ test('a refusal is shown in the form, and stock stays right', async ({ app }) =>
   await expect(form).toContainText('5 left');
   await form.getByLabel('Quantity').fill('2');
   await form.getByRole('button', { name: 'Save' }).click();
-  await expect(app.getByRole('table', { name: 'Movements' })).toContainText('Out');
+  const moved = app.getByRole('table', { name: 'Movements' });
+  await expect(moved).toContainText('Out');
+  // A column says to everybody how it is sorted.
+  await moved.getByRole('columnheader', { name: 'Quantity' }).getByRole('button').click();
+  await expect(moved.getByRole('columnheader', { name: 'Quantity' })).toHaveAttribute('aria-sort', 'ascending');
+  // The focus stays there, so the same key turns the order round.
+  await app.waitForLoadState('networkidle');
+  await app.keyboard.press('Enter');
+  await expect(moved.getByRole('columnheader', { name: 'Quantity' })).toHaveAttribute('aria-sort', 'descending');
+  await moved.getByRole('button', { name: 'Delete' }).click();
+  await expect(app.getByRole('dialog')).toContainText('Delete this movement?');
+  await app.waitForTimeout(350);
+  await picture(app, 'interactions', 'records-delete-light');
+  await app.getByRole('dialog').getByRole('button', { name: 'Cancel' }).click();
+  await expect(moved).toContainText('Out');
 });
 
 test('the assistant is asked about a record, says what changed, and keeps what was not sent', async ({ app }) => {
@@ -166,8 +192,15 @@ test('the assistant is asked about a record, says what changed, and keeps what w
   await app.setViewportSize({ width: 375, height: 780 });
   await panel.getByRole('button', { name: 'Close', exact: true }).click();
   await open(app, 'Items');
-  await row.getByRole('button', { name: 'Ask Infinexa AI about this' }).click();
+  await app.getByRole('button', { name: 'More for Stapler' }).click();
+  await app.getByRole('menuitem', { name: 'Ask Infinexa AI about this' }).click();
   await expect(panel.getByText('It sees: Item “Stapler”')).toBeVisible();
   await app.waitForTimeout(400);
   await picture(app, 'mobile/light', 'assistant-record');
+  // The chosen one is marked, and can be put aside where it was chosen.
+  await panel.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(app.getByRole('group', { name: 'Stapler' })).toHaveAttribute('aria-current', 'true');
+  await app.getByRole('button', { name: 'More for Stapler' }).click();
+  await app.getByRole('menuitem', { name: 'Stop asking about this record' }).click();
+  await expect(app.getByRole('group', { name: 'Stapler' })).not.toHaveAttribute('aria-current', 'true');
 });

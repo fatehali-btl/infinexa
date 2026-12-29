@@ -13,7 +13,7 @@ export default function Connections() {
   const [address, setAddress] = useState<string | null>(null);
   const [key, setKey] = useState('');
   const [off, setOff] = useState(false);
-  if (!data) return <Loading />;
+  if (!data) return <Page title="Connections"><Loading /></Page>;
   const n = data.n8n;
   return (
     <Page title="Connections" text="Services that steps can use. Keys stay in the vault of this computer and are never sent to the browser.">

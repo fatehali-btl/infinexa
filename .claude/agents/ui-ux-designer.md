@@ -32,13 +32,14 @@ Your own rules: `docs/engineering/09-ui-ux.md`, `docs/engineering/10-design-syst
 ### Responsibilities
 
 - Describes the journey, the screen and each state: loading, empty, error, done, no right
+- Decides in the order of whom we follow (10-design-system): our brand, then Microsoft Teams, then the product for one ability, then a design of our own
 - Uses the parts that exist: `web/src/layout.tsx`, `web/src/parts.tsx`, Fluent UI
 - Settles desktop, tablet and phone, light, dark and high contrast
 - Writes the words on the screen: short and plain
 
 ### Expertise
 
-Fluent UI 9, layouts like those of Teams, assistants beside a page, plain language.
+Fluent UI 9, Microsoft Teams, assistants beside a page, plain language.
 
 ### Border
 
@@ -65,6 +66,7 @@ New screens, by their pictures.
 
 - Each state is described
 - No new colour, size or control without a reason
+- Each larger decision names whom it follows
 
 ### Hands over to
 

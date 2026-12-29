@@ -92,7 +92,7 @@ for (const [size, width, height] of SIZES) for (const theme of ['light', 'dark']
     for (const [name, path] of pages.filter(([name]) => wanted(name))) {
       await app.goto(new URL(path, app.url()).href);
       await app.getByRole('main').getByRole('heading').first().waitFor();
-      if (name === 'app-steps') { await app.getByRole('button', { name: 'Technical view' }).click(); await app.locator('.react-flow__node').first().waitFor(); }
+      if (name === 'app-steps') { if (width <= 1100) { await app.getByRole('button', { name: 'More for this app' }).click(); await app.getByRole('menuitem', { name: 'Go to the technical view' }).click(); } else await app.getByRole('button', { name: 'Technical view' }).click(); await app.locator('.react-flow__node').first().waitFor(); }
       await app.waitForLoadState('networkidle').catch(() => undefined);
       if (place) await picture(app, `${place[0]}/${theme}` as Place, name + place[1]);
       expect.soft(await app.evaluate(() => document.title + document.body.innerText), name).not.toMatch(/auto.?pilot|studio next/i);

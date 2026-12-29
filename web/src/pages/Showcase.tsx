@@ -1,8 +1,9 @@
 /** Every shared part and every block of generated interfaces with sample data. For developers and for tests of appearance. */
+import { TableCell, TableRow } from '@fluentui/react-components';
 import { AppsRegular, ChatRegular, ColorRegular } from '@fluentui/react-icons';
 import { useState } from 'react';
-import { AppState, Empty, Icon, StateMark } from '../parts';
-import { Columns, Page, Section, Sidebar, SideItem } from '../layout';
+import { AppState, Empty, Icon, StateMark, Views } from '../parts';
+import { Columns, Grid, Page, Section, Sidebar, SideItem } from '../layout';
 import type { Block, Column, Definition, Group, Input, Json, Run, Values } from '../types';
 import { AppView } from '../view/AppView';
 import { Chart } from '../view/Chart';
@@ -33,6 +34,8 @@ export default function Showcase() {
   const dark = useDark();
   const [look, setLook] = useState('light');
   const [item, setItem] = useState('First');
+  const [technical, setTechnical] = useState(false);
+  const [down, setDown] = useState(false);
   const size = useWidth(280, () => undefined, 180, 480);
   return (
     <Page title="Components" text="Every shared part with sample data.">
@@ -48,6 +51,8 @@ export default function Showcase() {
           <Choices label="Sample theme" options={[['light', 'Light'], ['dark', 'Dark'], ['contrast', 'High contrast']]} value={look} onChange={setLook} picture={(v) => pictureOf('appearance.theme', v, { dark, theme: look, accent: 'violet' })} /></Section>
         <Section title="Sidebar" icon={AppsRegular}><Sidebar title="Sample" label="Sample" width="100%">{['First', 'Second'].map((t) => <SideItem key={t} icon={ChatRegular} text={t} on={t === item} onClick={() => setItem(t)} />)}</Sidebar></Section>
       </Columns>
+      <div><Views technical={technical} onChange={setTechnical} /></div>
+      <Grid label="Sample table" head={[{ label: 'Name', sorted: down ? 'descending' : 'ascending', onSort: () => setDown(!down) }, 'State']}>{(down ? ['Second', 'First'] : ['First', 'Second']).map((x) => <TableRow key={x}><TableCell>{x}</TableCell><TableCell><StateMark group="good" text="Completed" /></TableCell></TableRow>)}</Grid>
       <Empty text="Nothing here yet." />
     </Page>
   );

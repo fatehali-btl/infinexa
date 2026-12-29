@@ -8,7 +8,7 @@ interface Device { id: string; name: string; system: string; ready: boolean; tex
 export default function Devices() {
   const { act, may } = useStudio();
   const { data, again } = useData<Device[]>('devices');
-  if (!data) return <Loading />;
+  if (!data) return <Page title="Devices"><Loading /></Page>;
   return (
     <Page title="Devices" text="Where steps run that need a computer, such as Git, files and applications.">
       <Columns>{data.map((d) => (

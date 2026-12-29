@@ -1,6 +1,6 @@
 ---
 name: ui-review
-description: Compare the newest pictures of Infinexa with well-known apps and propose changes of UI and UX.
+description: Compare the newest pictures of Infinexa with Microsoft Teams, and with the app that fits one ability, and propose changes of UI and UX.
 disable-model-invocation: true
 ---
 
@@ -10,20 +10,10 @@ Only a developer starts this, with `/ui-review [page …] [like <app>]`, after t
 
 1. **Are the pictures new?** `.work/screenshots/index.html` has to be younger than the last change below `web/src` (`git log -1 --format=%cI -- web/src`, and `git status` for what is not committed).
    If not, say so and stop. `.\dev.ps1 screenshots` makes them.
-2. **Choose the reference.** What the developer named, otherwise:
-
-| Place | Compared with |
-|---|---|
-| Chat, assistant beside a page | Claude, Codex and ChatGPT |
-| Navigation, sidebars, lists with details, notices | Microsoft Teams |
-| Technical view, steps | n8n, Power Automate |
-| Records, tables, forms | Airtable, Notion |
-| Activity, runs, approvals | GitHub Actions, Linear |
-| Settings | Windows 11, VS Code |
-
-   A reference shows how a thing is solved: order, spacing, states, keys, feedback. Never take logos, pictures, icons, texts or a whole look. Say for each whether you opened a public page of it
-   today or know it from before, which can be out of date. Never sign in anywhere for it, and never send our pictures out.
-3. **Look.** `ui-ux-designer` judges flow and order, `visual-qa` the pictures: both themes, phone, tablet, desktop, and the states in `interactions`. The
+2. **Take the reference.** Microsoft Teams for the whole screen, and the product of the ability that the screen is for: [whom we follow](../../../docs/engineering/10-design-system.md#whom-we-follow).
+   An app that the developer named comes third and does not replace Teams. Say for each whether you opened a public page of it today or know it from before, which can be out of date. Never sign in
+   anywhere for it, never send our pictures out, and never take logos, pictures, icons, texts or a whole look.
+3. **Look.** `ui-ux-designer` judges flow and order, `visual-qa` the pictures: both themes, phone, tablet, desktop, and the states in `interactions`, also generated apps and parts of extensions. Does it feel like one product? The
    [design system](../../../docs/engineering/10-design-system.md) decides between two good ways. What is better here than in the reference stays.
 4. **Propose** at most ten, the most useful first:
 

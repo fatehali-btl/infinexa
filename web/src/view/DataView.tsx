@@ -1,15 +1,16 @@
 /** The working screens of an app that keeps records. Everything comes from its definition, and the server decides what is allowed. */
 import {
-  Button, Card, Checkbox, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Field, Input, makeStyles, MessageBar, MessageBarBody, Select,
-  Tab, Table, TableBody, TableCell, TableHeader, TableHeaderCell, TableRow, TabList, Text, Textarea, tokens, Tooltip,
+  Button, Card, Checkbox, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Field, Input, makeStyles, Menu, MenuItem, MenuList,
+  MenuPopover, MenuTrigger, mergeClasses, MessageBar, MessageBarBody, Select, Tab, TableCell, TableRow, TabList, Text, Textarea, tokens, Tooltip,
 } from '@fluentui/react-components';
-import { AddRegular, ArrowDownloadRegular, ArrowUploadRegular, BotSparkleFilled, BotSparkleRegular, DeleteRegular, EditRegular, HistoryRegular } from '@fluentui/react-icons';
-import { type ReactNode, useRef, useState } from 'react';
+import { AddRegular, ArrowDownloadRegular, ArrowUploadRegular, BotSparkleFilled, BotSparkleRegular, DeleteRegular, EditRegular, HistoryRegular, MoreHorizontalRegular } from '@fluentui/react-icons';
+import { useRef, useState } from 'react';
 import { call, post, put } from '../api';
 import { useAsked } from '../asked';
 import { ASSISTANT } from '../brand';
 import { ago, Ask, Loading, Soft } from '../parts';
-import { Find } from '../layout';
+import { Find, Grid } from '../layout';
+import { PHONE, useMedia } from '../media';
 import { useData, useStudio } from '../studio';
 import type { DataField, DataInfo, DataRow, DataRows, Json, Values } from '../types';
 
@@ -17,31 +18,21 @@ type Entity = DataInfo['entities'][number];
 const useStyles = makeStyles({
   all: { display: 'flex', flexDirection: 'column', gap: '12px', minWidth: 0 },
   row: { display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' },
+  tabs: { overflowX: 'auto' },
   tiles: { display: 'flex', flexWrap: 'wrap', gap: '12px' },
   tile: { flex: '1 1 150px', maxWidth: '260px', padding: '12px 16px' },
   big: { fontSize: tokens.fontSizeHero700, lineHeight: tokens.lineHeightHero700, fontWeight: tokens.fontWeightSemibold },
-  scroll: { overflowX: 'auto' },
   cell: { minWidth: '90px', maxWidth: '320px', whiteSpace: 'pre-wrap', overflowWrap: 'break-word', paddingRight: '12px' },
-  table: { tableLayout: 'auto', minWidth: '100%', width: 'max-content' },
-  sort: { minWidth: 0, padding: 0, justifyContent: 'flex-start', whiteSpace: 'nowrap' },
+  // On a phone a record is a card: its name, its values below each other, and what can be done with it.
+  card: { gap: '8px' },
+  chosen: { backgroundColor: tokens.colorBrandBackground2 },
+  values: { display: 'grid', gridTemplateColumns: 'minmax(90px, 2fr) 3fr', gap: '4px 12px', margin: 0, '& dt': { color: tokens.colorNeutralForeground3 }, '& dd': { margin: 0, overflowWrap: 'anywhere' } },
   form: { display: 'flex', flexDirection: 'column', gap: '10px' },
   bar: { height: '10px', borderRadius: tokens.borderRadiusSmall, backgroundColor: tokens.colorBrandBackground, minWidth: '2px' },
 });
 
 /** A date as people write it where they are. */
 const day = (iso: string) => (/^\d{4}-\d\d-\d\d$/.test(iso) ? new Date(`${iso}T00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : iso);
-
-function Grid({ label, head, children }: { label: string; head: ReactNode[]; children: ReactNode }) {
-  const s = useStyles();
-  return (
-    <div className={s.scroll} tabIndex={0} role="region" aria-label={label}>
-      <Table size="small" aria-label={label} className={s.table}>
-        <TableHeader><TableRow>{head.map((h, n) => <TableHeaderCell key={n}>{h}</TableHeaderCell>)}</TableRow></TableHeader>
-        <TableBody>{children}</TableBody>
-      </Table>
-    </div>
-  );
-}
 
 function One({ field, value, options, people, onChange }: { field: DataField; value: Json; options: { id: string; title: string }[]; people: DataInfo['people']; onChange: (v: Json) => void }) {
   const text = value === null || value === undefined ? '' : String(value);
@@ -112,13 +103,26 @@ function Records({ app, entity, people, archived, changed }: { app: string; enti
   const [wrong, setWrong] = useState<string[]>([]);
   const picker = useRef<HTMLInputElement>(null);
   const query = new URLSearchParams({ q: find, sort: sort.by, desc: String(sort.desc), ...(state ? { 'f.status': state } : {}) });
-  const { data, problem, again } = useData<DataRows>(`apps/${app}/data/${entity.name}?${query.toString()}`);
+  const { data: fresh, problem, again } = useData<DataRows>(`apps/${app}/data/${entity.name}?${query.toString()}`);
+  // What was there stays until the answer comes. Otherwise the focus would fall out of the table when somebody sorts it.
+  const [last, setLast] = useState<DataRows | null>(null);
+  if (fresh && fresh !== last) setLast(fresh);
+  const data = fresh ?? (problem ? null : last);
   const after = () => { again(); changed(); };
   // A calculated title only repeats the other columns.
   const shown = entity.fields.filter((f) => f.kind !== 'long_text' && !(f.calculated && f.name === entity.title)).slice(0, 8);
-  const head = (key: string, label: string) => (
-    <Button appearance="transparent" size="small" className={s.sort} onClick={() => setSort({ by: key, desc: sort.by === key && !sort.desc })} aria-label={`Sort by ${label}`}>{label}{sort.by === key ? (sort.desc ? ' ↓' : ' ↑') : ''}</Button>
-  );
+  const head = (key: string, label: string) => ({ label, sorted: sort.by === key ? (sort.desc ? 'descending' as const : 'ascending' as const) : undefined, onSort: () => setSort({ by: key, desc: sort.by === key && !sort.desc }) });
+  const phone = useMedia(PHONE);
+  const text = (r: DataRow, f: DataField) => (f.kind === 'date' ? day(r.texts[f.name] ?? '') : r.texts[f.name]);
+  // A title that is made of values has its dates like the values below it.
+  const title = (r: DataRow) => (r.texts[entity.title] || entity.label).replace(/\d{4}-\d\d-\d\d/g, day);
+  const moves = (r: DataRow) => !archived && r.moves.map((m) => <Button key={m.name} size="small" onClick={() => void act(() => post(`apps/${app}/data/${entity.name}/${r.id}/move`, { move: m.name, revision: r.revision }), `${m.label}: done.`).then(after)}>{m.label}</Button>);
+  const others = (r: DataRow) => [
+    ...(!archived && r.edit ? [{ name: 'Change', icon: <EditRegular />, go: () => setForm({ row: r }) }] : []),
+    ...(may('edit') ? [{ name: `Ask ${ASSISTANT} about this`, icon: asked?.id === r.id ? <BotSparkleFilled /> : <BotSparkleRegular />, on: asked?.id === r.id, go: () => ask(asked?.id === r.id ? null : { app, id: r.id, title: `${entity.label} “${r.texts[entity.title] || 'no name'}”` }) }] : []),
+    { name: 'History', icon: <HistoryRegular />, go: () => setPast(r) },
+    ...(!archived && r.delete ? [{ name: 'Delete', icon: <DeleteRegular />, go: () => setGone(r) }] : []),
+  ];
   const load = (file: File) => void act(async () => {
     const answer = await call<{ added: number; problems: string[] }>('POST', `apps/${app}/import/${entity.name}`, file);
     setWrong(answer.problems);
@@ -130,6 +134,8 @@ function Records({ app, entity, people, archived, changed }: { app: string; enti
         {entity.can.create && !archived && <Button appearance="primary" icon={<AddRegular />} onClick={() => setForm({ row: null })}>New {entity.label.toLowerCase()}</Button>}
         <Find value={find} onFind={setFind} label={`Search ${entity.plural.toLowerCase()}`} placeholder="Search" />
         {entity.flow && <Select value={state} onChange={(_, d) => setState(d.value)} aria-label="Status"><option value="">Every status</option>{entity.flow.states.map((x) => <option key={x.name} value={x.name}>{x.label}</option>)}</Select>}
+        {phone && <Select aria-label="Sort by" value={sort.by ? `${sort.by} ${sort.desc}` : ''} onChange={(_, d) => { const [by = '', desc] = d.value.split(' '); setSort({ by, desc: desc === 'true' }); }}>
+          <option value="">Not sorted</option>{[...shown.map((f) => [f.name, f.label]), ...(entity.flow ? [['status', 'Status']] : [])].flatMap(([k, label]) => [<option key={`${k} false`} value={`${k} false`}>{label} ↑</option>, <option key={`${k} true`} value={`${k} true`}>{label} ↓</option>])}</Select>}
         <span style={{ flex: 1 }} />
         {entity.can.create && !archived && <><input ref={picker} type="file" hidden accept=".csv,.xlsx" onChange={(e) => { const f = e.target.files?.[0]; if (f) load(f); e.target.value = ''; }} />
           <Button size="small" icon={<ArrowUploadRegular />} onClick={() => picker.current?.click()}>Import</Button></>}
@@ -139,17 +145,22 @@ function Records({ app, entity, people, archived, changed }: { app: string; enti
       {wrong.length > 0 && <MessageBar intent="error" layout="multiline"><MessageBarBody>Nothing was added. {wrong.map((w) => <div key={w}>{w}</div>)}</MessageBarBody></MessageBar>}
       {problem && <MessageBar intent="error"><MessageBarBody>{problem}</MessageBarBody></MessageBar>}
       {!data ? <Loading /> : data.rows.length === 0 ? <Soft>{find || state ? 'Nothing fits.' : `No ${entity.plural.toLowerCase()} yet.`}</Soft> : (
-        <Grid label={entity.plural} head={[...shown.map((f) => head(f.name, f.label)), ...(entity.flow ? [head('status', 'Status')] : []), 'Actions']}>
+        phone ? data.rows.map((r) => (
+          <Card key={r.id} role="group" aria-label={title(r)} aria-current={asked?.id === r.id ? 'true' : undefined} className={mergeClasses(s.card, asked?.id === r.id && s.chosen)}>
+            <div className={s.row}><Text weight="semibold" style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}>{title(r)}</Text>{entity.flow && <Text>{r.state}</Text>}
+              <Menu><MenuTrigger disableButtonEnhancement><Button size="small" appearance="subtle" icon={<MoreHorizontalRegular />} aria-label={`More for ${title(r)}`} /></MenuTrigger>
+                <MenuPopover><MenuList>{others(r).map((o) => <MenuItem key={o.name} icon={o.icon} onClick={o.go}>{o.on ? 'Stop asking about this record' : o.name}</MenuItem>)}</MenuList></MenuPopover></Menu></div>
+            <dl className={s.values}>{shown.filter((f) => f.name !== entity.title && r.texts[f.name]).map((f) => <div key={f.name} style={{ display: 'contents' }}><dt>{f.label}</dt><dd>{text(r, f)}</dd></div>)}</dl>
+            {!archived && r.moves.length > 0 && <div className={s.row}>{moves(r)}</div>}
+          </Card>
+        )) : <Grid wide label={entity.plural} head={[...shown.map((f) => head(f.name, f.label)), ...(entity.flow ? [head('status', 'Status')] : []), 'Actions']}>
           {data.rows.map((r) => (
             <TableRow key={r.id} appearance={asked?.id === r.id ? 'brand' : 'none'}>
-              {shown.map((f) => <TableCell key={f.name} className={s.cell}>{f.kind === 'date' ? day(r.texts[f.name] ?? '') : r.texts[f.name]}</TableCell>)}
+              {shown.map((f) => <TableCell key={f.name} className={s.cell}>{text(r, f)}</TableCell>)}
               {entity.flow && <TableCell>{r.state}</TableCell>}
               <TableCell><div className={s.row}>
-                {!archived && r.moves.map((m) => <Button key={m.name} size="small" onClick={() => void act(() => post(`apps/${app}/data/${entity.name}/${r.id}/move`, { move: m.name, revision: r.revision }), `${m.label}: done.`).then(after)}>{m.label}</Button>)}
-                {!archived && r.edit && <Tooltip content="Change" relationship="label"><Button size="small" appearance="subtle" icon={<EditRegular />} onClick={() => setForm({ row: r })} /></Tooltip>}
-                {may('edit') && <Tooltip content={`Ask ${ASSISTANT} about this`} relationship="label"><Button size="small" appearance="subtle" aria-pressed={asked?.id === r.id} icon={asked?.id === r.id ? <BotSparkleFilled /> : <BotSparkleRegular />} onClick={() => ask(asked?.id === r.id ? null : { app, id: r.id, title: `${entity.label} “${r.texts[entity.title] || 'no name'}”` })} /></Tooltip>}
-                <Tooltip content="History" relationship="label"><Button size="small" appearance="subtle" icon={<HistoryRegular />} onClick={() => setPast(r)} /></Tooltip>
-                {!archived && r.delete && <Tooltip content="Delete" relationship="label"><Button size="small" appearance="subtle" icon={<DeleteRegular />} onClick={() => setGone(r)} /></Tooltip>}
+                {moves(r)}
+                {others(r).map((o) => <Tooltip key={o.name} content={o.name} relationship="label"><Button size="small" appearance="subtle" aria-pressed={o.on} icon={o.icon} onClick={o.go} /></Tooltip>)}
               </div></TableCell>
             </TableRow>
           ))}
@@ -171,7 +182,7 @@ function Balance({ app, name, label }: { app: string; name: string; label: strin
     <Card>
       <Text as="h2" size={400} weight="semibold" style={{ margin: 0 }}>{label}</Text>
       {data.rows.length === 0 ? <Soft>Nothing to show yet.</Soft> : (
-        <Grid label={label} head={[...data.columns, 'Start', data.direction === 'subtract' ? 'Used' : 'Change', 'Left']}>
+        <Grid wide label={label} head={[...data.columns, 'Start', data.direction === 'subtract' ? 'Used' : 'Change', 'Left']}>
           {data.rows.map((r) => <TableRow key={r.keys.join('|')}>{r.keys.map((k, n) => <TableCell key={n}>{k}</TableCell>)}<TableCell>{r.start}</TableCell><TableCell>{r.used}</TableCell><TableCell><b>{r.left}</b></TableCell></TableRow>)}
         </Grid>
       )}
@@ -237,7 +248,7 @@ export default function DataView({ app, archived }: { app: string; archived: boo
   const shownReport = report || data.reports[0]?.name || '';
   return (
     <div className={s.all}>
-      <div className={s.scroll}><TabList selectedValue={tab} onTabSelect={(_, d) => setChosen(String(d.value))}>{tabs.map(([k, label]) => <Tab key={k} value={k}>{label}</Tab>)}</TabList></div>
+      <div className={s.tabs}><TabList selectedValue={tab} onTabSelect={(_, d) => setChosen(String(d.value))}>{tabs.map(([k, label]) => <Tab key={k} value={k}>{label}</Tab>)}</TabList></div>
       {tab === 'overview' && <>
         <div className={s.tiles}>{data.figures.map((f) => <Card key={f.label} className={s.tile}><Soft>{f.label}</Soft><span className={s.big}>{f.value}</span></Card>)}</div>
         {data.tallies.map((t) => <Balance key={t.name} app={app} name={t.name} label={t.label} />)}

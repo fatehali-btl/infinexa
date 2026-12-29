@@ -14,7 +14,7 @@ export default function Templates() {
   const { data, again } = useData<{ id: string; name: string; description: string; icon: string; category: string; definition: Definition; values: Values; own?: boolean; project?: string }[]>('templates');
   const [gone, setGone] = useState<{ id: string; name: string } | null>(null);
   const [find, setFind] = useState('');
-  if (!data) return <Loading />;
+  if (!data) return <Page title="Templates"><Loading /></Page>;
   const fits = data.filter((t) => `${t.name} ${t.description} ${t.category}`.toLowerCase().includes(find.toLowerCase()));
   return (
     <Page title="Templates" text="A quick start. For anything else, describe it to the assistant." tools={<Find main value={find} onFind={setFind} label="Search templates" />}>

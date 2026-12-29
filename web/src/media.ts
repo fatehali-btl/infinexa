@@ -7,3 +7,5 @@ export function useMedia(query: string) {
   useEffect(() => { const m = window.matchMedia(query); const change = () => setOn(m.matches); m.addEventListener('change', change); return () => m.removeEventListener('change', change); }, [query]);
   return on;
 }
+/** Up to here a page has little room beside its sidebar, so its head keeps only the main action. */
+export const NARROW = '(max-width: 1100px)';

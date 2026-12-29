@@ -24,6 +24,7 @@ rules:
 - Opens each changed picture itself and looks at it
 - Compares light, dark, phone and tablet
 - Looks for text that is cut off, overlaps, uneven gaps, weak contrast, missing states
+- Compares with Microsoft Teams first, and with the product for one ability second: whom we follow (10-design-system). Something that looks like another product is a defect
 - Checks that everything can be reached with the keyboard
 
 ## Expertise

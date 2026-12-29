@@ -3,7 +3,7 @@ import {
   Avatar, Button, CounterBadge, FluentProvider, makeStyles, Menu, MenuDivider, MenuItem, MenuList, MenuPopover, MenuTrigger, mergeClasses,
   useArrowNavigationGroup, MessageBar, MessageBarActions, MessageBarBody, Spinner, Text, tokens, Tooltip,
 } from '@fluentui/react-components';
-import { AlertOffRegular, AlertRegular, BotSparkleFilled, BotSparkleRegular, ArrowLeftRegular, ArrowRightRegular, BuildingRegular, CheckmarkRegular, DismissRegular, MoreHorizontalRegular, QuestionCircleFilled, QuestionCircleRegular, SearchRegular, SettingsFilled, SettingsRegular } from '@fluentui/react-icons';
+import { AlertOffRegular, AlertRegular, HistoryRegular, BotSparkleFilled, BotSparkleRegular, ArrowLeftRegular, ArrowRightRegular, BuildingRegular, CheckmarkRegular, DismissRegular, MoreHorizontalRegular, QuestionCircleFilled, QuestionCircleRegular, SearchRegular, SettingsFilled, SettingsRegular, ShieldRegular, SignOutRegular } from '@fluentui/react-icons';
 import { ASSISTANT, PRODUCT } from './brand';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { post } from './api';
@@ -15,7 +15,7 @@ import { Login } from './pages/Login';
 import { Palette } from './pages/Palette';
 import { ago, Empty } from './parts';
 import { ordered, type Place, PLACES } from './places';
-import { StudioProvider, useData, useStudio } from './studio';
+import { StudioProvider, type Toast, useData, useStudio } from './studio';
 import { themeFor } from './theme';
 import { silent, tone } from './times';
 import type { RunCard } from './types';
@@ -45,7 +45,7 @@ const useStyles = makeStyles({
   end: { justifyContent: 'flex-end', gap: '4px' },
   brand: { display: 'flex', alignItems: 'center', gap: '8px', whiteSpace: 'nowrap', '@media (max-width: 760px)': { '& span': { display: 'none' } } },
   searchButton: { width: '100%', height: '32px', borderRadius: tokens.borderRadiusLarge, border: `1px solid ${tokens.colorNeutralStroke1}`, backgroundColor: tokens.colorNeutralBackground1, minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', justifyContent: 'flex-start', fontWeight: tokens.fontWeightRegular, color: tokens.colorNeutralForeground3 },
-  searchKeys: { marginLeft: 'auto', color: tokens.colorNeutralForeground3, fontSize: '12px', '@media (max-width: 760px)': { display: 'none' } },
+  searchKeys: { marginLeft: 'auto', color: tokens.colorNeutralForeground3, fontSize: tokens.fontSizeBase200, '@media (max-width: 760px)': { display: 'none' } },
   long: { '@media (max-width: 760px)': { display: 'none' } },
   short: { display: 'none', '@media (max-width: 760px)': { display: 'inline' } },
   trail: { display: 'flex', '@media (max-width: 760px)': { display: 'none' } },
@@ -58,7 +58,7 @@ const useStyles = makeStyles({
   body: { display: 'grid', gridTemplateColumns: 'auto minmax(0, 1fr) auto', minHeight: 0, '@media (max-width: 760px)': { gridTemplateColumns: 'minmax(0, 1fr)', gridTemplateRows: 'minmax(0, 1fr) auto' } },
   rail: { display: 'flex', flexDirection: 'column', width: '84px', padding: '4px', gap: '2px', overflowY: 'auto', scrollbarWidth: 'thin', '@media (max-width: 760px)': { flexDirection: 'row', width: 'auto', order: 2, borderTop: `1px solid ${tokens.colorNeutralStroke2}` } },
   narrow: { width: '48px' },
-  item: { position: 'relative', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '3px', padding: '9px 2px 7px', border: 'none', background: 'none', borderRadius: tokens.borderRadiusLarge, color: tokens.colorNeutralForeground2, cursor: 'pointer', fontFamily: 'inherit', fontSize: '12px', fontWeight: tokens.fontWeightRegular, lineHeight: '16px', '& svg': { width: '24px', height: '24px' }, '@media (max-height: 840px)': { paddingTop: '6px', paddingBottom: '5px', '& svg': { width: '20px', height: '20px' } }, ':hover': { backgroundColor: tokens.colorNeutralBackground3Hover, color: tokens.colorBrandForeground1 }, ':focus-visible': { outline: `2px solid ${tokens.colorStrokeFocus2}`, outlineOffset: '-2px' }, '@media (max-width: 760px)': { flex: '1 1 0', minWidth: 0 } },
+  item: { position: 'relative', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '3px', padding: '9px 2px 7px', border: 'none', background: 'none', borderRadius: tokens.borderRadiusLarge, color: tokens.colorNeutralForeground2, cursor: 'pointer', fontFamily: 'inherit', fontSize: tokens.fontSizeBase200, fontWeight: tokens.fontWeightRegular, lineHeight: '16px', '& svg': { width: '24px', height: '24px' }, '@media (max-height: 840px)': { paddingTop: '6px', paddingBottom: '5px', '& svg': { width: '20px', height: '20px' } }, ':hover': { backgroundColor: tokens.colorNeutralBackground3Hover, color: tokens.colorBrandForeground1 }, ':focus-visible': { outline: `2px solid ${tokens.colorStrokeFocus2}`, outlineOffset: '-2px' }, '@media (max-width: 760px)': { flex: '1 1 0', minWidth: 0 } },
   // The selected place has a bar at its left edge, and a background that is lighter than the rail.
   on: { color: tokens.colorBrandForeground1, backgroundColor: tokens.colorNeutralBackground1, fontWeight: tokens.fontWeightSemibold, '::before': { content: '""', position: 'absolute', left: '-4px', top: '22%', bottom: '22%', width: '3px', borderRadius: '2px', backgroundColor: tokens.colorBrandBackground, '@media (max-width: 760px)': { left: '30%', right: '30%', top: 0, bottom: 'auto', width: 'auto', height: '3px' } } },
   badge: { position: 'absolute', top: '4px', right: '12px' },
@@ -156,7 +156,7 @@ function useNotices() {
 
 function Frame() {
   const s = useStyles();
-  const { me, state, path, go, pref, setPref, may, act, toasts, dismiss, reload, canGo } = useStudio();
+  const { me, state, path, go, pref, setPref, may, act, toasts, reload, canGo } = useStudio();
   const [palette, setPalette] = useState<'' | 'all' | 'commands'>('');
   const [asking, setAsking] = useState(false);
   const [record, setRecord] = useState<Asked | null>(null);
@@ -227,17 +227,17 @@ function Frame() {
             <MenuTrigger disableButtonEnhancement><Tooltip content="Notifications" relationship="label"><Button appearance="subtle" icon={dnd ? <AlertOffRegular /> : <AlertRegular />} /></Tooltip></MenuTrigger>
             <MenuPopover><MenuList>
               <MenuItem icon={dnd ? <CheckmarkRegular /> : <span />} onClick={() => void act(() => setPref('notifications.dnd', !dnd))}>Do not disturb</MenuItem>
-              <MenuItem onClick={() => go('/settings?group=Notifications')}>Settings for notifications</MenuItem><MenuDivider />
-              {state?.notices.length ? state.notices.slice(0, 8).map((n) => <MenuItem key={n.id} secondaryContent={ago(n.at)} onClick={() => go(`/activity/${n.run}`)}>{`${n.name}: ${n.text}`.slice(0, 90)}</MenuItem>) : <MenuItem disabled>No notifications yet</MenuItem>}
+              <MenuItem icon={<SettingsRegular />} onClick={() => go('/settings?group=Notifications')}>Settings for notifications</MenuItem><MenuDivider />
+              {state?.notices.length ? state.notices.slice(0, 8).map((n) => <MenuItem key={n.id} icon={<HistoryRegular />} secondaryContent={ago(n.at)} onClick={() => go(`/activity/${n.run}`)}>{`${n.name}: ${n.text}`.slice(0, 90)}</MenuItem>) : <MenuItem disabled icon={<span />}>No notifications yet</MenuItem>}
             </MenuList></MenuPopover>
           </Menu>
           <Menu>
             <MenuTrigger disableButtonEnhancement><Button appearance="subtle" aria-label={`Profile of ${me.name}`} icon={<Avatar name={me.name} size={28} color="brand" />} /></MenuTrigger>
             <MenuPopover><MenuList>
               <MenuItem disabled>{me.name}, {me.role}</MenuItem><MenuDivider />
-              <MenuItem onClick={() => go('/settings')}>Settings</MenuItem>
-              <MenuItem onClick={() => go('/settings?group=Privacy')}>Privacy and sign-ins</MenuItem>
-              <MenuItem onClick={() => void act(async () => { await post('logout'); await reload(); })}>Sign out</MenuItem>
+              <MenuItem icon={<SettingsRegular />} onClick={() => go('/settings')}>Settings</MenuItem>
+              <MenuItem icon={<ShieldRegular />} onClick={() => go('/settings?group=Privacy')}>Privacy and sign-ins</MenuItem>
+              <MenuItem icon={<SignOutRegular />} onClick={() => void act(async () => { await post('logout'); await reload(); })}>Sign out</MenuItem>
             </MenuList></MenuPopover>
           </Menu></div>
         </header>
@@ -267,15 +267,28 @@ function Frame() {
       </div>
       {palette && <Palette only={palette === 'commands'} onClose={() => setPalette('')} />}
       <div className={s.toasts} role="status">
-        {toasts.map((t) => (
-          <MessageBar key={t.id} intent={t.kind} layout="multiline"><MessageBarBody style={{ whiteSpace: 'pre-line' }}>{t.text}</MessageBarBody>
-            <MessageBarActions containerAction={<Button appearance="transparent" size="small" icon={<DismissRegular />} aria-label="Close message" onClick={() => dismiss(t.id)} />}>
-              {t.to && <Button size="small" onClick={() => { dismiss(t.id); go(t.to ?? '/'); }}>Open</Button>}
-            </MessageBarActions>
-          </MessageBar>
-        ))}
+        {toasts.map((t) => <Notice key={t.id} t={t} />)}
       </div>
     </AskedAbout.Provider></Running.Provider>
+  );
+}
+/** A notice goes by itself, later when it leads somewhere, and never while somebody points at it or is in it. An error stays until it is closed. */
+function Notice({ t }: { t: Toast }) {
+  const { dismiss, go } = useStudio();
+  const [under, setUnder] = useState(false);
+  const [inside, setInside] = useState(false);
+  const held = under || inside;
+  useEffect(() => {
+    if (held || t.kind === 'error') return;
+    const timer = setTimeout(() => dismiss(t.id), t.to ? 12_000 : 6_000);
+    return () => clearTimeout(timer);
+  }, [held, t, dismiss]);
+  return (
+    <MessageBar intent={t.kind} layout="multiline" onMouseEnter={() => setUnder(true)} onMouseLeave={() => setUnder(false)} onFocus={() => setInside(true)} onBlur={(e) => setInside(e.currentTarget.contains(e.relatedTarget))}><MessageBarBody style={{ whiteSpace: 'pre-line' }}>{t.text}</MessageBarBody>
+      <MessageBarActions containerAction={<Button appearance="transparent" size="small" icon={<DismissRegular />} aria-label="Close message" onClick={() => dismiss(t.id)} />}>
+        {t.to && <Button size="small" onClick={() => { dismiss(t.id); go(t.to ?? '/'); }}>Open</Button>}
+      </MessageBarActions>
+    </MessageBar>
   );
 }
 /** Commands that work everywhere. */

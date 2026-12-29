@@ -1,15 +1,8 @@
 ---
 covers: 10 design system
 paths:
-  - "web/src/theme.ts"
-  - "web/src/parts.tsx"
-  - "web/src/layout.tsx"
-  - "web/src/media.ts"
-  - "web/src/view/Choices.tsx"
-  - "web/src/pages/*.tsx"
-  - "web/src/base.css"
-  - "web/src/view/Splitter.tsx"
-  - "web/src/pages/Showcase.tsx"
+  - "web/src/**"
+  - "web/eslint.config.*"
 checks:
   - npm --prefix web test
   - python scripts/check.py ui
@@ -18,11 +11,36 @@ checks:
 
 ## Purpose
 
-One set of parts, in every theme, at every size.
+One set of parts, in every theme, at every size. The whole product feels like one professional workspace, in the manner of Microsoft Teams.
+
+## Whom we follow
+
+The first of these that has an answer decides, for every screen, dialog, generated app and part of an extension, old or new:
+
+1. Our own brand (infinity sign, violet, accents) and [accessibility](11-accessibility.md).
+2. **Microsoft Teams**, for everything: frame, navigation, sidebars, type, symbols, buttons, forms, search, settings, dialogs, menus, tooltips, tabs, lists, cards, tables, spacing, borders,
+   scrolling, states, notices, progress, themes, keys and small windows. Fluent UI is the way to it.
+3. Another product, only for how one ability works, and built with our parts:
+
+| Ability | Learned from |
+|---|---|
+| Conversation with the assistant | Claude, ChatGPT, Microsoft Copilot |
+| What an agent does and did | Codex, Claude Code |
+| Code, extensions, developer tools, commands | VS Code |
+| Steps of an app | n8n, Power Automate |
+| Generated apps, records | Airtable, Retool |
+| Projects | Notion, Linear |
+| History of runs | GitHub Actions |
+| Charts and figures | Grafana, Power BI |
+
+4. A design of our own, only when none of them is enough. The reason stands in the change.
+
+What is learned is order, spacing, states, keys and feedback. Logos, names, pictures, texts and colours of others are never taken. No module looks like a product of its own.
 
 ## Mandatory
 
-- Fluent UI 9 is the only library of parts. Colours, spacing and type come from its tokens.
+- Fluent UI 9 is the only library of parts. Colours, spacing and type come from its tokens. eslint refuses a fixed colour, a fixed size of type and other libraries.
+- Generated apps and extensions only name parts, and the program draws them. A new kind of block follows this file like a page.
 - Each accent in `ACCENTS` keeps the contrast of 4.5 in both themes. `units.test.ts` calculates it.
 - Panels between which a person divides the room use `Splitter`, which works with mouse and keys.
 - A shared part is on `/components` with every state.
@@ -77,7 +95,10 @@ A description is below its label and never in the label.
 | Two to six that look different | `Choices`, cards with a picture |
 | One of a list | `Select` |
 | A number in limits | `SpinButton` |
-| Views of the same thing | `TabList`. It scrolls by itself when it does not fit |
+| Parts of a page | `TabList`. It scrolls by itself when it does not fit |
+| The two views of an app | `Views`. A button never changes its name to say where one is |
+| Rows of values | `Grid`. It stands on the page when it is what the page is for. One block among others has its card. On a phone, rows with which something can be done are cards, with a menu “…” |
+| More than two actions in a head, up to 1100 pixels | The main one stays, the others go to a menu “…” beside the title: `Page more` |
 
 ### Sizes of the window
 
@@ -101,9 +122,9 @@ Low windows, up to 840 pixels high, get lower entries. No other limits without a
 
 ## Shared components and services
 
-- `layout.tsx`: `Page`, `Split`, `Sidebar`, `SideItem`, `Section`, `Columns`, `Heading`, `Find`
+- `layout.tsx`: `Page`, `Split`, `Sidebar`, `SideItem`, `Section`, `Columns`, `Heading`, `Grid`, `Find`
 - `view/Choices.tsx`: `Choices`
-- `parts.tsx`: `Ask`, `Empty`, `Loading`, `StateMark`, `AppState`, `Icon`, `Soft`
+- `parts.tsx`: `Ask`, `Empty`, `Loading`, `StateMark`, `AppState`, `Views`, `Icon`, `Soft`
 - `/components` shows every shared part in the chosen theme
 - `theme.ts` for the four themes
 

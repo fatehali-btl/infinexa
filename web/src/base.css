@@ -31,6 +31,7 @@ code, pre, .code textarea { font-family: Consolas, 'Courier New', monospace; fon
 #root .fui-Card { box-shadow: none; border: 1px solid var(--colorNeutralStroke2); border-radius: var(--borderRadiusXLarge); padding: 16px; }
 #root .fui-Card[role='button']:hover, #root .fui-Card:has(> [data-tabster]):hover { border-color: var(--colorNeutralStroke1); }
 body .fui-DialogSurface { border-radius: 12px; border: 1px solid var(--colorNeutralStroke2); }
+body .fui-DialogActions { margin-top: 12px; }
 body .fui-MenuPopover { border-radius: var(--borderRadiusLarge); padding: 6px; }
 body .fui-MenuItem { min-height: 34px; }
 #root .fui-TableHeaderCell { font-weight: var(--fontWeightSemibold); color: var(--colorNeutralForeground2); }

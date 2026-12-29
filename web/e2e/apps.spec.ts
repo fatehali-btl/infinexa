@@ -65,7 +65,7 @@ test('apps are grouped, renamed with F2, duplicated and found by group', async (
   await app.goto(to('/templates', app.url()));
   await app.getByRole('button', { name: /^Use / }).first().click();
   await expect(app).toHaveURL(/\/apps\/.+/);
-  await expect(app.getByRole('button', { name: 'Technical view' })).toBeVisible();
+  await expect(app.getByRole('button', { name: 'Normal view' })).toHaveAttribute('aria-pressed', 'true');
   const name = await app.getByRole('heading', { level: 1 }).innerText();
   await app.goto(to('/apps', app.url()));
   await app.getByRole('button', { name, exact: true }).first().click({ button: 'right' });
@@ -100,4 +100,29 @@ test('developer mode checks and packs an extension', async ({ app }) => {
   await app.getByRole('textbox', { name: 'Description' }).fill('{"id": "x"}');
   await app.getByRole('button', { name: 'Check', exact: true }).click();
   await expect(app.getByRole('button', { name: 'Download package' })).toBeDisabled();
+});
+
+test('a notice waits while somebody points at it, and goes afterwards', async ({ app }) => {
+  await app.clock.install();
+  await app.goto(to('/templates', app.url()));
+  await app.getByRole('button', { name: /^Use / }).first().click();
+  await expect(app).toHaveURL(/\/apps\/.+/);
+  await app.getByRole('heading', { level: 1 }).waitFor();
+  await app.keyboard.press('F2');
+  await app.getByRole('dialog').getByRole('button', { name: 'Rename' }).click();
+  const notice = app.getByText('Renamed.');
+  await notice.hover();
+  await app.clock.runFor(20_000);
+  await expect(notice).toBeVisible();
+  // Also while the focus is in it, wherever the mouse goes.
+  await app.getByRole('button', { name: 'Close message' }).focus();
+  await app.mouse.move(5, 5);
+  await app.clock.runFor(20_000);
+  await expect(notice).toBeVisible();
+  await app.getByRole('heading', { level: 1 }).click();
+  await app.evaluate(() => { if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); });
+  await app.clock.runFor(5_000);
+  await expect(notice).toBeVisible();
+  await app.clock.runFor(2_000);
+  await expect(notice).toHaveCount(0);
 });

@@ -1,4 +1,4 @@
-import { Button, Card, Field, Input, MessageBar, MessageBarBody, Text } from '@fluentui/react-components';
+import { Button, Card, Field, Input, MessageBar, MessageBarBody, Text, tokens } from '@fluentui/react-components';
 import { BRAND, PRODUCT } from '../brand';
 import { useState } from 'react';
 import { post } from '../api';
@@ -12,7 +12,7 @@ export function Login({ off }: { off: boolean }) {
     <main style={{ height: '100%', display: 'grid', placeItems: 'center', padding: 16 }}>
       <Card style={{ width: 'min(380px, 100%)', padding: 28, gap: 16 }}>
         <img src="/mark.png" alt="" width={88} height={44} />
-        <div><h1 style={{ margin: 0, fontSize: 20 }}>{PRODUCT}</h1><Text>{BRAND.tagline}</Text></div>
+        <div><h1 style={{ margin: 0, fontSize: tokens.fontSizeBase500 }}>{PRODUCT}</h1><Text>{BRAND.tagline}</Text></div>
         {off ? (
           <><Text>{PRODUCT} is not running. Start it from the Start menu, then try again.</Text><Button appearance="primary" onClick={() => location.reload()}>Try again</Button></>
         ) : (

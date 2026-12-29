@@ -90,7 +90,8 @@ test('on a narrow screen the choice fits', async ({ app }) => {
   await send(app, 'POST', 'apps', { definition: leave, values: {}, note: '' });
   const made = await send<Made>(app, 'POST', 'apps', { definition: { name: 'Tell the team', steps: [{ id: 'tell', capability: 'notify.show', params: { text: 'Hello' } }] }, values: {}, note: '' });
   await app.goto(to(`/apps/${made.id}`, app));
-  await app.getByRole('button', { name: 'Technical view' }).click();
+  await app.getByRole('button', { name: 'More for this app' }).click();
+  await app.getByRole('menuitem', { name: 'Go to the technical view' }).click();
   await app.getByLabel('How it starts').selectOption('When something happens to a record');
   await app.getByLabel('What starts it').scrollIntoViewIfNeeded();
   await app.getByLabel('What starts it').selectOption('Leave request');

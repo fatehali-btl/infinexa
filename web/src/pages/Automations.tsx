@@ -13,7 +13,7 @@ export default function Automations() {
   const { act, may, state } = useStudio();
   const { data, again } = useData<AppCard[]>('apps');
   const [stop, setStop] = useState(false);
-  if (!data) return <Loading />;
+  if (!data) return <Page title="Automations"><Loading /></Page>;
   const apps = data.filter((a) => !a.archived);
   const paused = !!state?.agent.paused;
   return (

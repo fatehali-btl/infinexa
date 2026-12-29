@@ -1,13 +1,13 @@
 /** One app: its own interface in the normal view, its steps, versions and definition in the technical view. Both are the same version. */
-import { Button, Card, Field, Input, makeStyles, MessageBar, MessageBarBody, Select, SpinButton, Spinner, Switch, Tab, TabList, Text, Textarea, tokens, Tooltip } from '@fluentui/react-components';
+import { Button, Card, Field, Input, makeStyles, Menu, MenuItem, MenuList, MenuPopover, MenuTrigger, MessageBar, MessageBarBody, Select, SpinButton, Spinner, Switch, Tab, TabList, Text, Textarea, tokens, Tooltip } from '@fluentui/react-components';
 import { PRODUCT } from '../brand';
-import { ArrowRedoRegular, ArrowUndoRegular, HistoryRegular, InfoRegular, KeyRegular, PlayRegular, SaveRegular, SparkleRegular, StopRegular, TextboxRegular } from '@fluentui/react-icons';
+import { ArrowRedoRegular, ArrowUndoRegular, HistoryRegular, CodeRegular, InfoRegular, KeyRegular, MoreHorizontalRegular, PlayRegular, SaveRegular, SparkleRegular, StopRegular, TextboxRegular } from '@fluentui/react-icons';
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { get, patch, post, put } from '../api';
 import { useCommand } from '../commands';
-import { AppState, ago, Ask, Loading, Soft, StateMark } from '../parts';
+import { about, AppState, ago, Ask, Loading, Soft, StateMark, Views } from '../parts';
 import { Columns, Page, Section, Split } from '../layout';
-import { useMedia } from '../media';
+import { NARROW, useMedia } from '../media';
 import { useData, useStudio } from '../studio';
 import { Remembered } from '../view/Remembered';
 import type { AppDetail, Definition, DraftSteps, Run, RunCard, Values } from '../types';
@@ -130,6 +130,7 @@ export default function AppPage({ id }: { id: string }) {
   const [seen, setSeen] = useState(false);
   if (app && !seen) { setSeen(true); if (inProject !== undefined) setTechnical(inProject === 'technical'); }
   const wide = useMedia('(min-width: 1201px)');
+  const narrow = useMedia(NARROW);
   const editing = may('edit') && !app?.archived;
   const save = () => void act(async () => {
     const saved = await put<AppDetail>(`apps/${id}`, { definition, values });
@@ -149,24 +150,32 @@ export default function AppPage({ id }: { id: string }) {
   useCommand('app.run', possible ? () => start() : null);
   useCommand('app.view', () => setTechnical((x) => !x));
   if (problem) return <Page title="App"><MessageBar intent="error"><MessageBarBody>{problem}</MessageBarBody></MessageBar><div><Button onClick={() => go('/apps')}>Back to My Apps</Button></div></Page>;
-  if (!app || !definition) return <Loading />;
+  if (!app || !definition) return <Page title="App" back={{ label: 'Back to My Apps', go: () => go('/apps') }}><Loading /></Page>;
   const timed = app.workflow && app.workflow.trigger.kind !== 'manual';
   // An app that only keeps records has nothing to run.
   const runnable = definition.steps.length > 0;
+  const talk = () => void act(async () => { go(`/chat/${(await post<{ id: string }>(`chats?app_id=${id}`)).id}`); });
   const page = (
-    <Page layout={technical ? 'editor' : 'workspace'} back={app.project ? { label: 'Back to the project', go: () => go(`/projects/${app.project}?tab=apps`) } : { label: 'Back to My Apps', go: () => go('/apps') }} title={app.name} text={app.description} actions={<>
-      <Button onClick={() => setTechnical(!technical)} aria-pressed={technical}>{technical ? 'Normal view' : 'Technical view'}</Button>
-      {editing && <Button icon={<SparkleRegular />} onClick={() => void act(async () => { go(`/chat/${(await post<{ id: string }>(`chats?app_id=${id}`)).id}`); })}>Change with the assistant</Button>}
-      {editing && (runnable || technical) && <><Tooltip content="Undo (Ctrl+Z)" relationship="label"><Button appearance="subtle" icon={<ArrowUndoRegular />} disabled={!history.canUndo} onClick={history.undo} /></Tooltip>
+    <Page layout={technical ? 'editor' : 'workspace'} back={app.project ? { label: 'Back to the project', go: () => go(`/projects/${app.project}?tab=apps`) } : { label: 'Back to My Apps', go: () => go('/apps') }} title={app.name} text={about(app)} more={narrow && (
+      <Menu>
+        <MenuTrigger disableButtonEnhancement><Tooltip content="More for this app" relationship="label"><Button icon={<MoreHorizontalRegular />} /></Tooltip></MenuTrigger>
+        <MenuPopover><MenuList>
+          <MenuItem icon={<CodeRegular />} onClick={() => setTechnical(!technical)}>{technical ? 'Go to the normal view' : 'Go to the technical view'}</MenuItem>
+          {editing && <MenuItem icon={<SparkleRegular />} onClick={talk}>Change with the assistant</MenuItem>}
+          {editing && (runnable || technical) && <><MenuItem icon={<ArrowUndoRegular />} disabled={!history.canUndo} onClick={history.undo}>Undo</MenuItem><MenuItem icon={<ArrowRedoRegular />} disabled={!history.canRedo} onClick={history.redo}>Redo</MenuItem></>}
+        </MenuList></MenuPopover>
+      </Menu>
+    )} actions={<>
+      {!narrow && <Views technical={technical} onChange={setTechnical} />}
+      {editing && !narrow && <Button icon={<SparkleRegular />} onClick={talk}>Change with the assistant</Button>}
+      {editing && !narrow && (runnable || technical) && <><Tooltip content="Undo (Ctrl+Z)" relationship="label"><Button appearance="subtle" icon={<ArrowUndoRegular />} disabled={!history.canUndo} onClick={history.undo} /></Tooltip>
         <Tooltip content="Redo (Ctrl+Shift+Z)" relationship="label"><Button appearance="subtle" icon={<ArrowRedoRegular />} disabled={!history.canRedo} onClick={history.redo} /></Tooltip></>}
       {editing && (runnable || technical) && <Button icon={<SaveRegular />} disabled={!changed} onClick={save}>Save</Button>}
       {runnable && (running && may('run') ? <Button icon={<StopRegular />} onClick={() => void act(() => post(`runs/${latest}/cancel`), 'It stops after the current step.')}>Stop</Button>
         : <Button appearance="primary" icon={<PlayRegular />} disabled={!possible} onClick={() => start()}>Run now</Button>)}
-    </>}>
-      <div className={s.row}><AppState state={app.state} /><Soft>{app.text}</Soft>
+    </>} tools={<><AppState state={app.state} /><Soft>{app.text}</Soft>
         {timed && may('run') && (app.state === 'on' || app.state === 'off') && <Switch checked={app.state === 'on'} label="Start by itself" onChange={(_, d) => void act(() => post(`apps/${id}/switch`, { on: d.checked })).then(again)} />}
-        {app.workflow?.trigger.kind === 'hook' && may('approve') && (app.state === 'on' || app.state === 'off') && <Button size="small" icon={<KeyRegular />} onClick={() => setNewKey(true)}>Make a key for other programs</Button>}
-      </div>
+        {app.workflow?.trigger.kind === 'hook' && may('approve') && (app.state === 'on' || app.state === 'off') && <Button size="small" icon={<KeyRegular />} onClick={() => setNewKey(true)}>Make a key for other programs</Button>}</>}>
       {changed && base && base.version !== app.version && <MessageBar intent="warning"><MessageBarBody>Version {app.version} was saved elsewhere while you were editing. Saving makes your state the newest version. The other one stays under Versions.</MessageBarBody></MessageBar>}
       {app.state === 'review' && !changed && <Review app={app} again={again} />}
       {app.state === 'rejected' && <MessageBar intent="info"><MessageBarBody>You did not approve this version. Change something and save to get asked again.</MessageBarBody></MessageBar>}

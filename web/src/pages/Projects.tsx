@@ -5,9 +5,9 @@ import {
 } from '@fluentui/react-icons';
 import { type ComponentType, useEffect, useState } from 'react';
 import { patch, post, put, remove } from '../api';
-import { Columns, Find, Page, Section, Split } from '../layout';
+import { Columns, Find, Heading, Page, Section, Split } from '../layout';
 import { PHONE, useMedia } from '../media';
-import { ago, AppState, Ask, Empty, Icon, Loading, Soft, StateMark } from '../parts';
+import { about, ago, AppState, Ask, Empty, Icon, Loading, Soft, StateMark } from '../parts';
 import { useData, useStudio } from '../studio';
 import { dayOf, timeOf } from '../times';
 import type { AppCard, ChatCard, Json, Project, ProjectCard, ProjectItem, ProjectPlan } from '../types';
@@ -103,7 +103,7 @@ function AppsOf({ project }: { project: Project }) {
   if (!found) return <Loading />;
   if (!found.length) return <Empty text="No apps in this project yet. Describe one in a chat of the project, or put one here from My Apps." />;
   return <Columns of="cards">{found.map((a) => <Card key={a.id} className={s.card}><div className={s.head}><Icon name={a.icon} /><Button appearance="transparent" className={s.name} style={{ justifyContent: 'flex-start', padding: 0, minWidth: 0, textAlign: 'left' }} onClick={() => go(`/apps/${a.id}`)}>{a.name}</Button></div>
-    <span className={s.text}>{a.description}</span><div><AppState state={a.state} /></div><Soft>{a.last ? `${a.last.state}, ${ago(a.last.started)}` : a.text}</Soft></Card>)}</Columns>;
+    {about(a) && <span className={s.text}>{about(a)}</span>}<div><AppState state={a.state} /></div><Soft>{a.last ? `${a.last.state}, ${ago(a.last.started)}` : a.text}</Soft></Card>)}</Columns>;
 }
 const ROLES: [string, string][] = [['administrator', 'Administrator'], ['developer', 'Developer'], ['operator', 'Operator'], ['viewer', 'Viewer']];
 function People({ project, again }: { project: Project; again: () => void }) {
@@ -209,7 +209,7 @@ function One({ id }: { id: string }) {
   const tab = PLACES.some(([m]) => m === asked) ? asked : 'overview';
   const open = (m: string) => go(placeOf(id, m));
   if (problem) return <Page title="Project"><MessageBar intent="error"><MessageBarBody>{problem}</MessageBarBody></MessageBar><div><Button onClick={() => go('/projects')}>Back to Projects</Button></div></Page>;
-  if (!project) return <Loading />;
+  if (!project) return <Page title="Project"><Loading /></Page>;
   const edit = project.may.includes('edit');
   const side = !phone && <ProjectSide id={id} tab={tab} />;
   const name = PLACES.find(([m]) => m === tab)?.[1] ?? '';
@@ -219,7 +219,7 @@ function One({ id }: { id: string }) {
         actions={edit && <Button appearance="primary" icon={<AddRegular />} onClick={() => go(`/chat?project=${id}`)}>New chat</Button>}
         tools={phone && <div style={{ overflowX: 'auto', maxWidth: '100%' }}><TabList selectedValue={tab} onTabSelect={(_, d) => open(String(d.value))}>{PLACES.map(([m, label]) => <Tab key={m} value={m}>{label}</Tab>)}</TabList></div>}>
         {project.archived && <MessageBar intent="warning" layout="multiline"><MessageBarBody>This project is archived. Nothing in it runs by itself or can be changed.</MessageBarBody>{project.leads && <MessageBarActions><Button size="small" onClick={() => void act(() => post(`projects/${id}/archive`, { on: false }), 'Restored. Its automations stay off until you switch them on.').then(again)}>Restore</Button></MessageBarActions>}</MessageBar>}
-        {tab === 'overview' && <><Instructions key={id} project={project} again={again} /><AppsOf project={project} /><Chats project={project} /></>}
+        {tab === 'overview' && <><Instructions key={id} project={project} again={again} /><Heading>Apps</Heading><AppsOf project={project} /><Heading>Chats</Heading><Chats project={project} /></>}
         {tab === 'chats' && <Chats project={project} />}
         {tab === 'apps' && <AppsOf project={project} />}
         {tab === 'automations' && <Plan project={project} />}
@@ -244,8 +244,8 @@ export default function Projects({ id }: { id: string }) {
   const [name, setName] = useState('');
   const [text, setText] = useState('');
   const [hidden, setHidden] = useState(false);
-  if (!data) return <Loading />;
   if (id) return <One key={id} id={id} />;
+  if (!data) return <Page title="Projects"><Loading /></Page>;
   const shown = data.filter((p) => p.archived === archived && `${p.name} ${p.description}`.toLowerCase().includes(find.toLowerCase()));
   const create = () => { setMaking(false); void act(async () => { const made = await post<{ id: string }>('projects', { name, description: text, private: hidden }); again(); go(`/projects/${made.id}`); }); };
   return (

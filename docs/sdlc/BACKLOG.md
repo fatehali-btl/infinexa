@@ -5,7 +5,7 @@ lives on in its tests, the [changelog](../progress/CHANGELOG.md) and Git. Everyt
 
 Kinds: feature, change, fault, ui, upkeep. Priorities P0 to P4: [COLLABORATION](../team/COLLABORATION.md#states-of-a-task). BLOCK numbers: [BLOCKERS](../progress/BLOCKERS.md).
 
-Next free numbers: TASK-326, BUG-100 <!-- next -->
+Next free numbers: TASK-331, BUG-100 <!-- next -->
 
 | ID | Kind | Prio | What | Accepted when | State |
 |---|---|---|---|---|---|
@@ -37,4 +37,8 @@ Next free numbers: TASK-326, BUG-100 <!-- next -->
 | TASK-207 | feature | P3 | Calculations in extensions with WebAssembly | Limits of time and memory hold | Blocked: the owner decides if it is wanted |
 | TASK-210 | upkeep | P3 | Remove the first window (`ui`) | Nobody misses anything in it | Blocked: the owner decides |
 | BUG-099 | fault | P3 | The cleaning does not see that a program uses a `.node` file, so a part of its folder can go (`scripts/clean.py`) | A test with a loaded library of that name: the folder stays whole | Open |
+| TASK-327 | ui | P3 | Results of the search in groups with symbols, as in VS Code and Microsoft Teams (web/src/pages/Palette.tsx) | Commands, apps, chats and places have a heading and a symbol, and keys still work | Open |
 | BUG-096 | fault | P4 | A preview does not check the branches of a remote that is a folder on this computer, and says so. The run does | A test, without starting a program of the repository | Open |
+| TASK-328 | ui | P4 | One row for a setting everywhere: label left, control right (Devices, Project settings) | The row of the settings is used on both pages | Open |
+| TASK-329 | ui | P4 | Pictures of the sign-in page, an installed extension and the extension maker | They are in the gallery, light and dark | Open |
+| TASK-330 | upkeep | P4 | The gate counts a report of an agent also when handing it over failed (scripts/usage.py) | A test with a failed hand-over | Open |

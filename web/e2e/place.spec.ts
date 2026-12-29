@@ -67,7 +67,7 @@ test('one sentence in a project is enough, and the project stays beside what com
   await look(app, 'project-settings');
   await side.getByRole('button', { name: 'Apps', exact: true }).click();
   await app.getByRole('main').getByRole('button', { name: 'Reverse merge all repositories' }).click();
-  await expect(app.getByRole('button', { name: 'Normal view' })).toBeVisible();
+  await expect(app.getByRole('button', { name: 'Technical view' })).toHaveAttribute('aria-pressed', 'true');
   await app.getByRole('button', { name: 'Back to the project' }).click();
   await expect(app).toHaveURL(new RegExp(`/projects/${id}\\?tab=apps`));
 });

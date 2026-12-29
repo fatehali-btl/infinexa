@@ -38,6 +38,12 @@ for (const theme of ['light', 'dark']) {
     await app.getByRole('button', { name: 'New app' }).click();
     await look(app, `menu-${theme}`);
     await app.keyboard.press('Escape');
+    await app.getByRole('button', { name: /^Profile of/ }).click();
+    await look(app, `profile-${theme}`);
+    await app.keyboard.press('Escape');
+    await app.getByRole('button', { name: 'Notifications' }).click();
+    await look(app, `notifications-${theme}`);
+    await app.keyboard.press('Escape');
     // On a phone every place is reachable: five at the bottom, the others behind More.
     await app.setViewportSize({ width: 375, height: 780 });
     await app.goto(new URL('/chat', app.url()).href);

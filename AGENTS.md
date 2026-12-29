@@ -15,7 +15,7 @@ The measure is the product of a large, established software company, in everythi
 |---|---|
 | Research | Official sources of today, two or more ways compared, proven by a small try. The choice and its reason in a [decision](docs/decisions/) when it is expensive to undo |
 | Development | The [rules](docs/engineering/RULE_INDEX.md) for the files, tests with the change, a review by somebody else |
-| UI and UX | [Interface](docs/engineering/09-ui-ux.md), [design system](docs/engineering/10-design-system.md), [accessibility](docs/engineering/11-accessibility.md), and new [pictures](docs/engineering/46-visual-review.md) |
+| UI and UX | Microsoft Teams is the [reference for everything](docs/engineering/10-design-system.md#whom-we-follow), others for one ability. [Interface](docs/engineering/09-ui-ux.md), [design system](docs/engineering/10-design-system.md), [accessibility](docs/engineering/11-accessibility.md), and new [pictures](docs/engineering/46-visual-review.md) |
 | Security and data | [Security](docs/engineering/21-security.md), [privacy](docs/engineering/37-data-privacy.md), and [limits that are measured](docs/sdlc/NON_FUNCTIONAL_REQUIREMENTS.md) |
 | Deployment | [Package](docs/engineering/33-packaging-deployment.md), [update and way back](docs/engineering/45-deployment.md), [release checklist](docs/sdlc/RELEASE_CHECKLIST.md) |
 

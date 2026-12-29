@@ -9,7 +9,7 @@ import { Review } from '../view/Review';
 export default function Approvals() {
   const { act, may, go } = useStudio();
   const { data, again } = useData<{ apps: AppDetail[]; questions: Decision[] }>('approvals');
-  if (!data) return <Loading />;
+  if (!data) return <Page title="Approvals"><Loading /></Page>;
   const decide = (d: Decision, on: boolean) => void act(() => post(`decisions/${d.run}/${d.step}`, { on }), on ? 'Agreed. The run goes on.' : 'Declined. The step does not run.').then(again);
   return (
     <Page title="Approvals" text="Nothing with an effect happens without your approval.">

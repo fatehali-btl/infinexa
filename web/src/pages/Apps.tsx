@@ -5,7 +5,7 @@ import {
 import { useRef, useState } from 'react';
 import { get, patch, post, remove } from '../api';
 import { useCommand } from '../commands';
-import { ago, AppState, Ask, Empty, Icon, Loading, Soft } from '../parts';
+import { about, ago, AppState, Ask, Empty, Icon, Loading, Soft } from '../parts';
 import { Columns, Find, Page } from '../layout';
 import { useData, useStudio } from '../studio';
 import type { AppCard, ProjectCard } from '../types';
@@ -35,7 +35,7 @@ export default function Apps() {
   const one = data?.find((a) => a.id === marked);
   useCommand('app.rename', one && edit ? () => open('rename', one) : null);
   useCommand('app.duplicate', one && edit ? () => duplicate(one) : null);
-  if (!data) return <Loading />;
+  if (!data) return <Page title="My Apps"><Loading /></Page>;
   const groups = [...new Set(data.map((a) => a.category).filter(Boolean))].sort((a, b) => a.localeCompare(b));
   const chosen = groups.includes(group) ? group : '';
   const named = pref<string>('apps.sort') === 'name';
@@ -89,7 +89,7 @@ export default function Apps() {
                   {a.archived && <MenuItem icon={<DeleteRegular />} onClick={() => open('delete', a)}>Delete</MenuItem>}
                 </MenuList></MenuPopover></Menu>}
             </div>
-            <span className={s.text}>{a.description}</span><div><AppState state={a.state} /></div><Soft>{a.project ? `${projects?.find((p) => p.id === a.project)?.name ?? 'Project'}. ` : ''}{a.category ? `${a.category}. ` : ''}{a.last ? `${a.last.state}, ${ago(a.last.started)}` : a.text}</Soft>
+            {about(a) && <span className={s.text}>{about(a)}</span>}<div><AppState state={a.state} /></div><Soft>{a.project ? `${projects?.find((p) => p.id === a.project)?.name ?? 'Project'}. ` : ''}{a.category ? `${a.category}. ` : ''}{a.last ? `${a.last.state}, ${ago(a.last.started)}` : a.text}</Soft>
           </Card>
         ))}
       </Columns>

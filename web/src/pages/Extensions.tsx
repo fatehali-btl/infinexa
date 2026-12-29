@@ -66,7 +66,7 @@ export default function Extensions() {
   const [gone, setGone] = useState<Installed | null>(null);
   const [connecting, setConnecting] = useState(false);
   const file = useRef<HTMLInputElement>(null);
-  if (!data) return <Loading />;
+  if (!data) return <Page title="Extensions"><Loading /></Page>;
   const manage = may('manage');
   /** Tries it. When it asks for permissions, the person sees them first. */
   const install = async (work: (agreed: string[] | null) => Promise<unknown>, ours = false) => {
@@ -101,7 +101,7 @@ export default function Extensions() {
         </Card>
       ))}</Columns>)}
       {tab === 'available' && (available.length === 0 ? <Empty text="Nothing else is available here." /> : <Columns>{available.map((x) => (
-        <Card key={x.id} aria-label={x.name}><div style={{ display: 'flex', gap: 12, alignItems: 'center' }}><Icon name="files" /><div style={{ flex: 1 }}><Text weight="semibold">{x.name}</Text><br /><Soft>{x.publisher}, version {x.version}</Soft></div>{manage && <Button appearance="primary" onClick={() => void install(included(x.id), true)}>Install</Button>}</div><Text size={200}>{x.description}</Text><What x={x} /></Card>
+        <Card key={x.id} aria-label={x.name}><div style={{ display: 'flex', gap: 12, alignItems: 'center' }}><Icon name="files" /><div style={{ flex: 1 }}><Text weight="semibold">{x.name}</Text><br /><Soft>{x.publisher}, version {x.version}</Soft></div>{manage && <Button onClick={() => void install(included(x.id), true)}>Install</Button>}</div><Text size={200}>{x.description}</Text><What x={x} /></Card>
       ))}</Columns>)}
       {tab === 'actions' && <Suspense fallback={<Loading />}><Actions find={find} /></Suspense>}
       {tab === 'make' && <Suspense fallback={<Loading />}><Maker /></Suspense>}

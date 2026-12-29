@@ -6,7 +6,7 @@ import { trouble } from './troubles';
 import type { Json, Me, State } from './types';
 import { ended, type Part, receive } from './writing';
 
-interface Toast { id: number; text: string; kind: 'success' | 'error' | 'info'; to?: string }
+export interface Toast { id: number; text: string; kind: 'success' | 'error' | 'info'; to?: string }
 interface Studio {
   me: Me; state: State | null; tick: number; path: string; query: URLSearchParams;
   go: (to: string) => void;
@@ -72,9 +72,13 @@ export function StudioProvider({ children, out }: { children: ReactNode; out: (g
   const dismiss = useCallback((id: number) => setToasts((all) => all.filter((t) => t.id !== id)), []);
   const tell = useCallback((text: string, kind: Toast['kind'] = 'info', to?: string) => {
     const id = ++toastNumber;
-    setToasts((all) => [...all.slice(-3), { id, text, kind, to }]);
-    if (kind !== 'error') setTimeout(() => dismiss(id), 6000);
-  }, [dismiss]);
+    // Newer ones push out what goes by itself, but never an error. The same one is not shown twice.
+    setToasts((all) => {
+      const others = all.filter((t) => t.text !== text || t.kind !== kind);
+      const passing = others.filter((t) => t.kind !== 'error').slice(-2);
+      return [...others.filter((t) => t.kind === 'error' || passing.includes(t)), { id, text, kind, to }];
+    });
+  }, []);
   const act = useCallback(async (work: () => Promise<unknown>, done?: string) => {
     try {
       await work();

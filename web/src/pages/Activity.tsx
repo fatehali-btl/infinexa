@@ -1,9 +1,9 @@
-import { Button, Card, makeStyles, MessageBar, MessageBarActions, MessageBarBody, Tab, Table, TableBody, TableCell, TableHeader, TableHeaderCell, TableRow, TabList, tokens } from '@fluentui/react-components';
+import { Button, Card, makeStyles, MessageBar, MessageBarActions, MessageBarBody, Tab, TableCell, TableRow, TabList, tokens } from '@fluentui/react-components';
 import { SparkleRegular, StopRegular } from '@fluentui/react-icons';
 import { useEffect, useState } from 'react';
 import { post } from '../api';
 import { ago, Empty, lasted, Loading, Soft, StateMark } from '../parts';
-import { Find, Page, Sidebar, SideItem, Split } from '../layout';
+import { Find, Grid, Page, Sidebar, SideItem, Split } from '../layout';
 import { PHONE, useMedia } from '../media';
 import { useData, useStudio } from '../studio';
 import type { Definition, Run, RunCard } from '../types';
@@ -52,7 +52,7 @@ function One({ id }: { id: string }) {
   );
   return (
     <Split side={side}>
-      {problem ? <Page title="Run" back={back}><MessageBar intent="error"><MessageBarBody>{problem}</MessageBarBody></MessageBar></Page> : !run ? <Loading /> : (
+      {problem ? <Page title="Run" back={back}><MessageBar intent="error"><MessageBarBody>{problem}</MessageBarBody></MessageBar></Page> : !run ? <Page title="Run" back={back}><Loading /></Page> : (
         <Page title={run.name} text={`${run.reason}, ${ago(run.started)}`} back={back} actions={<>
           <Button onClick={() => go(`/apps/${run.app}?run=${run.id}`)}>Open app</Button>
           {run.group === 'busy' && may('run') && <Button icon={<StopRegular />} onClick={() => void act(() => post(`runs/${id}/cancel`), 'It stops after the current step.').then(again)}>Stop</Button>}
@@ -79,15 +79,15 @@ function All() {
   const phone = useMedia(PHONE);
   return (
     <Page title="Activity" text="Every run with its result, newest first." tools={tools}>
-      {!shown ? <Loading /> : shown.length === 0 ? <Empty text={only === 'problems' ? 'No run needs your attention.' : 'Nothing has run yet.'} /> : phone ? <Card style={{ padding: 4, gap: 0 }}>{shown.map((r) => <RunItem key={r.id} r={r} />)}</Card> : <Card style={{ overflowX: 'auto', padding: '4px 16px' }}>
-        <Table aria-label="Runs" style={{ minWidth: 640 }}><TableHeader><TableRow><TableHeaderCell>App</TableHeaderCell><TableHeaderCell>Result</TableHeaderCell><TableHeaderCell>Why it ran</TableHeaderCell><TableHeaderCell>Started</TableHeaderCell><TableHeaderCell style={{ width: 90 }}>Took</TableHeaderCell></TableRow></TableHeader>
-          <TableBody>{shown.map((r) => (
+      {!shown ? <Loading /> : shown.length === 0 ? <Empty text={only === 'problems' ? 'No run needs your attention.' : 'Nothing has run yet.'} /> : phone ? <Card style={{ padding: 4, gap: 0 }}>{shown.map((r) => <RunItem key={r.id} r={r} />)}</Card> : (
+        <Grid label="Runs" head={['App', 'Result', 'Why it ran', 'Started', 'Took']}>
+          {shown.map((r) => (
             <TableRow key={r.id} className={s.row} onClick={() => go(`/activity/${r.id}`)}>
               <TableCell><Button appearance="transparent" className={s.name} style={{ fontWeight: r.seen || r.group !== 'bad' ? 400 : 600 }} onClick={(e) => { e.stopPropagation(); go(`/activity/${r.id}`); }}>{r.name}</Button></TableCell>
               <TableCell><StateMark group={r.group} text={r.state} /></TableCell><TableCell>{r.reason}</TableCell><TableCell>{ago(r.started)}</TableCell><TableCell>{lasted(r.seconds)}</TableCell>
             </TableRow>
-          ))}</TableBody></Table>
-      </Card>}
+          ))}</Grid>
+      )}
     </Page>
   );
 }

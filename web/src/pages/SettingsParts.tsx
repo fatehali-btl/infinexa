@@ -14,7 +14,7 @@ import { useData, useStudio } from '../studio';
 import { Remembered } from '../view/Remembered';
 
 const useStyles = makeStyles({
-  line: { display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap', minHeight: '44px', padding: '4px 0', boxSizing: 'border-box', '& > svg': { fontSize: '20px', flexShrink: 0 }, ':not(:first-child)': { borderTop: `1px solid ${tokens.colorNeutralStroke2}` } },
+  line: { display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap', minHeight: '44px', padding: '4px 0', boxSizing: 'border-box', '& > svg': { fontSize: tokens.fontSizeBase500, flexShrink: 0 }, ':not(:first-child)': { borderTop: `1px solid ${tokens.colorNeutralStroke2}` } },
   wide: { flex: '1 1 160px', minWidth: 0, overflowWrap: 'anywhere', '& > label': { flex: 1 } },
   command: { flexBasis: '90px' },
   intro: { display: 'flex', gap: '12px', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' },

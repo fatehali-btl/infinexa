@@ -8,7 +8,7 @@ import {
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { get, patch, post, put, remove } from '../api';
 import { useCommand } from '../commands';
-import { Ask, Icon, Loading, Prompt, Soft, StateMark } from '../parts';
+import { Ask, Icon, Loading, Prompt, Soft, StateMark, Views } from '../parts';
 import { useKept } from '../kept';
 import { Find, Sidebar, SideItem } from '../layout';
 import { useData, useStudio } from '../studio';
@@ -61,7 +61,7 @@ const useStyles = makeStyles({
   status: { flex: '0 1 auto', minWidth: '16px', overflow: 'hidden', color: tokens.colorNeutralForeground3, fontSize: tokens.fontSizeBase200, whiteSpace: 'nowrap', '@container (max-width: 560px)': { flex: '0 0 16px' }, '& > span': { maxWidth: '100%' }, '& > span > span:last-child': { overflow: 'hidden', textOverflow: 'ellipsis' } },
   examples: { display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: '8px', width: '100%', maxWidth: '760px', margin: '4px auto 0', padding: '0 16px', boxSizing: 'border-box', flexShrink: 0, '@media (max-width: 760px)': { gridTemplateColumns: 'minmax(0, 1fr)' } },
   example: { display: 'flex', alignItems: 'flex-start', gap: '10px', padding: '12px 14px', textAlign: 'start', fontFamily: 'inherit', fontSize: tokens.fontSizeBase300, lineHeight: tokens.lineHeightBase300, color: tokens.colorNeutralForeground1, backgroundColor: tokens.colorNeutralBackground1, border: `1px solid ${tokens.colorNeutralStroke2}`, borderRadius: tokens.borderRadiusLarge, cursor: 'pointer', ':hover': { backgroundColor: tokens.colorNeutralBackground1Hover, border: `1px solid ${tokens.colorNeutralStroke1}` }, ':active': { backgroundColor: tokens.colorNeutralBackground1Pressed }, ':focus-visible': { outline: `2px solid ${tokens.colorStrokeFocus2}`, outlineOffset: '2px' } },
-  exampleIcon: { flexShrink: 0, marginTop: '2px', fontSize: '20px', color: tokens.colorBrandForeground1 },
+  exampleIcon: { flexShrink: 0, marginTop: '2px', fontSize: tokens.fontSizeBase500, color: tokens.colorBrandForeground1 },
   // On a phone it stands in a line of its own, so that the name of the chat keeps its room.
   project: { flex: '0 1 180px', minWidth: '90px', '@media (max-width: 760px)': { order: 1, flex: '1 0 100%' } },
   down: { position: 'absolute', bottom: '130px', left: '50%', transform: 'translateX(-50%)' },
@@ -165,7 +165,7 @@ function DraftPanel({ id, chat, again, shown, over, onHide }: { id: string; chat
       </div>
       <div className={s.row}>
         <Button size="small" appearance="primary" disabled={!!draft.saved && !draft.pending && !changed} onClick={save}>{draft.saved ? 'Apply changes' : 'Save as App'}</Button>
-        <Button size="small" onClick={() => setTechnical(!technical)}>{technical ? 'Normal view' : 'Technical view'}</Button>
+        <Views technical={technical} onChange={setTechnical} />
         {draft.saved && <Button size="small" onClick={() => go(`/apps/${draft.saved}`)}>Open app</Button>}
       </div>
       {missing.length > 0 && <MessageBar intent="info"><MessageBarBody>Still missing: {[...new Set(missing.map((g) => (g.column ? `${g.label}` : g.label)))].slice(0, 4).join(', ')}. You can save it and fill this in later.</MessageBarBody></MessageBar>}

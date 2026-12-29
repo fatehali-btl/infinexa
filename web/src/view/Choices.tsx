@@ -14,7 +14,7 @@ const useStyles = makeStyles({
   radio: { position: 'absolute', inset: 0, width: '100%', height: '100%', margin: 0, opacity: 0, zIndex: 1, cursor: 'inherit' },
   picture: { height: '92px', margin: '8px 8px 0', borderRadius: tokens.borderRadiusMedium, overflow: 'hidden', position: 'relative' },
   low: { height: '44px', display: 'grid', placeItems: 'center' },
-  name: { display: 'flex', alignItems: 'center', gap: '8px', padding: '8px 10px 10px', '& svg': { flexShrink: 0, fontSize: '18px' } },
+  name: { display: 'flex', alignItems: 'center', gap: '8px', padding: '8px 10px 10px', '& svg': { flexShrink: 0, fontSize: tokens.fontSizeBase500 } },
   mark: { color: tokens.colorCompoundBrandForeground1 },
 });
 /** A small window in a theme. `rows` is their number, so that more of them look tighter. */
