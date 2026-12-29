@@ -9,7 +9,7 @@ The most exact path counts. `python scripts/team.py for <files>` answers it for 
 | `docs/sdlc/ROADMAP.md`<br>`docs/sdlc/PRODUCT_REQUIREMENTS.md`<br>`docs/sdlc/MASTER_PLAN.md`<br>`docs/sdlc/GAP_MATRIX.md`<br>`docs/sdlc/FEATURE_PARITY.md` | [Product Manager](roles/01-product-manager.md) |
 | `docs/sdlc/FUNCTIONAL_REQUIREMENTS.md`<br>`docs/sdlc/NON_FUNCTIONAL_REQUIREMENTS.md`<br>`docs/sdlc/ACCEPTANCE_CRITERIA.md`<br>`docs/testing/TEST_CASES.md` | [Business Analyst](roles/02-business-analyst.md) |
 | `docs/architecture/**`<br>`docs/decisions/**`<br>`tests/test_architecture.py` | [Solution Architect](roles/03-solution-architect.md) |
-| `docs/team/**`<br>`docs/sdlc/BACKLOG.md`<br>`docs/sdlc/CURRENT_SPRINT.md`<br>`AGENTS.md`<br>`CLAUDE.md`<br>`docs/engineering/**`<br>`.gitignore`<br>`scripts/rules.py`<br>`scripts/team.py`<br>`scripts/task.py` | [Technical Lead](roles/04-technical-lead.md) |
+| `docs/team/**`<br>`docs/sdlc/BACKLOG.md`<br>`docs/sdlc/CURRENT_SPRINT.md`<br>`AGENTS.md`<br>`CLAUDE.md`<br>`docs/engineering/**`<br>`.gitignore`<br>`.gitattributes`<br>`scripts/rules.py`<br>`scripts/team.py`<br>`scripts/task.py` | [Technical Lead](roles/04-technical-lead.md) |
 | `docs/architecture/DESIGN_SYSTEM.md`<br>`docs/architecture/UI_ARCHITECTURE.md` | [UI/UX Designer](roles/05-ui-ux-designer.md) |
 | `web/**` | [Frontend Engineer](roles/06-frontend-engineer.md) |
 | `src/infinexa/server/**`<br>`src/infinexa/app/**`<br>`src/infinexa/domain/**`<br>`src/infinexa/ui/**`<br>`tests/**` | [Backend Engineer](roles/07-backend-engineer.md) |

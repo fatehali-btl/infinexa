@@ -1,0 +1,52 @@
+---
+covers: 48 parallel work
+paths:
+  - "scripts/parallel.py"
+  - ".gitattributes"
+  - ".claude/skills/work/**"
+checks:
+  - python scripts/quiet.py python -m pytest tests/test_parallel.py tests/test_team.py -q
+---
+# Several tasks at the same time
+
+## Purpose
+
+Independent tasks are built side by side, so that nothing waits without need, and no task can pass on the files, reviews or checks of another one.
+
+## Mandatory
+
+- One lead is the orchestrator. It works in the main checkout, chooses tasks, starts a session for each, and watches `python scripts/parallel.py board`. It writes no code of a task that another session holds.
+- A task is built in a worktree of its own, made by `python scripts/parallel.py new <ID>`, on a branch of its own, by a session that began in that folder. Then `task.py start <ID> <paths it will change>`.
+- Two tasks never work on the same files, the same schema, the same public contract, the same design tokens or the same build settings. The paths given at `start` keep them apart; `task.py ready` lists what is free, and what waits (“After TASK-…”) is not taken.
+- Each worktree has its own gate, review marks, test data, ports, profiles, pictures and logs (`.work`, `dist`). The dependencies (`.venv`, `web/node_modules`, `.runtime`) are shared by links, and a task never installs or changes them. A task that needs another dependency runs alone.
+- Full checks, n8n and pictures take turns (the lock `heavy`). Targeted tests run at any time.
+- Only the lead of a task integrates it: commit after `task.py done`, then `parallel.py integrate <ID>`. It takes one task at a time, rebases onto `origin/main`, checks again when main moved, and pushes. It never forces. When main also changed a file of the task, the commit becomes changes again and the task is in work: it is reviewed and checked in that state, then committed and integrated.
+- Pictures of a worktree stay in it. After integration the lead of the main checkout takes the pictures of the changed screens again, so the shared gallery shows only what is on main.
+- A task blocked in a worktree reaches main with `integrate`: only its line of the backlog goes.
+- `remove` takes every link away before the folder, never what it leads to. It refuses while a program uses the folder, or while an ignored file is there that nothing makes again.
+- A session that the orchestrator started is archived when its work is committed and pushed, no task, review or background process depends on it, its decisions are in the documents or backlog, and no uncommitted work or evidence is lost. Archiving can be undone; a session is never deleted. Never the owner's own sessions, unrelated ones, the orchestrator or one still in work. Ask the owner unless they agreed to it for these sessions. Measured on 2026-12-29, archiving one idle session released about 0.3 GB.
+- A session that ends in the middle keeps its worktree. A new session in that folder goes on with `task.py state`. `parallel.py release` frees a task only when its work is given up, and `remove` only when it is on main.
+- The number of tasks at once follows `parallel.py board` (memory and processors), three at most. Fewer when the computer is slow.
+
+## Recommended
+
+- Choose tasks whose files lie in different parts: one in `domain` and `app`, one in `web`, one in `scripts` or documents.
+- Give a session the task ID, its acceptance, the decisions and the files, not the whole story.
+
+## Prohibited
+
+- `git stash` across worktrees: its stack is shared. A commit on the branch of the task keeps work.
+- Removing a worktree folder by hand. It holds links to the shared dependencies, and removing it with them removes those.
+- A new task ID to get around a gate. A file that lay there before is counted with `task.py adopt`, which only adds to what is reviewed.
+
+## Shared components and services
+
+- `scripts/parallel.py`, `scripts/task.py`, `.gitattributes`
+
+## Definition of done
+
+- The task is on main with its gate lines, its claim and worktree are gone, and the board does not name it
+
+## Related rules
+
+[31-git-changes](31-git-changes.md), [39-code-review](39-code-review.md), [42-non-intrusive-development](42-non-intrusive-development.md), [47-models-and-effort](47-models-and-effort.md)

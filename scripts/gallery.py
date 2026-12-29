@@ -19,6 +19,7 @@ import sys
 import time
 from pathlib import Path
 
+import parallel
 import quiet
 from check import jobs
 
@@ -96,6 +97,12 @@ def main() -> int:
         given.error(f'{", ".join(sorted(unknown))} takes no pictures. These do: {", ".join(TESTS)}')
     quiet.ensure()
     sys.stdout.reconfigure(encoding='utf-8')  # type: ignore[union-attr]
+    # The folder of the example data is one for all worktrees, and browsers are heavy.
+    with parallel.locked('heavy'):
+        return take(args)
+
+
+def take(args: argparse.Namespace) -> int:
     begun = time.time()
     whole = not args.tests and not args.pages
     for folder in (FRESH, BEFORE):

@@ -30,7 +30,7 @@ Go on with the next executable task without restarting finished phases. Do not w
 ([ADR-016](docs/decisions/ADR-016-gates.md)). What needs an account, money, a licence or another computer is Blocked: write it down and take the next task.
 
 1. This file, then [STATUS](docs/progress/STATUS.md) and [SESSION_HANDOVER](docs/progress/SESSION_HANDOVER.md)
-2. `git status` and the changes in the working tree
+2. `git status`, the changes in the working tree, and `python scripts/parallel.py board`: what is in work elsewhere, and whether this folder is the worktree of a task
 3. `python scripts/task.py next`: the task in work, or else the next one of the [backlog](docs/sdlc/BACKLOG.md). Then the [decisions](docs/decisions/) that concern it
 4. The rules for the files you will change, and only those: `python scripts/rules.py for <files>`, or `for changed` later. All: [RULE_INDEX](docs/engineering/RULE_INDEX.md)
 5. The code and tests that concern the task, and what can be reused
@@ -68,6 +68,8 @@ Before two agents write at the same time: `team.py claim`. Only the lead commits
 `python scripts/check_install.py`, which found faults that no other test could.
 
 Each task goes from `task.py start` to `task.py done`, which opens when the checks and the reviewers passed exactly these files. Then commit, push, and take the next one.
+
+Independent tasks run at the same time, each in a worktree and session of its own: `python scripts/parallel.py board` and [the rule](docs/engineering/48-parallel-work.md). The session in the main checkout leads them.
 
 | Skill in `.claude/skills` | When |
 |---|---|

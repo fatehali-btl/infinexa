@@ -7,6 +7,11 @@ description: Work through the backlog of Infinexa as a whole team, one task afte
 
 You are the lead. Go round this circle until the owner stops you, nothing is open, or a limit of the subscription is near. Do not ask between tasks.
 
+**Several at once** ([rule](../../../docs/engineering/48-parallel-work.md)). In the main checkout you are the orchestrator: `task.py ready` shows what is free, and for up to as many as `parallel.py board` allows you pick tasks whose
+files do not overlap, run `parallel.py new <ID>` and start a session in that folder with the task and its acceptance. Each session goes round the circle below for its one task and ends with `parallel.py integrate <ID>`. Do not wait
+for one while another can start; the notes of finished sessions wake you. After integration: `git pull --ff-only`, `parallel.py remove <ID>`, pictures of the changed screens on main.
+In a worktree of a task you are the lead of that task alone, and only that task goes round the circle.
+
 1. **Take.** `git status`, `git pull --ff-only` when the tree is clean, `python scripts/task.py next`, then `task.py start <ID>`.
 2. **Plan** in a few lines: files, tests, what could break. Only for a new table, a protected file or something hard to undo does `solution-architect` or `security-engineer` look first.
    A fault: skill `fix-fault`.
@@ -17,7 +22,7 @@ You are the lead. Go round this circle until the owner stops you, nothing is ope
    nobody can enter one. Repair what they find, then let the same agent look at the repair with the new mark. Are the roles not there by name, the session has another folder: move it here.
 5. **Look whether everything still works as before**, last, because any change afterwards counts as unchecked: `task.py check`. A test that fails is explained before it runs again. What a person sees
    also gets new pictures.
-6. **Close.** Changelog in one line when a user notices it. `task.py done <ID>`, commit with the ID in the first line and the lines that it prints at the end, push, `python scripts/clean.py --delete`. Then 1.
+6. **Close.** Changelog in one line when a user notices it. `task.py done <ID>`, commit with the ID in the first line and the lines that it prints at the end, push (in a worktree: `parallel.py integrate <ID>`, which pushes), `python scripts/clean.py --delete`. Then 1.
    A check that could not run is blocked and not passed: make it possible, or `done <ID> --blocked` with a task for it in the backlog.
 
 Something new that anybody notices becomes a task at once with the skill `create-task` and is not mixed into this one. P0 and P1 come next.

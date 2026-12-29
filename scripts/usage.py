@@ -4,10 +4,12 @@ python scripts/usage.py              the newest session of this project
 python scripts/usage.py <session>    another one, by its id
 """
 
+import contextlib
 import io
 import json
 import os
 import re
+import subprocess
 import sys
 from collections import Counter
 from dataclasses import dataclass
@@ -100,7 +102,12 @@ def meant(role: str) -> str:
 def sessions() -> list[Path]:
     """Claude Code names the folder after the one that the session began in, which can be the one above."""
     base = Path(os.environ.get('CLAUDE_CONFIG_DIR') or Path.home() / '.claude') / 'projects'
-    names = {''.join(c if c.isascii() and c.isalnum() else '-' for c in str(folder)) for folder in (ROOT, ROOT.parent)}
+    folders = [ROOT, ROOT.parent]
+    with contextlib.suppress(OSError, subprocess.CalledProcessError):
+        # A session that began in the main checkout and works in a worktree writes under the name of the main one.
+        main = subprocess.run(['git', 'rev-parse', '--git-common-dir'], cwd=ROOT, capture_output=True, text=True, check=True).stdout.strip()
+        folders += [(ROOT / main).resolve().parent]
+    names = {''.join(c if c.isascii() and c.isalnum() else '-' for c in str(folder)) for folder in folders}
     return sorted((f for n in names for f in (base / n).glob('*.jsonl')), key=lambda f: f.stat().st_mtime)
 
 

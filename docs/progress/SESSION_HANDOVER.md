@@ -10,6 +10,8 @@ stays. Migrations 7 and 8 may be changed until a build with them is given to som
 
 **BUG-120:** the MCP and live n8n test fixtures now have compatible handler signatures, explicit server types and checks before optional values are used. Workflow owners use the enum, and the MCP log callback accepts objects. Both test files are included in the routine pyright check, with the scripts import path. The 33 reported errors were reproduced before the repair; pyright now reports none. Current checks and reviews are in `python scripts/task.py state` and [TEST_RESULTS](../testing/TEST_RESULTS.md). TASK-318 was already committed before this session.
 
+**Parallel work** ([rule](../engineering/48-parallel-work.md)). `python scripts/parallel.py board` says which tasks are in work in which folder. To go on with one, start a session in that folder. The main checkout leads and integrates.
+
 **Worth knowing**
 
 - Agents run with the model of their role, two or three at a time ([rule](../engineering/47-models-and-effort.md)). `python scripts/usage.py` measures what a session used, and shows a model that is not the one of the role.

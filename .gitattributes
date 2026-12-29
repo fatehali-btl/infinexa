@@ -1,0 +1,4 @@
+# Two tasks in two worktrees add to these. See scripts/parallel.py.
+docs/sdlc/BACKLOG.md merge=backlog
+docs/progress/CHANGELOG.md merge=union
+docs/testing/TEST_RESULTS.md merge=union

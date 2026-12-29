@@ -23,6 +23,9 @@ if ($Task -ne 'install' -and -not (Test-Path $python)) { throw 'Run .\dev.ps1 in
 $env:PYTHONPATH = Join-Path $PSScriptRoot 'src'
 switch ($Task) {
     'install' {
+        foreach ($folder in '.venv', 'web\node_modules') {
+            if ((Get-Item $folder -Force -ErrorAction SilentlyContinue).LinkType) { throw "$folder is shared with the main checkout. Install there, in a task that runs alone." }
+        }
         if (-not (Test-Path $python)) { Invoke-Checked 'py' @('-3.12', '-m', 'venv', '.venv') }
         Invoke-Checked $python @('-m', 'pip', 'install', '--require-hashes', '-r', 'requirements\dev.txt')
         Invoke-Web @('ci', '--no-fund', '--no-audit')

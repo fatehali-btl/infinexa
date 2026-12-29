@@ -13,6 +13,7 @@ Everything runs through scripts/quiet.py: a desktop and clipboard of its own, a 
 """
 
 import argparse
+import contextlib
 import io
 import os
 import shutil
@@ -23,6 +24,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import dev_n8n
+import parallel
 import quiet
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -108,6 +110,12 @@ def main() -> int:
         print('Nothing was run. These need a person at a real desktop who agreed to it.')
         return 0
     quiet.ensure(windows_ok=args.mode == 'package')
+    # Tests with many processes, browsers and n8n of two worktrees would slow each other down and fail for that alone.
+    with contextlib.nullcontext() if args.mode == 'unit' else parallel.locked('heavy'):
+        return checks(args)
+
+
+def checks(args: argparse.Namespace) -> int:
     OUT.mkdir(parents=True, exist_ok=True)
     most = jobs(args.jobs)
     half = max(1, most // 2)

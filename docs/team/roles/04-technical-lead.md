@@ -12,6 +12,7 @@ owns:
   - "CLAUDE.md"
   - "docs/engineering/**"
   - ".gitignore"
+  - ".gitattributes"
   - "scripts/rules.py"
   - "scripts/team.py"
   - "scripts/task.py"
@@ -19,6 +20,7 @@ rules:
   - 00-global
   - 31-git-changes
   - 39-code-review
+  - 48-parallel-work
 ---
 # Technical Lead
 

@@ -54,6 +54,7 @@ Read [00-global](00-global.md) and then only the rules whose paths fit your file
 | [Installing and updating](45-deployment.md) | 45 deployment | `scripts/check_install.py`<br>`packaging/**`<br>`src/infinexa/__main__.py` | `python scripts/check.py package` |
 | [Pictures of every change](46-visual-review.md) | 46 visual review | `web/src/**`<br>`web/e2e/**`<br>`scripts/gallery.py`<br>`scripts/gallery.html` | `.\dev.ps1 screenshots` |
 | [Models and effort](47-models-and-effort.md) | 47 models and effort | `docs/team/**`<br>`scripts/team.py`<br>`scripts/usage.py` | `python scripts/team.py check` |
+| [Several tasks at the same time](48-parallel-work.md) | 48 parallel work | `scripts/parallel.py`<br>`.gitattributes`<br>`.claude/skills/work/**` | `python scripts/quiet.py python -m pytest tests/test_parallel.py tests/test_team.py -q` |
 
 Each area has one file and one number, 00 to 45.
 

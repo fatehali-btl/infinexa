@@ -274,3 +274,10 @@ def test_the_hook_of_the_project_never_locks_out_the_main_session(monkeypatch):
     assert team.guard() == 0
     monkeypatch.setattr(sys, 'stdin', io.StringIO('{"agent_type": "code-reviewer" cut off'))
     assert team.guard() == 2
+
+
+def test_an_agent_only_looks_at_the_parallel_work(roles):
+    said = lambda command: team.refused(roles['functional-qa'], 'Bash', {'command': command})  # noqa: E731
+    assert not said('python scripts/parallel.py board')
+    for command in ('python scripts/parallel.py new TASK-001', 'python scripts/parallel.py integrate TASK-001', 'python scripts/parallel.py release TASK-001'):
+        assert said(command) == 'Only the lead takes, frees and integrates tasks.'

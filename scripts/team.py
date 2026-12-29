@@ -557,6 +557,8 @@ def simple(role: Role, words: list[str], place: str) -> str:
             name == 'ruff' and plain[:1] == ['format'] and not {'--check', '--diff'} & set(given)
         )
         return denied((plain[1:] if name == 'ruff' else plain) or ['.']) if fixes else ''
+    if name == 'parallel.py':
+        return '' if plain[:1] == ['board'] else 'Only the lead takes, frees and integrates tasks.'
     if name in ('rules.py', 'catalogue.py') and 'write' in plain:
         return 'The lead writes what is made from the rules, the roles and the settings.'
     if name == 'team.py' and plain[:1] not in ([], ['claims'], ['for'], ['check']):

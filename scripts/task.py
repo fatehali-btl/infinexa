@@ -2,7 +2,9 @@
 
 python scripts/task.py add <kind> <P0-P4> <what> <accepted when>   a new task. Kinds: feature change fault ui upkeep
 python scripts/task.py next                    the task in work, or else the next one
-python scripts/task.py start <ID>              begin it. One at a time
+python scripts/task.py start <ID> [path …]    begin it. One at a time in a worktree. The paths keep others off them
+python scripts/task.py ready                   open tasks that nobody holds and that wait for nothing
+python scripts/task.py adopt <ID> <file> …     also count a file that lay there before “start”. It can only add to the review
 python scripts/task.py block <ID> <reason>     put it aside: something is missing, or three tries did not help
 python scripts/task.py state                   what the task in work still needs, and the mark that its reviewers write
 python scripts/task.py check                   run all checks on the change as it is now
@@ -11,8 +13,10 @@ python scripts/task.py done <ID> [--blocked]   take it out of the backlog, when 
 python scripts/task.py pushed <commit>         fail when code since then did not pass the gate. Asked by GitHub
 python scripts/task.py hook                    the same for what is about to be pushed to main. Asked by Git
 python scripts/task.py verify                  fail when a line of the backlog is wrong. Part of scripts/check.py
+python scripts/task.py merge-backlog O A B     join two backlogs for Git. scripts/parallel.py sets it up
 
 The mark stands for one task and exactly these files. What lay there unfinished at “start” belongs to somebody else and is left out while nobody touches it. Who changes one afterwards needs reviews and checks again, so review first and check last.
+Several tasks run at the same time in worktrees of their own: scripts/parallel.py.
 A review is read from what Claude Code wrote down about the agent, so nobody can enter one: the agent has the role, wrote none of the files,
 and its last word about the mark is a line of its own: “REVIEW <ID> <mark> pass”. This keeps an honest lead from mistakes. It is no protection against a forged record.
 """
@@ -26,8 +30,10 @@ import sys
 from collections.abc import Callable, Iterable
 from functools import partial
 from os.path import normcase
+from pathlib import Path
 from typing import Any
 
+import parallel
 import rules
 import team
 import usage
@@ -75,11 +81,12 @@ def add(kind: str, priority: str, what: str, accepted: str) -> str:
     if same := next((r[0] for r in now if r[3].casefold() == what.casefold()), ''):
         raise ValueError(f'{same} says the same.')
     text = (ROOT / 'docs/sdlc/BACKLOG.md').read_text(encoding='utf-8')
-    free = re.search(rf'{"BUG" if kind == "fault" else "TASK"}-\d+(?=[^|\n]*<!-- next -->)', text)
+    free = re.search(rf'({"BUG" if kind == "fault" else "TASK"})-(\d+)(?=[^|\n]*<!-- next -->)', text)
     if not free:
         raise ValueError('The line with the next free numbers is missing in the backlog.')
-    write([*now, [free[0], kind, priority, what, accepted, 'Open']], free[0])
-    return free[0]
+    ident = f'{free[1]}-{parallel.number(free[1], int(free[2])):03}'
+    write([*now, [ident, kind, priority, what, accepted, 'Open']], ident)
+    return ident
 
 
 def mark(task: str, state: str) -> None:
@@ -91,8 +98,8 @@ def mark(task: str, state: str) -> None:
 
 
 def coming() -> str:
-    now = rows()
-    one = next((r for r in now if r[5] == 'In work'), None) or next((r for r in now if r[5] == 'Open'), None)
+    now, taken = rows(), parallel.held_elsewhere()
+    one = next((r for r in now if r[5] == 'In work'), None) or next((r for r in now if r[5] == 'Open' and r[0] not in taken), None)
     return f'{one[0]} ({one[1]}, {one[2]}, {one[5]}): {one[3]}\nAccepted when: {one[4]}' if one else 'Nothing is open. The rest is blocked.'
 
 
@@ -101,6 +108,50 @@ def here() -> str:
     behind, ahead = ''.join(rules.git('rev-list', '--left-right', '--count', f'{since()}...HEAD')).split()
     last = ''.join(rules.git('log', '-1', '--format=%h %s')).strip()
     return f'Git: {len(rules.git("status", "--porcelain", "-z"))} changed files, {ahead} commits not pushed, {behind} not here. Last: {last}'
+
+
+def ready(now: list[list[str]], taken: set[str]) -> list[list[str]]:
+    """Open, held by nobody, and every task that it comes after is finished."""
+    known = {r[0] for r in now}
+    return [r for r in now if r[5] == 'Open' and r[0] not in taken and not (named(' '.join(re.findall(r'After [^.]*', r[3]))) & known)]
+
+
+def merged(base: str, ours: str, theirs: str) -> str:
+    """Two changes of the backlog, joined line by line of the table. It refuses only where both changed the same task."""
+    after = re.compile(r'(TASK|BUG)-(\d+)(?=[^|\n]*<!-- next -->)')
+
+    def parts(text: str) -> tuple[dict[str, str], str, dict[str, int]]:
+        lines = text.splitlines()
+        numbers = {m[1]: int(m[2]) for m in after.finditer(text)}
+        return {m[1]: x for x in lines if (m := ROW.fullmatch(x))}, after.sub(r'\1-000', '\n'.join(x for x in lines if not ROW.fullmatch(x))), numbers
+
+    (b, b_text, b_next), (o, o_text, o_next), (t, t_text, t_next) = parts(base), parts(ours), parts(theirs)
+
+    def pick(before: str | None, one: str | None, other: str | None, what: str) -> str | None:
+        if one == other or other == before:
+            return one
+        if one == before:
+            return other
+        raise ValueError(f'Both changed {what} of the backlog. Join it by hand.')
+
+    chosen = [line for i in dict.fromkeys([*o, *t]) if (line := pick(b.get(i), o.get(i), t.get(i), i))]
+    text = pick(b_text, o_text, t_text, 'the text') or ''
+    for kind in {*o_next, *t_next, *b_next}:
+        highest = max(n.get(kind, 0) for n in (b_next, o_next, t_next))
+        text = text.replace(f'{kind}-000', f'{kind}-{highest:03}')
+    lines = text.splitlines()
+    head = next(i for i, line in enumerate(lines) if line.startswith('|---')) + 1
+    lines[head:head] = sorted(chosen, key=lambda line: (ROW.fullmatch(line) or [''] * 4)[3])
+    return '\n'.join(lines) + '\n'
+
+
+def adopt(task: str, names: list[str]) -> str:
+    before = kept('before')
+    mine = before.get(task, {})
+    if unknown := [n for n in names if n not in mine]:
+        raise ValueError(f'{", ".join(unknown)} is not left out of {task}.')
+    keep('before', before | {task: {n: v for n, v in mine.items() if n not in names}})
+    return f'{", ".join(names)} count for {task} now. Reviews and checks have to see them.'
 
 
 def named(text: str) -> set[str]:
@@ -144,6 +195,17 @@ def verify(ending: str = '') -> list[str]:
     return found + [f'{r[0]}: “{r[1]}” is no kind' for r in rows() if r[1] not in KINDS] + [f'{i} is there twice' for i in {*known} if known.count(i) > 1]
 
 
+def reopen(task: str, onto: str) -> None:
+    """The commits since onto become changes again and the task is in work, so that exactly this is reviewed and checked."""
+    was = next((m for line in (in_commit(onto, 'docs/sdlc/BACKLOG.md') or b'').decode().splitlines() if (m := ROW.fullmatch(line)) and m[1] == task), None)
+    if done := parallel.git('reset', '--soft', onto).returncode:
+        raise ValueError(f'Git could not take the commits back ({done}).')
+    # What passed before did not pass on what is here now.
+    keep('checks', {})
+    if was and task not in [r[0] for r in rows()]:
+        write([*rows(), [*was.groups()[:5], 'In work']])
+
+
 # The gate before a commit.
 
 
@@ -172,9 +234,14 @@ def others(task: str) -> set[str]:
     return {name for name, seen in kept('before').get(task, {}).items() if mark_of('', [name], on_disk) == seen}
 
 
+def base() -> str:
+    """Where this branch left what was pushed. Commits that others pushed since are not part of a task."""
+    return ''.join(rules.git('merge-base', since(), 'HEAD')).strip()
+
+
 def files(task: str) -> list[str]:
     """Everything that is not pushed yet, committed or not, without what lay there before the task."""
-    changed = {*rules.git('diff', '--name-only', '--no-renames', '-z', since()), *rules.git('ls-files', '-z', '--others', '--exclude-standard')}
+    changed = {*rules.git('diff', '--name-only', '--no-renames', '-z', base()), *rules.git('ls-files', '-z', '--others', '--exclude-standard')}
     return counted(changed - others(task))
 
 
@@ -239,27 +306,33 @@ def checked(seen: str) -> dict:
     return last if last.get('mark') == seen else {'mark': seen, 'passed': False, 'blocked': []}
 
 
-def check() -> bool:
+def modes(names: list[str]) -> tuple[list[list[str]], list[str]]:
+    """What scripts/check.py has to run for these files, and what cannot run here."""
     import dev_n8n  # It needs libraries that GitHub has not installed yet when it asks for “pushed”.
 
-    task = working()
-    names = files(task)
-    seen, blocked, hit = mark_of(task, names, on_disk), [], lambda paths: any(n.startswith(paths) for n in names)
-    modes = [['all']]
+    found, blocked, hit = [['all']], [], lambda paths: any(n.startswith(paths) for n in names)
     if hit(LIVE):
         if dev_n8n.installed():
-            modes = [['all', '--live']]
+            found = [['all', '--live']]
         else:
             blocked.append('live tests of n8n')
             print('BLOCKED live n8n: it is not installed here. python scripts/dev_n8n.py install')
     if any(rules.pattern(g).fullmatch(n) for g in team.SPEED for n in names):
-        modes.append(['speed'])
+        found.append(['speed'])
     if hit(PACKAGE):
-        modes.append(['package'])
-    good = all(subprocess.run([sys.executable, 'scripts/check.py', *mode], cwd=ROOT).returncode == 0 for mode in modes)
+        found.append(['package'])
+    return found, blocked
+
+
+def check() -> bool:
+    task = working()
+    names, on = files(task), base()
+    seen = mark_of(task, names, on_disk)
+    runs, blocked = modes(names)
+    good = all(subprocess.run([sys.executable, 'scripts/check.py', *mode], cwd=ROOT).returncode == 0 for mode in runs)
     if mark_of(task, files(task), on_disk) != seen:
         raise ValueError('Files changed while the checks ran, so the result counts for nothing. Run them again.')
-    keep('checks', {'mark': seen, 'passed': good, 'blocked': blocked})
+    keep('checks', {'mark': seen, 'passed': good, 'blocked': blocked, 'on': on})
     return good
 
 
@@ -289,6 +362,9 @@ def done(task: str, accept: bool) -> str:
     who = ', '.join(f'{role} ({agent})' for role, (_, agent) in sorted(reviews(task, seen, names).items()))
     mark(task, '')
     keep('done', seen)
+    # A worktree holds its task until it is on main. The main checkout commits and pushes at once.
+    if parallel.in_main():
+        parallel.release(task)
     blocked = checked(seen)['blocked']
     return f'Commit with {task} in the first line and these at the end, then push:\nGate: {task} {seen}\nReviewed-by: {who}' + (
         f'\nNot-verified: {", ".join(blocked)}' if blocked else ''
@@ -342,14 +418,42 @@ def main(args: list[str]) -> int:
                 print(add(kind, priority, what, accepted))
             case ['next']:
                 print(f'{here()}\n{coming()}')
-            case ['start', task]:
+            case ['start', task, *paths]:
                 if other := [r[0] for r in rows() if r[5] == 'In work' and r[0] != task]:
-                    raise ValueError(f'{other[0]} is in work. Finish it or block it first.')
+                    raise ValueError(f'{other[0]} is in work here. Finish it or block it, or take a worktree of its own.')
+                if task not in [r[0] for r in rows()]:
+                    raise ValueError(f'{task} is not in the backlog.')
+                parallel.claim(task, paths)
+                if not paths and not parallel.claims()[task]['paths']:
+                    print('No paths were given, so no file is kept from other tasks.')
                 mark(task, 'In work')
                 # What the task itself left when it was put aside is still its own. Tasks that are finished are forgotten.
                 keep('before', {r[0]: kept('before').get(r[0], {}) for r in rows() if r[0] in kept('before')} | {task: kept('before').get(task, lying())})
             case ['block', task, *reason] if reason:
+                held = parallel.claims().get(task)
+                if held and held['where'] != str(ROOT) and parallel.live(held):
+                    raise ValueError(f'{task} is held by {held["where"]}. Block it there.')
                 mark(task, f'Blocked: {cell(" ".join(reason))}')
+                # A worktree keeps it until the line is on main, or the reason would never arrive there.
+                if parallel.in_main():
+                    parallel.release(task)
+                else:
+                    print(f'Then python scripts/parallel.py integrate {task}: only this line goes to main, unfinished files stay here.')
+            case ['ready']:
+                for r in ready(rows(), parallel.held_elsewhere())[:15]:
+                    print(f'{r[0]} {r[2]} {r[1]}: {r[3][:150]}')
+            case ['adopt', task, *names] if names:
+                print(adopt(task, names))
+            case ['merge-backlog', base, ours, theirs]:
+                read = [Path(p).read_text(encoding='utf-8') for p in (base, ours, theirs)]
+                try:
+                    text = merged(*read)
+                except ValueError:
+                    # Both sides stay in the file, so that a join by hand loses neither.
+                    both = f'<<<<<<< ours\n{read[1]}=======\n{read[2]}>>>>>>> theirs\n'
+                    Path(ours).write_text(both, encoding='utf-8', newline='\n')
+                    raise
+                Path(ours).write_text(text, encoding='utf-8', newline='\n')
             case ['state']:
                 print(state())
             case ['check']:
