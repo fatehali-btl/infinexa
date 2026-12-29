@@ -222,8 +222,13 @@ def test_only_writers_can_write_and_everybody_with_a_shell_has_a_guard(roles):
     for role in roles.values():
         made = team.agent(role)
         assert ('Edit' in made.split('---')[1]) == (role.access == 'write')
-        assert (f'guard {role.name}' in made) == (role.access != 'read')
+        assert 'hooks:' not in made
         assert 'bypassPermissions' not in made
+    hooks = json.loads(team.settings())
+    assert list(hooks) == ['hooks'], 'nothing is allowed by it'
+    [one] = hooks['hooks']['PreToolUse']
+    assert set(one['matcher'].split('|')) >= {'Bash', 'Edit', 'Write'}
+    assert one['hooks'][0]['command'].endswith('team.py" guard')
 
 
 def test_each_role_names_its_own_model_and_the_strongest_is_the_exception(roles):
@@ -241,3 +246,27 @@ def test_usage_counts_an_answer_once_and_shows_no_text(tmp_path):
     file.write_text('\n'.join([json.dumps(part), json.dumps(whole), json.dumps({'message': 'x'}), '[]', '{"mess']), encoding='utf-8')
     found = usage.measure(file)
     assert found == {'m': {'requests': 1, 'output_tokens': 9, 'input_tokens': 2, 'cache_creation_input_tokens': 0, 'cache_read_input_tokens': 0}}
+
+
+@pytest.mark.parametrize(
+    ('who', 'command', 'code'),
+    [
+        ('functional-qa', 'git stash', 2),
+        ('functional-qa', 'echo x > src/probe.txt', 2),
+        ('functional-qa', 'mkdir -p .work/qa && echo ok > .work/qa/a.txt', 0),
+        (None, 'git stash', 0),
+        ('general-purpose', 'git stash', 0),
+        ('../roles', 'git stash', 0),
+    ],
+)
+def test_the_hook_of_the_project_holds_our_agents_and_nobody_else(roles, monkeypatch, who, command, code):
+    call = {'tool_name': 'Bash', 'tool_input': {'command': command}} | ({'agent_type': who} if who else {})
+    monkeypatch.setattr(sys, 'stdin', io.StringIO(json.dumps(call)))
+    assert team.guard() == code
+
+
+def test_the_hook_of_the_project_never_locks_out_the_main_session(monkeypatch):
+    monkeypatch.setattr(sys, 'stdin', io.StringIO('nonsense'))
+    assert team.guard() == 0
+    monkeypatch.setattr(sys, 'stdin', io.StringIO('{"agent_type": "code-reviewer" cut off'))
+    assert team.guard() == 2

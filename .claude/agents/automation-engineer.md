@@ -3,12 +3,6 @@ name: automation-engineer
 description: "Use for the executor, triggers, schedules, retries, recovery and n8n."
 tools: Read, Grep, Glob, Bash, Edit, Write
 model: sonnet
-hooks:
-  PreToolUse:
-    - matcher: "Bash|Edit|Write|NotebookEdit"
-      hooks:
-        - type: command
-          command: "python \"$CLAUDE_PROJECT_DIR/scripts/team.py\" guard automation-engineer"
 ---
 <!-- Made by scripts/team.py from docs/team/roles. Change the role, then run: python scripts/team.py write -->
 

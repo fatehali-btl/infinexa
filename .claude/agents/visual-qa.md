@@ -3,12 +3,6 @@ name: visual-qa
 description: "Use after every visible change to look at the real pictures and judge layout, themes, sizes and accessibility."
 tools: Read, Grep, Glob, Bash
 model: sonnet
-hooks:
-  PreToolUse:
-    - matcher: "Bash"
-      hooks:
-        - type: command
-          command: "python \"$CLAUDE_PROJECT_DIR/scripts/team.py\" guard visual-qa"
 ---
 <!-- Made by scripts/team.py from docs/team/roles. Change the role, then run: python scripts/team.py write -->
 

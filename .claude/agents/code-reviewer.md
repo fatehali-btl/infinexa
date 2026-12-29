@@ -3,12 +3,6 @@ name: code-reviewer
 description: "Use after every significant implementation, by somebody who did not write it. Reads the change and the code around it."
 tools: Read, Grep, Glob, Bash
 model: sonnet
-hooks:
-  PreToolUse:
-    - matcher: "Bash"
-      hooks:
-        - type: command
-          command: "python \"$CLAUDE_PROJECT_DIR/scripts/team.py\" guard code-reviewer"
 ---
 <!-- Made by scripts/team.py from docs/team/roles. Change the role, then run: python scripts/team.py write -->
 

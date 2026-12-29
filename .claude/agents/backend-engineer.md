@@ -3,12 +3,6 @@ name: backend-engineer
 description: "Use to build or repair routes, services and business rules in Python."
 tools: Read, Grep, Glob, Bash, Edit, Write
 model: sonnet
-hooks:
-  PreToolUse:
-    - matcher: "Bash|Edit|Write|NotebookEdit"
-      hooks:
-        - type: command
-          command: "python \"$CLAUDE_PROJECT_DIR/scripts/team.py\" guard backend-engineer"
 ---
 <!-- Made by scripts/team.py from docs/team/roles. Change the role, then run: python scripts/team.py write -->
 

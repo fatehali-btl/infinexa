@@ -3,12 +3,6 @@ name: functional-qa
 description: "Use after an implementation to check it against its criteria in the running program, apart from who wrote it. Does not change files of the product."
 tools: Read, Grep, Glob, Bash
 model: sonnet
-hooks:
-  PreToolUse:
-    - matcher: "Bash"
-      hooks:
-        - type: command
-          command: "python \"$CLAUDE_PROJECT_DIR/scripts/team.py\" guard functional-qa"
 ---
 <!-- Made by scripts/team.py from docs/team/roles. Change the role, then run: python scripts/team.py write -->
 

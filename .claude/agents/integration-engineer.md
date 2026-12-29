@@ -3,12 +3,6 @@ name: integration-engineer
 description: "Use for extensions, their SDK, MCP servers, connectors and the catalogue of capabilities."
 tools: Read, Grep, Glob, Bash, Edit, Write
 model: sonnet
-hooks:
-  PreToolUse:
-    - matcher: "Bash|Edit|Write|NotebookEdit"
-      hooks:
-        - type: command
-          command: "python \"$CLAUDE_PROJECT_DIR/scripts/team.py\" guard integration-engineer"
 ---
 <!-- Made by scripts/team.py from docs/team/roles. Change the role, then run: python scripts/team.py write -->
 

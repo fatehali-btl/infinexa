@@ -27,12 +27,12 @@ Stages that a change does not need are left out: [AGENT_ROUTING](AGENT_ROUTING.m
 
 1. The lead settles the contract between the parts first: names, types, routes, columns.
 2. `python scripts/team.py claim <role> <path> …` gives each writer its files. It refuses a file that another role has.
-3. The guard of each agent refuses every other file, also from the shell, and everything in Git. Agents that only review can write below `.work` alone.
+3. The guard refuses an agent every other file, also from the shell, and everything in Git. Agents that only review can write below `.work` alone.
 4. All work in one checkout, because the interface and the server are tested together. A worktree of its own is for work that may be thrown away. It begins at the pushed `main`, without what is not committed.
 5. While `check.py all` runs, nobody writes. Only one agent at a time runs browser tests or a full run.
 6. `release` when an agent is done. The lead reads the difference, joins it and runs the whole.
 
-The guard reads commands. It keeps an agent within its task and is no sandbox. It runs only when the trust of this very folder was accepted in Claude Code (BUG-097). Without that, nothing refuses anything: look at what an agent changed.
+The guard reads commands. It keeps an agent within its task and is no sandbox. It is a hook of the project in `.claude/settings.json`, which `team.py` writes. Look at what an agent changed all the same.
 
 ## Handing over
 

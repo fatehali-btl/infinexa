@@ -6,7 +6,7 @@
 
 **Decision.** Twenty roles are agents of Claude Code in `.claude/agents`, made by `scripts/team.py` from [docs/team/roles](../team/roles/). The main session leads, joins the work and is
 the only one that commits. A task calls the two to six roles that it needs. Whoever wrote a change is never its only reviewer. Two writers never have the same file: `team.py claim`
-refuses it, and a hook of each agent refuses writes outside of what it was given.
+refuses it, and a hook of the project (`.claude/settings.json`) refuses writes of an agent outside of what it was given. It was a hook of each agent file first; `claude -p` skips those (BUG-097).
 
 | Alternative | Why not |
 |---|---|

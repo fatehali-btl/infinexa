@@ -3,12 +3,6 @@ name: frontend-engineer
 description: "Use to build or repair the web interface in React and TypeScript."
 tools: Read, Grep, Glob, Bash, Edit, Write
 model: sonnet
-hooks:
-  PreToolUse:
-    - matcher: "Bash|Edit|Write|NotebookEdit"
-      hooks:
-        - type: command
-          command: "python \"$CLAUDE_PROJECT_DIR/scripts/team.py\" guard frontend-engineer"
 ---
 <!-- Made by scripts/team.py from docs/team/roles. Change the role, then run: python scripts/team.py write -->
 

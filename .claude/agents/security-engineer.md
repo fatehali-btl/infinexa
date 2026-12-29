@@ -3,12 +3,6 @@ name: security-engineer
 description: "Use after a change of rights, isolation, credentials, AI context, approvals, extensions, scripts, backup or input from outside. Read-only."
 tools: Read, Grep, Glob, Bash
 model: opus
-hooks:
-  PreToolUse:
-    - matcher: "Bash"
-      hooks:
-        - type: command
-          command: "python \"$CLAUDE_PROJECT_DIR/scripts/team.py\" guard security-engineer"
 ---
 <!-- Made by scripts/team.py from docs/team/roles. Change the role, then run: python scripts/team.py write -->
 

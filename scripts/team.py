@@ -7,7 +7,7 @@ python scripts/team.py for <file> …               the same for these files
 python scripts/team.py claim <role> <path> …      give a role files to write. Refused when another role has one of them
 python scripts/team.py release <role> | all       take them back
 python scripts/team.py claims                     who may write what at the moment
-python scripts/team.py guard <role>               asked by Claude Code before an agent uses a tool. Reads the call from the input
+python scripts/team.py guard                      asked by Claude Code before a tool is used. Reads from the input who calls what
 
 The guard keeps an honest agent within its task. It reads commands and is no sandbox: what an agent changed is looked at afterwards anyway.
 """
@@ -28,6 +28,7 @@ ROOT = rules.ROOT
 TEAM = ROOT / 'docs' / 'team'
 AGENTS = ROOT / '.claude' / 'agents'
 CLAIMS = ROOT / '.work' / 'team' / 'claims.json'
+SETTINGS = ROOT / '.claude' / 'settings.json'
 MADE = '<!-- Made by scripts/team.py from docs/team/roles. Change the role, then run: python scripts/team.py write -->'
 SECTIONS = ('Responsibilities', 'Expertise', 'Border', 'Needs before it starts', 'Delivers', 'Decides alone', 'Reviews', 'Accepted when', 'Hands over to')
 # What each kind of access means. Nobody but the main session commits, pushes or installs.
@@ -151,16 +152,19 @@ Your answer goes to the lead and not to the owner of the product.
 """
 
 
+def settings() -> str:
+    """The guard stands with the project and not in the file of each agent: hooks there are skipped by `claude -p` (BUG-097)."""
+    hook = {'type': 'command', 'command': 'python "$CLAUDE_PROJECT_DIR/scripts/team.py" guard'}
+    return json.dumps({'hooks': {'PreToolUse': [{'matcher': 'Bash|Edit|Write|NotebookEdit', 'hooks': [hook]}]}}, indent=2) + '\n'
+
+
 def agent(r: Role) -> str:
     names = ', '.join(f'`docs/engineering/{n}.md`' for n in r.rules)
     common = COMMON.format(title=r.title, access=ACCESS[r.access], rules=f'\nYour own rules: {names}.' if names else '')
-    hooks = ''
-    if r.access != 'read':
-        matcher = 'Bash|Edit|Write|NotebookEdit' if r.access == 'write' else 'Bash'
-        command = f'python \\"$CLAUDE_PROJECT_DIR/scripts/team.py\\" guard {r.name}'
-        hooks = f'hooks:\n  PreToolUse:\n    - matcher: "{matcher}"\n      hooks:\n        - type: command\n          command: "{command}"\n'
     body = re.sub(r'^## ', '### ', r.body.split('\n', 1)[1].strip(), flags=re.M).replace('](../../', '](docs/')
-    return f'---\nname: {r.name}\ndescription: {json.dumps(r.use)}\ntools: {TOOLS[r.access]}\nmodel: {r.model}\n{hooks}---\n{MADE}\n\n{common}\n## {r.title}\n\n{body}\n'
+    return (
+        f'---\nname: {r.name}\ndescription: {json.dumps(r.use)}\ntools: {TOOLS[r.access]}\nmodel: {r.model}\n---\n{MADE}\n\n{common}\n## {r.title}\n\n{body}\n'
+    )
 
 
 def cell(text: str) -> str:
@@ -189,7 +193,7 @@ def outputs(roles: list[Role]) -> dict[Path, str]:
         '| Paths | Owner |', '|---|---|', *(f'| {"<br>".join(f"`{p}`" for p in r.owns)} | {link(r)} |' for r in roles if r.owns),
     ]  # fmt: skip
     made = {TEAM / f'{name}.md': '\n'.join(text) + '\n' for name, text in (('TEAM_STRUCTURE', team), ('RESPONSIBILITIES', duties), ('OWNERSHIP', own))}
-    return made | {AGENTS / f'{r.name}.md': agent(r) for r in roles}
+    return made | {AGENTS / f'{r.name}.md': agent(r) for r in roles} | {SETTINGS: settings()}
 
 
 def problems(roles: list[Role]) -> list[str]:
@@ -592,10 +596,20 @@ def _git(given: list[str]) -> str:
     return '' if word in _BOTH_GIT and re.fullmatch(_BOTH_GIT[word], ' '.join(more)) else _LEAD
 
 
-def guard(name: str) -> int:
-    """2 refuses the call and tells the agent why. Whatever goes wrong here refuses as well."""
+def guard(name: str = '') -> int:
+    """2 refuses the call and tells the agent why. Whatever goes wrong here refuses as well.
+
+    Without a name it is the hook of the project, which every call goes through: the call itself names the agent. The main session and agents
+    that are none of ours pass."""
     try:
-        call = json.load(sys.stdin)
+        text = sys.stdin.read()
+        if not name and '"agent_type"' not in text:
+            return 0
+        call = json.loads(text)
+        if not name:
+            name = str(call.get('agent_type') or '')
+            if not re.fullmatch(r'[a-z-]+', name) or not (AGENTS / f'{name}.md').is_file():
+                return 0
         role = next(r for r in load() if r.name == name)
         why = refused(role, str(call['tool_name']), dict(call['tool_input']))
     except (Exception, SystemExit) as error:  # noqa: BLE001

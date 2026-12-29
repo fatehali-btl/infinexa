@@ -3,12 +3,6 @@ name: platform-engineer
 description: "Use for the background process, guard, operating system, files, programs and portability."
 tools: Read, Grep, Glob, Bash, Edit, Write
 model: sonnet
-hooks:
-  PreToolUse:
-    - matcher: "Bash|Edit|Write|NotebookEdit"
-      hooks:
-        - type: command
-          command: "python \"$CLAUDE_PROJECT_DIR/scripts/team.py\" guard platform-engineer"
 ---
 <!-- Made by scripts/team.py from docs/team/roles. Change the role, then run: python scripts/team.py write -->
 
