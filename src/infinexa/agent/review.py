@@ -27,7 +27,7 @@ def branches(folder: str) -> dict[str, Any]:
 def preview(step: Step, report: Callable[[object], None], stop: threading.Event | None = None) -> Status:
     """What a step would do, without doing it."""
     if step.over:
-        report(f'It runs for each row or file that is found, {step.most} at most. They are known only when the automation runs.')
+        report(f'It runs for each row, file or record that is found or starts it, {step.most} at most. They are known only when the automation runs.')
         return Status.PREVIEW
     if not CATALOGUE[step.capability].dry_run:
         report('This step cannot be tried without its effect. Its settings were checked.')

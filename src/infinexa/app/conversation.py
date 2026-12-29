@@ -24,8 +24,9 @@ from infinexa.app.context import Contexts, Known, branches
 from infinexa.app.services import when
 from infinexa.app.studio import Studio
 from infinexa.domain import apps, data
-from infinexa.domain.apps import App, BadApp, ChartBlock, ResultsBlock
+from infinexa.domain.apps import App, AppStep, BadApp, ChartBlock, ResultsBlock
 from infinexa.domain.capabilities import CATALOGUE
+from infinexa.domain.workflow import FROM_TRIGGER
 from infinexa.persistence.memories import Scope
 
 if TYPE_CHECKING:
@@ -323,7 +324,7 @@ class Conversation:
             return '\n'.join(lines)
         for step in made.app.steps:
             c = CATALOGUE[step.capability]
-            each = f' for each of the {(c.many or "items").lower()}' if step.each else f' for each one found, {step.most} at most' if step.over else ''
+            each = f' for each of the {(c.many or "items").lower()}' if step.each else _over(made.app, step)
             late = {'failure': ', only if something did not work', 'always': ', in any case'}.get(step.when, '')
             lines.append(f'- **{c.title}**{each}{late}. {c.summary}')
         with contextlib.suppress(BadApp, ValueError):
@@ -346,6 +347,12 @@ class Conversation:
             return 'The app is like that already, so I changed nothing.'
         # The interface shows the list itself, worked out from both definitions and not from what a model says.
         return 'I prepared this change. Look at it on the right, then apply it to keep it.'
+
+
+def _over(app: App, step: AppStep) -> str:
+    if step.over == FROM_TRIGGER and app.trigger.kind == 'record':
+        return ' with the record that starts it'
+    return f' for each one found, {step.most} at most' if step.over else ''
 
 
 def _last_line(text: str) -> str:

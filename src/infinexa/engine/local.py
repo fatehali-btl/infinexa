@@ -9,6 +9,7 @@ import logging
 import threading
 from collections.abc import Callable
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
+from typing import Any
 
 from infinexa.agent.executor import Executor
 from infinexa.domain.workflow import Owner, Step, Workflow
@@ -55,9 +56,9 @@ class LocalEngine:
     def running(self) -> bool:
         return any(t.is_alive() for t in tuple(self._threads))
 
-    def start(self, saved: Saved, reason: str, start_key: str, files: list[str], retry: str = '') -> str:
+    def start(self, saved: Saved, reason: str, start_key: str, files: list[str], retry: str = '', given: dict[str, Any] | None = None) -> str:
         workflow = self._executor.check_approval(saved.id, saved.version)
-        run = self._executor.runs.begin(saved.id, saved.version, workflow, reason, start_key, files=files, repeats=retry or None)
+        run = self._executor.runs.begin(saved.id, saved.version, workflow, reason, start_key, files=files, repeats=retry or None, given=given)
         thread = threading.Thread(target=self._work, args=(run, workflow, retry), name=f'run-{run[:8]}')
         # Steps start runs as well, so two may come at once.
         with self._lock:

@@ -12,7 +12,7 @@ from typing import Any
 from infinexa.ai.guide import paths, schedule
 from infinexa.domain.apps import App, BadApp, ChartBlock, Input, Plan, PlanStep, ResultsBlock, SummaryBlock, Tab, check, design, with_step, with_trigger
 from infinexa.domain.capabilities import CATALOGUE, Capability, Risk
-from infinexa.domain.workflow import FileTrigger, GitTrigger, HookTrigger, ManualTrigger, RunTrigger, ScheduleTrigger, SystemTrigger
+from infinexa.domain.workflow import FileTrigger, GitTrigger, HookTrigger, ManualTrigger, RecordTrigger, RunTrigger, ScheduleTrigger, SystemTrigger
 
 _COUNTED = 'one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen twenty'
 _NUMBERS = {w: n for n, w in enumerate(_COUNTED.split(), 1)}
@@ -117,6 +117,9 @@ _FOLLOWS = re.compile(
 _SIGN_IN = re.compile(
     r'\b(?:when(?:ever)?|after|once|every time|each time)\b[^.,;]*?'
     r'\b(?:(?:sign|log)(?:ged)? ?(?:in|on)|(?:computer|pc|laptop|windows) (?:starts?|boots?|is on))\b', re.IGNORECASE)  # fmt: skip
+_RECORDS = re.compile(
+    r'\b(?:when(?:ever)?|after|once|each time|every time)\b[^.,;]*?\b(?:records?|requests?|entry|entries|orders?|claims?)\b[^.,;]*?'
+    r'\b(?:added|created|entered|submitted|approved|rejected|reach(?:es|ed)?)\b[^.,;]*', re.IGNORECASE)  # fmt: skip
 _ASKED = re.compile(
     r'\b(?:when|if|whenever)\b[^.,;]*?\b(?:webhook|another program|other program|external (?:system|program))\b[^.,;]*', re.IGNORECASE)  # fmt: skip
 
@@ -138,6 +141,8 @@ def _event(text: str) -> tuple[Any, re.Match[str]] | None:
         return SystemTrigger(), m
     if m := _ASKED.search(text):
         return HookTrigger(), m
+    if m := _RECORDS.search(text):
+        return RecordTrigger(), m
     return None
 
 

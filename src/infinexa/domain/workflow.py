@@ -79,7 +79,19 @@ class SystemTrigger(_Strict):
     kind: Literal['system'] = 'system'
 
 
-type Trigger = Annotated[ManualTrigger | ScheduleTrigger | FileTrigger | RunTrigger | HookTrigger | GitTrigger | SystemTrigger, Field(discriminator='kind')]
+class RecordTrigger(_Strict):
+    """A record of an app that is new or reaches a state. Steps that run for the trigger get the values of this one record."""
+
+    kind: Literal['record'] = 'record'
+    app: str = ''
+    entity: str = ''
+    # Empty for a new record.
+    state: str = ''
+
+
+type Trigger = Annotated[
+    ManualTrigger | ScheduleTrigger | FileTrigger | RunTrigger | HookTrigger | GitTrigger | SystemTrigger | RecordTrigger, Field(discriminator='kind')
+]
 
 
 type When = Literal['success', 'failure', 'always', 'found', 'empty']

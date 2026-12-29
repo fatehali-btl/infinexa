@@ -12,8 +12,22 @@ from infinexa.agent.review import preview as preview_step
 from infinexa.app.agent_client import AgentClient
 from infinexa.app.assistant import Assistant
 from infinexa.domain import validation
+from infinexa.domain.apps import App
 from infinexa.domain.capabilities import CATALOGUE, OTHER_APP, SEVERITY, Risk
-from infinexa.domain.workflow import FROM_TRIGGER, FileTrigger, GitTrigger, HookTrigger, Owner, RunTrigger, ScheduleTrigger, Step, SystemTrigger, Workflow
+from infinexa.domain.data import DataModel
+from infinexa.domain.workflow import (
+    FROM_TRIGGER,
+    FileTrigger,
+    GitTrigger,
+    HookTrigger,
+    Owner,
+    RecordTrigger,
+    RunTrigger,
+    ScheduleTrigger,
+    Step,
+    SystemTrigger,
+    Workflow,
+)
 from infinexa.extensions.registry import Registry
 from infinexa.kernel import places
 from infinexa.kernel.link import HEADER, HOST, N8N_KEY, hook_key
@@ -21,6 +35,7 @@ from infinexa.kernel.vault import Vault
 from infinexa.persistence.conversations import Conversations
 from infinexa.persistence.database import FILE, Database
 from infinexa.persistence.memories import Memories
+from infinexa.persistence.record_starts import RecordStarts
 from infinexa.persistence.runs import Run, Runs, RunState, RunStep
 from infinexa.persistence.settings import Settings
 from infinexa.persistence.workflows import Saved, Workflows
@@ -41,9 +56,11 @@ class Review:
     inside: dict[str, list[tuple[str, str, str]]] = field(default_factory=dict)
 
 
-def _there(workflow: Workflow) -> dict | None:
-    """The files that are no event, noted now, because one can arrive before the scheduler looks for the first time."""
+def _there(workflow: Workflow, records: RecordStarts) -> dict | None:
+    """The files and records that are no event, noted now, because one can arrive before the scheduler looks for the first time."""
     t = workflow.trigger
+    if isinstance(t, RecordTrigger):
+        return {'entry': records.newest()}
     if isinstance(t, GitTrigger):
         try:
             return {'commit': head(t.folder, t.branch)}
@@ -58,6 +75,7 @@ class Services:
         self._database = self.database = Database(root / FILE)
         self.workflows, self.runs, self.settings = Workflows(self._database), Runs(self._database), Settings(self._database)
         self.conversations, self.memories = Conversations(self._database), Memories(self._database)
+        self.records = RecordStarts(self._database)
         self.vault = vault or places.vault(root)
         self.agent = AgentClient(root)
         self.registry = Registry(self._database, root, self.vault)
@@ -98,7 +116,16 @@ class Services:
             if capability:
                 lines.append((step.title or capability.title, self.settings_of(saved.workflow, step.id), capability.access))
         inside = {s.id: self._inside(s) for s in saved.workflow.steps if s.capability == OTHER_APP}
-        return Review(saved, self.risks(saved.workflow), lines, when(saved.workflow), self.problems(saved.workflow), inside)
+        return Review(saved, self.risks(saved.workflow), lines, self.when(saved.workflow), self.problems(saved.workflow), inside)
+
+    def when(self, workflow: Workflow) -> str:
+        """When it starts, with the names of what it waits for."""
+        if isinstance(workflow.trigger, RecordTrigger) and workflow.trigger.app:
+            try:
+                return f'When this happens: {self.records.source(workflow.trigger).happens(workflow.trigger)}'
+            except ValueError:
+                pass
+        return when(workflow)
 
     # Apps that run other apps.
 
@@ -129,6 +156,8 @@ class Services:
             giver = None if step.over == FROM_TRIGGER else workflow.step(step.over)
             source = (giver.title or CATALOGUE[giver.capability].title) if giver and giver.capability in CATALOGUE else 'the start'
             own = describe(workflow, ident)
+            if step.over == FROM_TRIGGER and isinstance(workflow.trigger, RecordTrigger):
+                return 'With the record that starts it' + (f': {own}' if own else '')
             return f'For each one found by “{source}”, {step.most} at most' + (f': {own}' if own else '')
         if step.capability != OTHER_APP:
             return describe(workflow, ident)
@@ -150,6 +179,11 @@ class Services:
     def problems(self, workflow: Workflow) -> list[validation.Problem]:
         """Everything that is wrong, also with the apps that its steps run."""
         found = validation.problems(workflow)
+        if isinstance(workflow.trigger, RecordTrigger) and workflow.trigger.app:
+            try:
+                self.records.check(workflow)
+            except ValueError as error:
+                found.append(validation.Problem(str(error), FROM_TRIGGER, 'record'))
         for step in workflow.steps:
             if step.capability != OTHER_APP or not step.params.get('app'):
                 continue
@@ -157,7 +191,8 @@ class Services:
             if other is None:
                 found.append(validation.Problem('The app to run no longer exists.', step.id, 'app'))
             elif any(FROM_TRIGGER in (s.files_from, s.over) for s in other.workflow.steps):
-                text = f'“{other.workflow.name}” works with the files that start it, so it cannot be a step.'
+                what = 'record that starts' if isinstance(other.workflow.trigger, RecordTrigger) else 'files that start'
+                text = f'“{other.workflow.name}” works with the {what} it, so it cannot be a step.'
                 found.append(validation.Problem(text, step.id, 'app'))
             elif self.changed(other):
                 found.append(validation.Problem(f'“{other.workflow.name}” has to be approved first.', step.id, 'app'))
@@ -215,7 +250,7 @@ class Services:
         self._validate(saved.workflow)
         self.no_circle(saved.workflow, saved.id)
         bound, risks = of_workflow(saved.workflow, self.workflows), [str(r) for r in review.risks]
-        self.workflows.approve(saved.id, saved.version, saved.workflow.behaviour(), bound, risks, _there(saved.workflow))
+        self.workflows.approve(saved.id, saved.version, saved.workflow.behaviour(), bound, risks, _there(saved.workflow, self.records))
         self._database.audit('Approved', f'{saved.workflow.name}, version {saved.version}')
         if saved.workflow.owner is Owner.N8N:
             try:
@@ -225,8 +260,11 @@ class Services:
                 raise
         return self.workflows.get(saved.id)
 
-    def no_circle(self, workflow: Workflow, ident: str) -> None:
-        """Apps that start each other in a circle would never stop, whether as a step or because one follows the other."""
+    def no_circle(self, workflow: Workflow, ident: str, keeps: tuple[str, DataModel | None] | None = None) -> None:
+        """Apps that start each other in a circle would never stop, whether as a step, because one follows the other or by the records that it adds.
+
+        keeps is an app with the records that it is about to have.
+        """
         flows = {s.id: s.workflow for s in self.workflows.all()} | {ident: workflow}
         if isinstance(workflow.trigger, RunTrigger) and workflow.trigger.workflow not in flows:
             raise ValueError('The app to follow no longer exists.')
@@ -236,6 +274,8 @@ class Services:
         for i, f in flows.items():
             if isinstance(f.trigger, RunTrigger) and f.trigger.workflow in starts:
                 starts[f.trigger.workflow].add(i)
+            if isinstance(f.trigger, RecordTrigger) and (maker := self._adds(f.trigger, keeps)) in starts:
+                starts[maker].add(i)
         look, seen = [ident], set()
         while look:
             for other in starts.get(look.pop(), set()):
@@ -244,6 +284,17 @@ class Services:
                 if other not in seen:
                     seen.add(other)
                     look.append(other)
+
+    def _adds(self, trigger: RecordTrigger, keeps: tuple[str, DataModel | None] | None) -> str:
+        """The automation whose results become the records that start something, or ''. Whatever people enter is no circle."""
+        rows = self._database.read(
+            'select a.workflow,v.definition from apps a join app_versions v on v.app=a.id and v.version=a.version where a.id=? and a.removed is null',
+            trigger.app,
+        )
+        if not rows or not rows[0]['workflow']:
+            return ''
+        model = keeps[1] if keeps and keeps[0] == trigger.app else App.model_validate_json(rows[0]['definition']).data
+        return rows[0]['workflow'] if model and any(f.entity == trigger.entity for f in model.feeds) else ''
 
     def new_hook_key(self, ident: str) -> dict[str, str]:
         """A fresh key for the program that starts this app. The earlier one stops working. It is shown once."""
@@ -286,7 +337,7 @@ class Services:
 
     def switch(self, ident: str, active: bool) -> None:
         saved = self.workflows.get(ident)
-        self.workflows.switch(ident, active, _there(saved.workflow) if active else None)
+        self.workflows.switch(ident, active, _there(saved.workflow, self.records) if active else None)
         if saved.workflow.owner is Owner.N8N:
             (self.agent.publish if active else self.agent.withdraw)(ident)
 
@@ -379,6 +430,8 @@ def when(workflow: Workflow) -> str:
         return {'success': 'After another app has worked', 'failure': 'After another app had a problem', 'any': 'After another app has finished'}[
             trigger.result
         ]
+    if isinstance(trigger, RecordTrigger):
+        return 'When a record reaches a state' if trigger.state else 'When a record is added'
     if isinstance(trigger, HookTrigger):
         return 'When another program on this computer asks for it'
     if isinstance(trigger, SystemTrigger):

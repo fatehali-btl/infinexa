@@ -619,6 +619,10 @@ def create(host: Host) -> FastAPI:
             for c in CATALOGUE.values()
         ]  # fmt: skip
 
+    @app.get('/api/record-starts')
+    def record_starts(who: Member = view) -> list:
+        return studio.record_starts(who.workspace)
+
     @app.post('/api/draft/edit')
     def edit_draft(body: Edit, who: Member = edit) -> dict:
         chosen = preferences.resolve(services.settings.get('preferences'), who.user, who.workspace)

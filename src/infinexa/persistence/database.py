@@ -124,6 +124,11 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
             started real, finished real, primary key(run, step, n))""",
         'alter table runs add column repeats text',
     ),
+    # The record that started a run, as it was then.
+    (
+        'alter table runs add column given text',
+        'create index events_in_order on record_events(app, id)',
+    ),
 )
 
 

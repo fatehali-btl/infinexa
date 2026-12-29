@@ -124,17 +124,23 @@ class Runs:
 
     def begin(
         self, ident: str, version: int, workflow: Workflow, reason: str, start_key: str, *, files: list[str] | None = None, external: str | None = None,
-        repeats: str | None = None,
+        repeats: str | None = None, given: dict[str, Any] | None = None,
     ) -> str:  # fmt: skip
-        """Open a run. Raises AlreadyStarted for a start_key that was used before, also after a restart."""
+        """Open a run. Raises AlreadyStarted for a start_key that was used before, also after a restart.
+
+        given is the record that started it. A run that repeats another one has the same.
+        """
         run = uuid.uuid4().hex
         with self._database.write() as c:
             if used := c.execute('select id from runs where start_key=?', (start_key,)).fetchone():
                 raise AlreadyStarted(used[0])
             if c.execute('select 1 from runs where workflow=? and finished is null', (ident,)).fetchone():
                 raise StillRunning('This automation is still running.')
+            kept = _kept(given) if given else None
+            if repeats:
+                kept = c.execute('select given from runs where id=?', (repeats,)).fetchone()[0]
             c.execute(
-                'insert into runs(id,workflow,version,owner,reason,start_key,external,state,started,files,repeats) values(?,?,?,?,?,?,?,?,?,?,?)',
+                'insert into runs(id,workflow,version,owner,reason,start_key,external,state,started,files,repeats,given) values(?,?,?,?,?,?,?,?,?,?,?,?)',
                 (
                     run,
                     ident,
@@ -147,6 +153,7 @@ class Runs:
                     time.time(),
                     json.dumps(files or []),
                     repeats,
+                    kept,
                 ),
             )
             c.executemany(
@@ -222,6 +229,11 @@ class Runs:
             row = RunRow(r[1], r[2], json.loads(r[3]), Status(r[4]), r[5], json.loads(r[6]), r[7], r[8], json.loads(r[9]))
             found.setdefault(r[0], []).append(row)
         return found
+
+    def given(self, run: str) -> dict[str, Any] | None:
+        """The name and the values of the record that started it."""
+        rows = self._database.read('select given from runs where id=?', run)
+        return json.loads(rows[0][0]) if rows and rows[0][0] else None
 
     def earlier(self, run: str) -> Iterator[str]:
         """The run that this one repeats, the one that that one repeated, and so on."""

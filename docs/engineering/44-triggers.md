@@ -5,7 +5,7 @@ paths:
   - "src/infinexa/domain/workflow.py"
   - "src/infinexa/agent/server.py"
 checks:
-  - python scripts/quiet.py python -m pytest tests/test_starts.py tests/test_scheduling.py -n 6 -q
+  - python scripts/quiet.py python -m pytest tests/test_starts.py tests/test_record_starts.py tests/test_scheduling.py -n 6 -q
 ---
 # What starts an app
 
@@ -17,8 +17,10 @@ One event starts one run, and only of an approved app.
 
 - A new kind is one model in `domain/workflow.py`, one watcher or caller, and one line in the start chooser.
 - Every start has a key that is unique for good, so that the same event cannot start twice.
-- Circles of apps that start each other, by following or as a step, are refused when saving.
+- Circles of apps that start each other, by following, as a step or by the records that one adds, are refused when saving.
 - What happened while the computer was off follows the choice of the person, and is never made up for silently.
+- A start by a record uses the number of the entry in the history of the records as its key, and hands on the values of that one record.
+  Whose records can start an app is limited to what its author may see.
 
 ## Recommended
 

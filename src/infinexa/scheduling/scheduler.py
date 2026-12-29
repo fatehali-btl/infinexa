@@ -8,11 +8,13 @@ import contextlib
 import logging
 import time
 from collections.abc import Callable
+from typing import Any
 
-from infinexa.domain.workflow import FileTrigger, GitTrigger, Owner, RunTrigger, ScheduleTrigger, SystemTrigger
+from infinexa.domain.workflow import FileTrigger, GitTrigger, Owner, RecordTrigger, RunTrigger, ScheduleTrigger, SystemTrigger
 from infinexa.engine.port import Engine
 from infinexa.kernel.encoding import digest, encode
-from infinexa.persistence.runs import AlreadyStarted
+from infinexa.persistence.record_starts import MOST, RecordStarts
+from infinexa.persistence.runs import AlreadyStarted, StillRunning
 from infinexa.persistence.settings import Settings
 from infinexa.persistence.workflows import Saved, Workflows
 from infinexa.scheduling import calendar
@@ -37,10 +39,11 @@ class Scheduler:
         *,
         head: Callable[[str, str], str] | None = None,
         signed_in: Callable[[], float] | None = None,
+        records: RecordStarts | None = None,
     ):
         """head gives the newest commit of a branch, signed_in the time at which the person came to this computer."""
         self._workflows, self._settings, self._engines, self._clock = workflows, settings, engines, clock
-        self._head, self._signed_in = head, signed_in
+        self._head, self._signed_in, self._records = head, signed_in, records
         self._looked: dict[str, float] = {}
         self._watches: dict[str, tuple[tuple[int, float], Watch]] = {}
 
@@ -61,6 +64,8 @@ class Scheduler:
                         self._commits(saved, trigger, self._head)
                     elif isinstance(trigger, SystemTrigger) and self._signed_in:
                         self._sign_in(saved, self._signed_in())
+                    elif isinstance(trigger, RecordTrigger) and self._records:
+                        self._recorded(saved, trigger, self._records)
                 except (ValueError, OSError) as error:
                     self._problem(saved.id, str(error))
                 except Exception:
@@ -92,9 +97,9 @@ class Scheduler:
         self._workflows.set_cursor(saved.id, planned)
         self._problem(saved.id, '')
 
-    def _begin(self, saved: Saved, reason: str, key: str, files: list[str]) -> None:
+    def _begin(self, saved: Saved, reason: str, key: str, files: list[str], given: dict[str, Any] | None = None) -> None:
         with contextlib.suppress(AlreadyStarted):
-            self._engines[saved.workflow.owner].start(saved, reason, key, files)
+            self._engines[saved.workflow.owner].start(saved, reason, key, files, '', given)
         self._problem(saved.id, '')
 
     def _runs(self, saved: Saved, trigger: RunTrigger) -> None:
@@ -128,6 +133,32 @@ class Scheduler:
         if at > since:
             self._begin(saved, 'After you signed in', f'system:{saved.id}:{at:.0f}', [])
             self._workflows.set_cursor(saved.id, max(at, self._clock()))
+
+    def _recorded(self, saved: Saved, trigger: RecordTrigger, records: RecordStarts) -> None:
+        """One run for each record, one after the other. The key holds the number of the entry, so a loss between the two writes starts nothing twice."""
+        _, handled = self._workflows.watching(saved.id)
+        if handled is None:
+            # What was there at the first look is no event.
+            self._workflows.set_handled(saved.id, {'entry': records.newest()})
+            return
+        done = handled.get('entry', 0)
+        # Asked every second, so the records are read only when something is new and it could start.
+        if (newest := records.newest()) <= done or self._workflows.busy(saved.id):
+            return
+        source = records.check(saved.workflow)
+        assert source  # noqa: S101 - the trigger is one of a record
+        entries = records.since(trigger, source, done)
+        for number, event in entries:
+            if event:
+                given = {'title': event.title, 'values': event.values}
+                try:
+                    self._begin(saved, source.happens(trigger), f'record:{saved.id}:{number}', [], given)
+                except StillRunning:
+                    return  # The next one waits for its turn.
+                self._workflows.set_handled(saved.id, {'entry': number})
+        # When nothing was left out, the rest up to the newest one belongs to other apps.
+        self._workflows.set_handled(saved.id, {'entry': newest if len(entries) < MOST else entries[-1][0]})
+        self._problem(saved.id, '')
 
     def _files_starting(self, ident: str, state: dict | None) -> None:
         others = {k: v for k, v in self._settings.get('files_starting').items() if k != ident}

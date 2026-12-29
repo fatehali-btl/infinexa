@@ -19,7 +19,7 @@ from infinexa.agent.review import parameters, preview
 from infinexa.agent.task import Task
 from infinexa.domain.capabilities import CATALOGUE, OTHER_APP, UNAVAILABLE
 from infinexa.domain.validation import MENTION, ROW
-from infinexa.domain.workflow import FROM_TRIGGER, FileTrigger, Owner, Step, Workflow
+from infinexa.domain.workflow import FROM_TRIGGER, FileTrigger, Owner, RecordTrigger, Step, Workflow
 from infinexa.engine.port import Engine
 from infinexa.kernel.encoding import encode
 from infinexa.kernel.outcomes import Outcome, Skip
@@ -234,7 +234,8 @@ class Executor:
             note(f'{len(found)} were found, and this step may run for {step.most} at most. Nothing was done.')
             return Status.FAILED, [], {NUMBER: len(found)}
         if not found:
-            note('Nothing was found, so there was nothing to do.')
+            record = step.over == FROM_TRIGGER and isinstance(job.workflow.trigger, RecordTrigger)
+            note('No record started this run, so there was nothing to do.' if record else 'Nothing was found, so there was nothing to do.')
             return Status.COMPLETED, [], {}
         before = self._done_before(run, step.id)
         # Compared as they are kept, so that something left out of the history does not look like another row.
@@ -275,6 +276,9 @@ class Executor:
 
     def _found(self, job: '_Job') -> list['Found']:
         run, over = job.record.id, job.step.over
+        if over == FROM_TRIGGER and isinstance(job.workflow.trigger, RecordTrigger):
+            given = self.runs.given(run)
+            return [Found(1, given['values'], '', given['title'])] if given else []
         if over == FROM_TRIGGER:
             return [Found.of_file(n, name) for n, name in enumerate(job.record.files, 1)]
         giver, result = job.workflow.step(over), self.runs.step(run, over)

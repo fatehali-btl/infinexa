@@ -1,6 +1,6 @@
 # Next steps
 
-Without waiting for anybody: TASK-308 (steps that are started by a record), then TASK-309, in the [backlog](../sdlc/BACKLOG.md).
+Without waiting for anybody: TASK-309 (preferences and a schedule view of one project), then TASK-310, in the [backlog](../sdlc/BACKLOG.md).
 The order of everything is in the [ROADMAP](../sdlc/ROADMAP.md). These wait for a person or a decision:
 
 0. The owner names publisher, website and support for `brand.json`, if there are any.

@@ -1,7 +1,7 @@
 """What the application needs from an engine. Nothing outside engine/ knows more about one."""
 
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Any, Protocol
 
 from infinexa.persistence.workflows import Saved
 
@@ -31,8 +31,8 @@ class Engine(Protocol):
         """Take care that nothing starts by itself any more."""
         ...
 
-    def start(self, saved: Saved, reason: str, start_key: str, files: list[str], retry: str = '') -> str:
-        """Start an approved workflow and return its run. retry is an earlier run whose good results are taken over."""
+    def start(self, saved: Saved, reason: str, start_key: str, files: list[str], retry: str = '', given: dict[str, Any] | None = None) -> str:
+        """Start an approved workflow and return its run. retry is an earlier run whose good results are taken over. given is the record that starts it."""
         ...
 
     def cancel(self, run: str) -> None: ...

@@ -140,4 +140,10 @@ Older words of a long chat (TASK-307), on the working tree after `81b899f`:
 | `check.py all` | Passed: 559 Python, 89 browser, types, style, rules, web units. A run before had one browser test fail (`streaming.spec.ts`): it pressed Enter before the answer was complete. The test waits now |
 | A real model with such a chat | Not tried |
 
+An app started by a record (TASK-308, first part), on the working tree after `0d04324`:
+
+| Check | Result |
+|---|---|
+| `check.py all` | 577 of 578 Python and 90 of 91 browser tests passed; types, style, rules and web units passed. The first failure was a sentence that this change had made less exact, and it is exact again. The second was a fault of the stand-in for a model (BUG-074). Afterwards `test_other_app.py`, `test_record_starts.py` and the Stop tests, six times each, passed. The rest was not run again |
+
 **Not tried:** a live AI with the changed prompt (memory and project), real business accounts, a second computer, and everything in [INTERACTIVE](INTERACTIVE.md).

@@ -22,6 +22,7 @@ from infinexa.domain.workflow import (
     GitTrigger,
     HookTrigger,
     ManualTrigger,
+    RecordTrigger,
     RunTrigger,
     ScheduleTrigger,
     Step,
@@ -41,7 +42,23 @@ USUAL_MOST = 50
 _NAME = re.compile(r'[a-z][A-Za-z0-9_]{0,39}')
 
 type FieldKind = Literal[
-    'text', 'long_text', 'code', 'folder', 'app', 'program', 'files', 'pattern', 'branch', 'number', 'flag', 'choice', 'url', 'table', 'schedule', 'automation'
+    'text',
+    'long_text',
+    'code',
+    'folder',
+    'app',
+    'program',
+    'files',
+    'pattern',
+    'branch',
+    'number',
+    'flag',
+    'choice',
+    'url',
+    'table',
+    'schedule',
+    'automation',
+    'record',
 ]
 
 
@@ -105,12 +122,13 @@ class AppStep(_Strict):
 
 
 class AppTrigger(_Strict):
-    kind: Literal['manual', 'schedule', 'file', 'run', 'hook', 'git', 'system'] = 'manual'
-    # The inputs that hold the schedule, the folder, the branch or the app to follow.
+    kind: Literal['manual', 'schedule', 'file', 'run', 'hook', 'git', 'system', 'record'] = 'manual'
+    # The inputs that hold the schedule, the folder, the branch, the app to follow or the records.
     schedule: str = ''
     folder: str = ''
     branch: str = ''
     follows: str = ''
+    record: str = ''
     pattern: str = '*'
     event: Literal['New file', 'Changed file', 'Renamed file', 'Deleted file'] = 'New file'
     result: Literal['success', 'failure', 'any'] = 'success'
@@ -227,6 +245,8 @@ def check(app: App) -> None:
         wrong.append('the trigger needs an input of the kind branch')
     if app.trigger.kind == 'run' and _kind(app, app.trigger.follows) != 'automation':
         wrong.append('the trigger needs an input of the kind automation')
+    if app.trigger.kind == 'record' and _kind(app, app.trigger.record) != 'record':
+        wrong.append('the trigger needs an input of the kind record')
     for step in app.steps:
         wrong += _check_step(app, step)
     known = {o.name for s in app.steps if s.capability in CATALOGUE for o in CATALOGUE[s.capability].outputs}
@@ -380,11 +400,19 @@ def _trigger(app: App, values: dict[str, Any]) -> Any:
         return GitTrigger(folder=str(values.get(app.trigger.folder) or ''), branch=str(values.get(app.trigger.branch) or ''))
     if app.trigger.kind == 'run':
         return RunTrigger(workflow=str(values.get(app.trigger.follows) or ''), result=app.trigger.result)
+    if app.trigger.kind == 'record':
+        return record_start(values.get(app.trigger.record))
     if app.trigger.kind == 'hook':
         return HookTrigger()
     if app.trigger.kind == 'system':
         return SystemTrigger()
     return ManualTrigger()
+
+
+def record_start(value: Any) -> RecordTrigger:
+    """The choice is kept as one text: the app, what it keeps and the state, which is empty for a new record."""
+    app, entity, state = [*str(value or '').split('/', 2), '', '', ''][:3]
+    return RecordTrigger(app=app, entity=entity, state=state)
 
 
 class Gap(_Strict):
@@ -661,7 +689,7 @@ def _chart_title(app: App, value: str) -> str:
 
 
 def trigger_inputs(trigger: AppTrigger) -> list[str]:
-    return [n for n in (trigger.schedule, trigger.follows, trigger.folder, trigger.branch) if n]
+    return [n for n in (trigger.schedule, trigger.follows, trigger.record, trigger.folder, trigger.branch) if n]
 
 
 def _starts(trigger: Any) -> tuple[AppTrigger, list[Input], dict[str, Any]]:
@@ -675,12 +703,16 @@ def _starts(trigger: Any) -> tuple[AppTrigger, list[Input], dict[str, Any]]:
     if isinstance(trigger, RunTrigger):
         inputs = [Input(name='follows', label='App to follow', kind='automation', required=True)]
         return AppTrigger(kind='run', follows='follows', result=trigger.result), inputs, {'follows': trigger.workflow}
+    if isinstance(trigger, RecordTrigger):
+        inputs = [Input(name='records', label='What starts it', kind='record', required=True)]
+        chosen = f'{trigger.app}/{trigger.entity}/{trigger.state}' if trigger.app else ''
+        return AppTrigger(kind='record', record='records'), inputs, {'records': chosen}
     return AppTrigger(kind=trigger.kind), [], {}
 
 
 STARTS: dict[str, Any] = {
     'manual': ManualTrigger(), 'schedule': ScheduleTrigger(cron='0 9 * * *'), 'file': FileTrigger(folder=''), 'run': RunTrigger(), 'hook': HookTrigger(),
-    'git': GitTrigger(), 'system': SystemTrigger(),
+    'git': GitTrigger(), 'system': SystemTrigger(), 'record': RecordTrigger(),
 }  # fmt: skip
 
 
@@ -688,6 +720,8 @@ def with_trigger(app: App, values: dict[str, Any], start: Any) -> tuple[App, dic
     """The same application with another start. The settings of the old one go, those of the new one come."""
     if any(s.files_from == FROM_TRIGGER for s in app.steps) and not (isinstance(start, FileTrigger) and start.event != 'Deleted file'):
         raise BadApp('A step works with the files that arrive, so this app has to start with a file.')
+    if app.trigger.kind == 'record' and start.kind != 'record' and any(s.over == FROM_TRIGGER for s in app.steps):
+        raise BadApp('A step uses the values of the record that starts this app. Change that step first.')
     old = set(trigger_inputs(app.trigger))
     used = {v.input for s in app.steps for v in s.params.values() if isinstance(v, FromInput)}
     kept = tuple(i for i in app.inputs if i.name not in old - used)
@@ -786,7 +820,7 @@ def with_setting(app: App, values: dict[str, Any], step: str, param: str) -> tup
 
 
 # What names a place or somebody, also in the middle of a text.
-_PERSONAL_KINDS = frozenset({'folder', 'app', 'files', 'program', 'url', 'automation', 'table'})
+_PERSONAL_KINDS = frozenset({'folder', 'app', 'files', 'program', 'url', 'automation', 'table', 'record'})
 _PERSONAL = re.compile(r'(?<![A-Za-z])[A-Za-z]:[\\/]|\\\\\w|https?://|\w@\w')
 
 

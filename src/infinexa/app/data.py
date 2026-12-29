@@ -9,7 +9,7 @@ import hashlib
 import io
 import sqlite3
 import zipfile
-from collections.abc import Callable, Iterator, Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import replace
 from typing import Any
 
@@ -21,6 +21,7 @@ from infinexa.domain.validation import ROW
 from infinexa.persistence.apps import SavedApp
 from infinexa.persistence.database import Database
 from infinexa.persistence.people import Member, People
+from infinexa.persistence.record_views import Snapshot, shown
 from infinexa.persistence.records import Record, Records
 from infinexa.persistence.runs import TAKEN_OVER, RunRow, RunStep
 
@@ -31,65 +32,6 @@ MOST_BALANCES = 2000
 ACTS = ('view', 'create', 'edit', 'delete')
 # How much of a date names the period of a balance.
 _SPAN = {'all': 0, 'year': 4, 'month': 7}
-
-
-class Snapshot:
-    """The records of one app at one moment, with their links followed and calculated fields worked out."""
-
-    def __init__(self, model: DataModel, records: list[Record]):
-        self.model = model
-        self.records = {r.id: r for r in records if model.entity(r.entity)}
-
-    def of(self, entity: str) -> list[Record]:
-        return [r for r in self.records.values() if r.entity == entity]
-
-    def view(self, record: Record) -> 'Row':
-        return Row(self, record)
-
-    def linked(self, field: Field, value: Any) -> Record | None:
-        found = self.records.get(value) if isinstance(value, str) else None
-        return found if found and found.entity == field.to else None
-
-    def title(self, record: Record | None) -> str:
-        if record is None:
-            return ''
-        entity = self.model.entity(record.entity)
-        assert entity  # noqa: S101 - only records of known entities are kept
-        field = entity.field(entity.title)
-        value = self.view(record).get(entity.title)
-        if field and field.kind == 'link':
-            value = self.title(self.linked(field, record.data.get(field.name)))
-        return str(value) if value not in (None, '') else '(no name)'
-
-
-class Row(Mapping):
-    """A record as formulas see it: a link is the linked record."""
-
-    def __init__(self, snapshot: Snapshot, record: Record):
-        self._snapshot, self._record = snapshot, record
-        self._entity = snapshot.model.entity(record.entity)
-
-    def __getitem__(self, name: str) -> Any:
-        if name == 'status' and self._entity and self._entity.flow:
-            return self._record.status
-        field = self._entity.field(name) if self._entity else None
-        if field is None:
-            raise KeyError(name)
-        if field.formula:
-            return formula.value(field.formula, self)
-        value = self._record.data.get(name)
-        if field.kind == 'link':
-            found = self._snapshot.linked(field, value)
-            return self._snapshot.view(found) if found else None
-        if field.kind == 'flag':
-            return bool(value)
-        return value
-
-    def __iter__(self) -> Iterator[str]:
-        return iter([f.name for f in self._entity.fields] if self._entity else [])
-
-    def __len__(self) -> int:
-        return len(self._entity.fields) if self._entity else 0
 
 
 class Who:
@@ -239,26 +181,13 @@ class DataApps:
         }
         return {'rows': found[:MOST_SHOWN], 'total': len(found), 'options': options}
 
-    def _text(self, snapshot: Snapshot, field: Field, value: Any, record: Record, people: dict[str, str]) -> str:
-        if value in (None, ''):
-            return ''
-        if field.kind == 'link':
-            return snapshot.title(snapshot.linked(field, record.data.get(field.name)))
-        if field.kind == 'person':
-            return people.get(value, 'Somebody who has left')
-        if isinstance(value, bool):
-            return 'Yes' if value else 'No'
-        if isinstance(value, float):
-            return f'{value:.2f}'.rstrip('0').rstrip('.')
-        return str(value)
-
     def _shown(self, snapshot: Snapshot, who: Who, entity: Entity, record: Record, people: dict[str, str]) -> dict[str, Any]:
         view = snapshot.view(record)
         values = {f.name: record.data.get(f.name) if f.kind == 'link' else view.get(f.name) for f in entity.fields}
         state = next((s.label for s in entity.flow.states if s.name == record.status), '') if entity.flow else ''
         return {
             'id': record.id, 'revision': record.revision, 'status': record.status, 'state': state, 'values': values,
-            'texts': {f.name: self._text(snapshot, f, values[f.name], record, people) for f in entity.fields},
+            'texts': {f.name: shown(snapshot, f, values[f.name], record, people) for f in entity.fields},
             'moves': [{'name': m.name, 'label': m.label} for m in who.moves(record)],
             'edit': who.may(record, 'edit') and who.open(record),
             'delete': who.may(record, 'delete') and (who.manages or who.open(record)),
@@ -533,7 +462,7 @@ class DataApps:
         value = record.data.get(head) if field.kind == 'link' else snapshot.view(record).get(head)
         if part:
             return str(value or '')[: 7 if part == 'month' else 4] or '(none)'
-        return self._text(snapshot, field, value, record, people) or '(none)'
+        return shown(snapshot, field, value, record, people) or '(none)'
 
     def report(self, saved: SavedApp, member: Member, name: str) -> dict[str, Any]:
         self.collect(saved)

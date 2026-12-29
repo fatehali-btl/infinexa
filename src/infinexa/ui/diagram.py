@@ -146,7 +146,7 @@ class Diagram(QGraphicsView):
             scene.removeItem(item)
         at = places(workflow)
         symbols = {'manual': 'play', 'schedule': 'calendar', 'file': 'files'}
-        self.nodes = {FROM_TRIGGER: Node(FROM_TRIGGER, 'Start', when(workflow), symbols[workflow.trigger.kind])}
+        self.nodes = {FROM_TRIGGER: Node(FROM_TRIGGER, 'Start', when(workflow), symbols.get(workflow.trigger.kind, 'play'))}
         for step in workflow.steps:
             made = CATALOGUE[step.capability]
             self.nodes[step.id] = Node(step.id, step.title or made.title, made.title if step.title else made.summary, made.icon)

@@ -2,6 +2,7 @@
 
 ## 0.6, being made
 
+- **An app can start when a record is added or reaches a state**, such as an approved request. It starts once for each record, one after the other, and its steps can use the values of the record. What happened while the program was closed or paused follows; what happened while the app was off does not.
 - **Long chats remember more.** What you wrote more than 20 messages ago still reaches the assistant, in short, and the answer says so.
 - **Make a backup** under Settings, System: one file with apps, chats, projects, records, extensions and history. It is put back into a data folder where nothing was made yet. Keys, passwords and addresses are asked for again, automations are off, and each app needs approval again. The file is not encrypted.
 - The owner of the computer can set a new password for another person.

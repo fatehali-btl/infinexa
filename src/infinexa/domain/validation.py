@@ -7,7 +7,7 @@ from typing import Any
 from urllib.parse import urlsplit
 
 from infinexa.domain.capabilities import CATALOGUE, OTHER_APP, SEVERITY, UNAVAILABLE, Capability, Param, Risk
-from infinexa.domain.workflow import FROM_TRIGGER, FileTrigger, GitTrigger, Owner, RunTrigger, ScheduleTrigger, Step, Workflow
+from infinexa.domain.workflow import FROM_TRIGGER, FileTrigger, GitTrigger, Owner, RecordTrigger, RunTrigger, ScheduleTrigger, Step, Workflow
 from infinexa.kernel.redaction import clean
 from infinexa.scheduling import calendar
 
@@ -89,6 +89,8 @@ def _trigger(workflow: Workflow, check_resources: bool) -> list[Problem]:
             return [Problem(str(error), FROM_TRIGGER, 'cron')]
     if isinstance(trigger, RunTrigger) and not trigger.workflow:
         return [Problem('Choose the app to follow.', FROM_TRIGGER, 'workflow', missing=True)]
+    if isinstance(trigger, RecordTrigger) and not (trigger.app and trigger.entity):
+        return [Problem('Choose the records that start this app.', FROM_TRIGGER, 'record', missing=True)]
     if isinstance(trigger, GitTrigger):
         if not trigger.folder:
             return [Problem('Choose the repository to watch.', FROM_TRIGGER, 'folder', missing=True)]
@@ -192,7 +194,9 @@ def _over(workflow: Workflow, step: Step, capability: Capability) -> list[Proble
     if step.over != FROM_TRIGGER and step.over not in step.after:
         return [Problem('A step can run for each row only of the step it follows.', step.id, 'over')]
     names = values_of(workflow, step.over)
-    if not names:
+    # What a record has is known only with the app that keeps it (persistence/record_starts.py).
+    record = step.over == FROM_TRIGGER and isinstance(workflow.trigger, RecordTrigger)
+    if not names and not record:
         return [Problem('This step does not find rows or files, so nothing can run for each of them.', step.id, 'over')]
     found = []
     if not step.most:
@@ -200,9 +204,11 @@ def _over(workflow: Workflow, step: Step, capability: Capability) -> list[Proble
     if capability.needs_files and not hands_files(workflow, step.over):
         found.append(Problem(f'{capability.title} needs files, and these rows are no files.', step.id, 'over'))
     used = {n for v in step.params.values() if isinstance(v, str) for n in ROW.findall(v)}
-    if not used and not capability.needs_files:
+    if record and not used:
+        found.append(Problem(f'{capability.title} uses no value of the record. Insert one, or let it run once for everything.', step.id, 'over'))
+    elif not used and not capability.needs_files:
         found.append(Problem(f'{capability.title} would do the same for each row. Use a value of the row, for example [[row.{min(names)}]].', step.id, 'over'))
-    found += [Problem(f'{capability.title}: a row has no “{n}”. It has: {", ".join(sorted(names))}.', step.id) for n in sorted(used - names)]
+    found += [Problem(f'{capability.title}: a row has no “{n}”. It has: {", ".join(sorted(names))}.', step.id) for n in sorted(used - names) if not record]
     return found
 
 

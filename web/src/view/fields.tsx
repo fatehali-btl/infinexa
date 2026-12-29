@@ -9,7 +9,7 @@ import { get } from '../api';
 import { Soft } from '../parts';
 import { cronOf, DAYS, simple, type Simple } from '../schedule';
 import { useData, useStudio } from '../studio';
-import type { AppCard, Column, Input as InputSpec, Json, Schedule, Values } from '../types';
+import type { AppCard, Column, Input as InputSpec, Json, RecordStart, Schedule, Values } from '../types';
 
 const useStyles = makeStyles({
   // As many fields beside each other as can be read well. Tables, schedules and long texts keep the whole line.
@@ -103,6 +103,26 @@ function AppChoice({ value, label, onChange, disabled }: { value: string; label:
   return <Select value={value} aria-label={label} disabled={disabled} onChange={(_, d) => onChange(d.value)}><option value="">Choose an app</option>{all.map((a) => <option key={a.id} value={a.workflow_id}>{a.name}</option>)}</Select>;
 }
 
+/** Which records start the app: new ones of a kind, or those that reach a state. The value is app/kind/state. */
+function RecordChoice({ value, label, onChange, disabled }: { value: string; label: string; onChange: (v: string) => void; disabled?: boolean }) {
+  const { data } = useData<RecordStart[]>('record-starts');
+  const all = (data ?? []).map((r) => ({ app: r.app, name: r.name, choices: [
+    [`${r.app}/${r.entity}/`, `New ${r.label.toLowerCase()}`], ...r.states.map((s) => [`${r.app}/${r.entity}/${s.name}`, `${r.label} is “${s.label}”`]),
+  ] as [string, string][] }));
+  const apps = [...new Map(all.map((r) => [r.app, r.name]))];
+  const gone = !!value && !!data && !all.some((r) => r.choices.some(([v]) => v === value));
+  return (
+    <>
+      <Select value={value} aria-label={label} disabled={disabled} onChange={(_, d) => onChange(d.value)}>
+        <option value="">Choose what happens</option>
+        {gone && <option value={value}>Something that is no longer there</option>}
+        {apps.map(([id, name]) => <optgroup key={id} label={name}>{all.filter((r) => r.app === id).flatMap((r) => r.choices).map(([v, l]) => <option key={v} value={v}>{l}</option>)}</optgroup>)}
+      </Select>
+      {data?.length === 0 && <Soft>No app here keeps records yet.</Soft>}
+    </>
+  );
+}
+
 /** The control alone, for a form or a cell of a table. folder is the folder of the same row or form. */
 export function Editor({ spec, value, folder, onChange, disabled }: { spec: Column; value: Json; folder: string; onChange: (v: Json) => void; disabled?: boolean }) {
   const s = useStyles();
@@ -124,6 +144,8 @@ export function Editor({ spec, value, folder, onChange, disabled }: { spec: Colu
       return <Textarea value={text} disabled={disabled} rows={4} resize="vertical" onChange={(_, d) => onChange(d.value)} aria-label={spec.label} style={{ width: '100%' }} />;
     case 'automation':
       return <AppChoice value={text} label={spec.label} onChange={onChange} disabled={disabled} />;
+    case 'record':
+      return <RecordChoice value={text} label={spec.label} onChange={onChange} disabled={disabled} />;
     case 'branch':
       return <BranchBox value={text} folder={folder} label={spec.label} remote={/from|with|source/i.test(spec.label + spec.name)} onChange={onChange} disabled={disabled} />;
     case 'folder':

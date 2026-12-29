@@ -24,7 +24,7 @@ from infinexa.ai.providers import Provider, Stop, Turn
 from infinexa.domain import validation
 from infinexa.domain.apps import App
 from infinexa.domain.capabilities import CATALOGUE, Capability, relevant
-from infinexa.domain.workflow import FileTrigger, GitTrigger, Owner, RunTrigger, Workflow
+from infinexa.domain.workflow import FileTrigger, GitTrigger, Owner, RecordTrigger, RunTrigger, Workflow
 
 # LangChain can send every conversation to its own service when these are set somewhere on the computer.
 for _name in ('LANGSMITH_TRACING', 'LANGCHAIN_TRACING_V2', 'LANGSMITH_TRACING_V2', 'LANGCHAIN_TRACING'):
@@ -165,7 +165,8 @@ Rules for the block:
 - trigger is {{"kind": "manual"}}, {{"kind": "schedule", "cron": minute hour day month weekday, Sunday is 0}} or
   {{"kind": "file", "folder": "...", "pattern": "*.xlsx", "event": "New file", "Changed file", "Renamed file" or "Deleted file"}},
   {{"kind": "git", "folder": "...", "branch": "main"}} for a new commit, {{"kind": "run", "result": "success", "failure" or "any"}} after
-  another app, which the user then chooses, {{"kind": "system"}} after signing in to the computer, or {{"kind": "hook"}} when another program asks.
+  another app, which the user then chooses, {{"kind": "record"}} when a record of an app is added or reaches a state, such as a request that
+  is approved, which the user then chooses as well, {{"kind": "system"}} after signing in to the computer, or {{"kind": "hook"}} when another program asks.
 - Use only the capabilities below and only their params. If none fits, say so and leave out the block.
 - A step may have "after": [ids of earlier steps], "when": "success", "failure" or "always", or "found" or "empty" after a step that
   gives files, to go on only when there were some or none, and "files_from": an earlier
@@ -173,6 +174,8 @@ Rules for the block:
 - To do something for each file or row that is found, give the step "over": the id of the step it follows that gives files or rows, or
   "trigger", and "most": the highest number allowed, up to 500. Its texts can then hold [[row.name]], [[row.path]] and [[row.folder]] of a file, or
   [[row.Column]] with a column that the step before hands on. Leave out "files_from" there.
+- After {{"kind": "record"}} a step with "over": "trigger" and "most": 1 can hold [[row.record]], the name of the record, and [[row.status]].
+  Other values of the record are inserted by the user.
 - "on_failure" is "stop" or "continue". Use "continue" for independent steps, and one step for each repository.
 - Never guess a folder, branch, account or project. Leave out a value that the user did not give. The application then asks
   for it with a form, so do not repeat such questions one by one.
@@ -264,6 +267,9 @@ def read(text: str, said: str, draft: Workflow | None = None) -> tuple[Workflow 
     if isinstance(trigger, RunTrigger):
         earlier = draft.trigger.workflow if draft and isinstance(draft.trigger, RunTrigger) else ''
         trigger = trigger.model_copy(update={'workflow': earlier})
+    if isinstance(trigger, RecordTrigger):
+        # Which records start it is chosen by the user alone.
+        trigger = draft.trigger if draft and isinstance(draft.trigger, RecordTrigger) else RecordTrigger()
     if isinstance(trigger, FileTrigger | GitTrigger):
         value = _folder(trigger.folder)
         earlier = draft.trigger.folder if draft and isinstance(draft.trigger, FileTrigger | GitTrigger) else None

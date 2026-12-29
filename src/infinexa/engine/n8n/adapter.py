@@ -4,6 +4,7 @@ import logging
 import secrets
 import threading
 from collections.abc import Callable
+from typing import Any
 from urllib.parse import urlsplit
 
 from infinexa import brand
@@ -123,7 +124,7 @@ class N8nEngine:
             self.client().unpublish(link['external'])
             self._executor.workflows.set_link(ident, link['version'], link['external'], link['path'], False)
 
-    def start(self, saved: Saved, reason: str, start_key: str, files: list[str], retry: str = '') -> str:
+    def start(self, saved: Saved, reason: str, start_key: str, files: list[str], retry: str = '', given: dict[str, Any] | None = None) -> str:
         if retry:
             raise ValueError('n8n cannot go on with an earlier run. Run the automation as a whole.')
         workflow = self._executor.check_approval(saved.id, saved.version)
@@ -134,7 +135,7 @@ class N8nEngine:
             link = self._executor.workflows.link(saved.id)
         if link is None:
             raise ValueError('The automation is not in n8n.')
-        run = self._executor.runs.begin(saved.id, saved.version, workflow, reason, start_key, files=files)
+        run = self._executor.runs.begin(saved.id, saved.version, workflow, reason, start_key, files=files, given=given)
         try:
             client.webhook(link['path'], self._header(), self.token(WEBHOOK), {'run': run})
         except OutcomeUnknown:

@@ -1,5 +1,5 @@
 export type Kind =
-  | 'text' | 'long_text' | 'code' | 'folder' | 'app' | 'program' | 'files' | 'pattern' | 'branch' | 'number' | 'flag' | 'choice' | 'url' | 'table' | 'schedule' | 'automation';
+  | 'text' | 'long_text' | 'code' | 'folder' | 'app' | 'program' | 'files' | 'pattern' | 'branch' | 'number' | 'flag' | 'choice' | 'url' | 'table' | 'schedule' | 'automation' | 'record';
 export type Json = string | number | boolean | null | Json[] | { [key: string]: Json };
 export type Values = Record<string, Json>;
 
@@ -27,7 +27,9 @@ export interface AppStep {
   /** The step before, or the trigger, whose found rows or files this one runs for, and for how many at most. */
   over: string; most: number;
 }
-export interface AppStart { kind: string; schedule: string; folder: string; branch?: string; follows?: string; pattern: string; event?: string; result?: string }
+/** What an app keeps that can start another one, with the values that a step can use of it. */
+export interface RecordStart { app: string; name: string; entity: string; label: string; states: { name: string; label: string }[]; values: { name: string; label: string }[] }
+export interface AppStart { kind: string; schedule: string; folder: string; branch?: string; follows?: string; record?: string; pattern: string; event?: string; result?: string }
 export interface Definition {
   format: string; name: string; description: string; icon: string; inputs: Input[]; trigger: AppStart;
   steps: AppStep[]; on_failure: string; parallel: number; view: { title: string; blocks: Block[] }[]; extensions: Record<string, string>;

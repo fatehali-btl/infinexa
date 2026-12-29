@@ -137,6 +137,8 @@ All are fixed and have a test unless noted.
 | TASK-305 | Done: a proposed correction for a failed run, as a draft with a comparison. `test_corrections.py`, `corrections.spec.ts`. Not tried with a real model |
 | TASK-306 | Done: a person makes a backup and puts it back into an empty data folder. Keys and passwords are not in it, and nothing counts as approved afterwards. `test_backups.py`, `backup.spec.ts` |
 | TASK-307 | Done, without a model that summarises: the person's older words are sent in short and the answer says so. Measured before and after in [AI](../architecture/AI_ARCHITECTURE.md). `test_ai.py`, `long.spec.ts`. Not tried with a real model |
+| TASK-308 | Done: a record that is added or reaches a state starts an approved app once, also after a crash in between, and its steps can use the values. `test_record_starts.py`, `starts.spec.ts`. Records that an app makes from its own results are added when somebody opens that app, so they start another one only then. Not tried with a real model |
+| BUG-074 | The stand-in for a model in the browser tests ended with an error when a question was stopped before it had arrived, so `streaming.spec.ts` failed once under load. Only the test was wrong |
 | BUG-073 | After “End this interface” the page loaded itself again while the server was ending, and a page that ended with an open question stayed hidden from screen readers. `backup.spec.ts` |
 | BUG-072 | A change by an assistant designed the whole app anew, so longest times, repeats and labels set by hand were lost. `test_a_change_in_words_touches_only_what_differs` |
 | BUG-070 | Trying again took over a step that had been left out because an earlier one failed as if it had worked, so it never ran. `test_trying_again_repeats_only_the_rows_that_failed` |
@@ -154,7 +156,6 @@ The phases and their state are in the [roadmap](ROADMAP.md). What can be done ne
 
 | ID | Task | Accepted when |
 |---|---|---|
-| TASK-308 | Steps that are started by a record | A record that is added or reaches a state starts an approved app once, also after a crash in between |
 | TASK-309 | Preferences and a schedule view of one project | What will run in this project next is seen in one place |
 | TASK-310 | Related chats | Found without AI, and never one that the person may not see |
 | TASK-311 | Files in records | Limits on size and kind, in the backup as well, gone with the record |

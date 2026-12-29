@@ -29,7 +29,8 @@ export class SlowModel {
     if (q.url?.endsWith('/models')) { a.setHeader('Content-Type', 'application/json').end(JSON.stringify({ data: [{ id: 'slow' }] })); return; }
     if (q.url?.endsWith('/api/tags')) { a.setHeader('Content-Type', 'application/json').end(JSON.stringify({ models: [{ name: 'slow' }] })); return; }
     let body = '';
-    for await (const part of q) body += String(part);
+    // A question that was stopped while it was on its way was never asked.
+    try { for await (const part of q) body += String(part); } catch (e) { if (q.destroyed) return; throw e; }
     const { messages } = JSON.parse(body) as { messages: { role: string; content: string }[] };
     const ollama = q.url?.endsWith('/api/chat');
     const question = messages.at(-1)?.content ?? '';

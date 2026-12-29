@@ -9,7 +9,7 @@ from typing import Any
 
 from infinexa import brand
 from infinexa.app.data import DataApps
-from infinexa.app.services import Review, Services, when
+from infinexa.app.services import Review, Services
 from infinexa.domain import apps, validation
 from infinexa.domain.apps import App, BadApp
 from infinexa.domain.capabilities import CATALOGUE, OTHER_APP, UNAVAILABLE
@@ -18,6 +18,7 @@ from infinexa.domain.workflow import ManualTrigger
 from infinexa.kernel.status import SUCCESS, Status
 from infinexa.persistence.apps import Apps, SavedApp
 from infinexa.persistence.people import People
+from infinexa.persistence.record_starts import values_of
 from infinexa.persistence.runs import Run, RunRow, RunState
 from infinexa.persistence.templates import Templates
 
@@ -44,6 +45,13 @@ class Studio:
         followed = values.get(app.trigger.follows) if app.trigger.kind == 'run' else ''
         if followed and self.store.of_workflow(workspace, followed) is None:
             raise ValueError('The app to follow does not exist in this workspace.')
+        if app.trigger.kind == 'record' and (chosen := apps.record_start(values.get(app.trigger.record))).app:
+            # Asked in the name of the person, so nobody gets values out of an app that is hidden from them.
+            try:
+                self.store.get(workspace, chosen.app)
+            except ValueError:
+                raise ValueError('The app whose records start this one does not exist in this workspace.') from None
+            self.services.records.source(chosen)
         # Asked first, so that a definition that the records do not fit leaves the automation alone as well.
         also = self.data.adapt(old, app, author) if old else None
         if not app.steps:
@@ -57,7 +65,7 @@ class Studio:
             flow = apps.build(app, values)
             if any(s.capability == OTHER_APP and self.store.of_workflow(workspace, s.params['app']) is None for s in flow.steps):
                 raise ValueError('The app to run does not exist in this workspace.')
-            self.services.no_circle(flow, workflow)
+            self.services.no_circle(flow, workflow, (ident, app.data))
             made = self.services.save(flow, workflow, origin='app')
             workflow, version = made.id, made.version
         return self.store.save(workspace, app, values, author, note, ident=ident, workflow=workflow, workflow_version=version, project=project, also=also)
@@ -83,7 +91,7 @@ class Studio:
 
     def compare(self, workspace: str, ident: str, old: int, new: int) -> list[str]:
         found = apps.differences(self.store.version(workspace, ident, old), self.store.version(workspace, ident, new))
-        names = {s.id: s.workflow.name for s in self.services.workflows.all()}
+        names = {s.id: s.workflow.name for s in self.services.workflows.all()} | {a.id: a.app.name for a in self.store.all(workspace)}
         return [re.sub(r'\b[0-9a-f]{32}\b', lambda m: names.get(m[0], 'an app that was removed'), line) for line in found]
 
     def archive(self, workspace: str, ident: str, archived: bool) -> None:
@@ -105,13 +113,21 @@ class Studio:
             self.services.remove(saved.workflow)
         self.store.remove(workspace, ident)
 
+    def record_starts(self, workspace: str) -> list[dict[str, Any]]:
+        """What can start an app: each kind of record that the person may see, with its states and values."""
+        return [
+            {'app': a.id, 'name': a.app.name, 'entity': e.name, 'label': e.label, 'values': values_of(e),
+             'states': [{'name': s.name, 'label': s.label} for s in e.flow.states] if e.flow else []}
+            for a in self.store.all(workspace) if a.app.data and not a.archived for e in a.app.data.entities
+        ]  # fmt: skip
+
     # From automations of the earlier window, which have no interface of their own.
 
     def loose(self) -> list[dict[str, Any]]:
         """Automations without an application."""
         rows = self.services.database.read("select workflow from apps where removed is null and workflow<>''")
         known = {r[0] for r in rows}
-        return [{'id': s.id, 'name': s.workflow.name, 'when': when(s.workflow), 'steps': len(s.workflow.steps)}
+        return [{'id': s.id, 'name': s.workflow.name, 'when': self.services.when(s.workflow), 'steps': len(s.workflow.steps)}
                 for s in self.services.workflows.all() if s.id not in known]  # fmt: skip
 
     def adopt(self, workspace: str, workflow: str, author: str) -> SavedApp:
@@ -229,7 +245,7 @@ class Studio:
             return 'problem', problem
         if flow.workflow.trigger.kind == 'manual':
             return 'ready', 'Runs when you start it.'
-        return ('on', when(flow.workflow)) if flow.active else ('off', 'Switched off.')
+        return ('on', self.services.when(flow.workflow)) if flow.active else ('off', 'Switched off.')
 
     def card(self, saved: SavedApp) -> dict[str, Any]:
         """What a list shows."""
@@ -280,7 +296,7 @@ class Studio:
             return {'workflow': None, 'gaps': missing, 'problems': [] if missing else [str(error)], 'lines': []}
         lines = [{'id': s.id, 'title': s.title, 'settings': self.services.settings_of(flow, s.id)} for s in flow.steps if s.capability in CATALOGUE]
         found = [] if missing else [p.text for p in self.services.problems(flow)]
-        return {'workflow': flow.model_dump(mode='json'), 'gaps': missing, 'problems': found, 'lines': lines, 'when': when(flow)}
+        return {'workflow': flow.model_dump(mode='json'), 'gaps': missing, 'problems': found, 'lines': lines, 'when': self.services.when(flow)}
 
     # Approval and runs.
 

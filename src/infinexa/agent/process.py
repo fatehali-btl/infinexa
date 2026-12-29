@@ -28,6 +28,7 @@ from infinexa.kernel.single import Lock
 from infinexa.kernel.vault import Vault
 from infinexa.persistence.database import FILE, Database
 from infinexa.persistence.older import take_over
+from infinexa.persistence.record_starts import RecordStarts
 from infinexa.persistence.runs import AlreadyStarted, RunState
 from infinexa.scheduling.scheduler import Scheduler
 
@@ -50,7 +51,9 @@ class Agent:
         self.n8n = N8nEngine(self.executor, self.vault, lambda: self.server.address)
         self.engines: dict[Owner, Engine] = {Owner.LOCAL: self.local, Owner.N8N: self.n8n}
         self.executor.engines = self.engines
-        self.scheduler = Scheduler(self.executor.workflows, self.executor.settings, self.engines, head=head, signed_in=desktop.signed_in_at)
+        self.scheduler = Scheduler(
+            self.executor.workflows, self.executor.settings, self.engines, head=head, signed_in=desktop.signed_in_at, records=RecordStarts(self.database)
+        )
         self.ending = threading.Event()
         self.control = secrets.token_urlsafe(32)
         self.server = self._serve()

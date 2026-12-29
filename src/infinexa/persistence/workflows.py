@@ -176,6 +176,10 @@ class Workflows:
         """Whether a run was opened for this start."""
         return bool(self._database.read('select 1 from runs where start_key=?', start_key))
 
+    def busy(self, ident: str) -> bool:
+        """Whether a run of it is going on. It does one at a time."""
+        return bool(self._database.read('select 1 from runs where workflow=? and finished is null', ident))
+
     def set_problem(self, ident: str, text: str | None) -> None:
         with self._database.write() as c:
             c.execute('update watching set problem=? where workflow=?', (text, ident))
