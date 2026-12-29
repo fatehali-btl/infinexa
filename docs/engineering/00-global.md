@@ -15,7 +15,9 @@ What holds for every change, whoever makes it.
 
 - Read [AGENTS.md](../../AGENTS.md) first. Its “Rules that never change” stand above everything here.
 - Find the rules for your files with `python scripts/rules.py for changed` and read only those.
+- Serve the [aim](../../AGENTS.md#the-aim). When two ways are equally good, take the one that is simpler to use, then the one that is simpler to maintain.
 - Search for an existing part before you write a new one.
+- Research before deciding on a library, service, licence, price or foreign interface: read its official source of today, compare at least two ways, and try the riskiest point. Say what was read and what was only assumed.
 - Say exactly which checks ran and what they showed. Keep simulated, live, blocked, failed and verified apart.
 
 ## Recommended

@@ -14,6 +14,7 @@ owns:
   - ".gitignore"
   - "scripts/rules.py"
   - "scripts/team.py"
+  - "scripts/task.py"
 rules:
   - 00-global
   - 31-git-changes

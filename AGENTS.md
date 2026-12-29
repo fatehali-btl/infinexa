@@ -4,20 +4,38 @@ Infinexa turns a description in ordinary language into an automation app with it
 in the browser or a window. Up to version 0.4 it was called AutoPilot Studio Next ([ADR-012](docs/decisions/ADR-012-infinexa.md)).
 The product in `D:\Utilities\AutoPilotStudio` is another one and only a reference.
 
+## The aim
+
+A platform on which anybody describes routine work in their own words and gets a finished app for it, which they can trust: they see what it will do, approve it, and learn what happened.
+From one person to a whole company. [Requirements](docs/sdlc/PRODUCT_REQUIREMENTS.md), [roadmap](docs/sdlc/ROADMAP.md).
+
+The measure is the product of a large, established software company, in everything, and with the simplest means that reach it. What does not serve the aim is not built.
+
+| Work | What holds |
+|---|---|
+| Research | Official sources of today, two or more ways compared, proven by a small try. The choice and its reason in a [decision](docs/decisions/) when it is expensive to undo |
+| Development | The [rules](docs/engineering/RULE_INDEX.md) for the files, tests with the change, a review by somebody else |
+| UI and UX | [Interface](docs/engineering/09-ui-ux.md), [design system](docs/engineering/10-design-system.md), [accessibility](docs/engineering/11-accessibility.md), and new [pictures](docs/engineering/46-visual-review.md) |
+| Security and data | [Security](docs/engineering/21-security.md), [privacy](docs/engineering/37-data-privacy.md), and [limits that are measured](docs/sdlc/NON_FUNCTIONAL_REQUIREMENTS.md) |
+| Deployment | [Package](docs/engineering/33-packaging-deployment.md), [update and way back](docs/engineering/45-deployment.md), [release checklist](docs/sdlc/RELEASE_CHECKLIST.md) |
+
+A rule is followed, or changed in its file with a reason. It is never passed over in silence.
+
 ## Start of a session
 
-Go on with the next executable task without restarting finished phases.
+Go on with the next executable task without restarting finished phases. Do not wait for a person: gates are passed by checks and other roles
+([ADR-016](docs/decisions/ADR-016-gates.md)). What needs an account, money, a licence or another computer is Blocked: write it down and take the next task.
 
 1. This file, then [STATUS](docs/progress/STATUS.md) and [SESSION_HANDOVER](docs/progress/SESSION_HANDOVER.md)
 2. `git status` and the changes in the working tree
-3. The task in [CURRENT_SPRINT](docs/sdlc/CURRENT_SPRINT.md), and the [decisions](docs/decisions/) that concern it
+3. `python scripts/task.py next`: the task in work, or else the next one of the [backlog](docs/sdlc/BACKLOG.md). Then the [decisions](docs/decisions/) that concern it
 4. The rules for the files you will change, and only those: `python scripts/rules.py for <files>`, or `for changed` later. All: [RULE_INDEX](docs/engineering/RULE_INDEX.md)
 5. The code and tests that concern the task, and what can be reused
 
 ## Rules that never change
 
 - Never change, delete, start or stop anything of the earlier AutoPilotStudio: its files, executable, database, settings, credentials and running processes. It always uses the user's real data folder, so do not start it for tests.
-- Never commit, push or publish without explicit approval. Keep unrelated changes.
+- Commit and push only what passed `python scripts/task.py done`; then do it without asking. Never publish a release, set a tag, rewrite history or change the installed program of the owner by yourself. Keep unrelated changes.
 - Never buy anything, use paid AI credits, or change to a paid provider by itself.
 - Never bundle n8n. See [ADR-002](docs/decisions/ADR-002-n8n-licence.md).
 - Never run a script that an AI wrote without a person having approved it, and never code, HTML or handlers from a model or an extension. Never store secrets outside the vault of the operating system.
@@ -39,6 +57,18 @@ Before two agents write at the same time: `team.py claim`. Only the lead commits
 
 `.\dev.ps1 install | start | services | build-web | test [unit|integration|ui|package] [-Live] | rules | build | screenshots`. After a build also run
 `python scripts/check_install.py`, which found faults that no other test could.
+
+Each task goes from `task.py start` to `task.py done`, which opens when the checks and the reviewers passed exactly these files. Then commit, push, and take the next one.
+
+| Skill in `.claude/skills` | When |
+|---|---|
+| `work` | The owner says to work: task after task, as a team, until told to stop |
+| `create-task` | Anything new, to change or to repair, from whomever it comes |
+| `fix-fault` | A BUG, a failed check, something unexpected |
+| `tidy` | After a finished task, and when the project grows |
+| `ui-review` | Only when a developer types it, with new pictures |
+
+Only the newest stays, in documents, pictures and builds. Git has the history.
 
 `test` checks style, types, borders between the parts, rules and documents, and runs all tests. What a tool can check is checked there and
 not left to attention. Rules are written once, in `docs/engineering`. After changing one: `python scripts/rules.py write`.

@@ -86,8 +86,11 @@ test('the report shows each row, and trying again does only the failed one', asy
   writeFileSync(join(folder, 'May.csv'), 'Region,Total\nNorth,12\n');
   await app.getByRole('button', { name: 'Try again what did not work' }).click();
   await expect(app).not.toHaveURL(new RegExp(run));
+  // The list beside it shows “Completed” of other runs as well, so the run itself is asked.
+  const second = app.url().split('/').pop();
+  await expect.poll(async () => (await send<Ran>(app, 'GET', `runs/${second}`)).state).toBe('Completed');
   await expect(app.getByText('Completed').first()).toBeVisible();
-  const again = await send<Ran>(app, 'GET', `runs/${app.url().split('/').pop()}`);
+  const again = await send<Ran>(app, 'GET', `runs/${second}`);
   expect(again.steps[1]?.rows.filter((r) => !r.detail.startsWith('Done in the earlier run.')).map((r) => r.title)).toEqual(['May.csv']);
 });
 

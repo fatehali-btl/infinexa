@@ -21,7 +21,8 @@ one conversation and calls it a team. When no agent ran, the report says so.
 | 11 Build | `devops-engineer`, `release-manager` | Package, [release checklist](../sdlc/RELEASE_CHECKLIST.md) |
 | 12 Documents | `documentation-engineer` | True documents, handover. [Done?](../sdlc/DEFINITION_OF_DONE.md) |
 
-Stages that a change does not need are left out: [AGENT_ROUTING](AGENT_ROUTING.md).
+Stages that a change does not need are left out: [AGENT_ROUTING](AGENT_ROUTING.md). No stage waits for a person: `scripts/task.py` holds the
+gate before the commit, a refusal leads back to the work, and what three tries do not solve is blocked.
 
 ## Writing at the same time
 
@@ -52,7 +53,7 @@ stop the change. A disagreement is settled by a test or by the code, and then by
 ## States of a task
 
 Backlog → Analysis → Ready → In Development → Code Review → Security Review → QA → Ready for Release → Verified → Done. Beside them Blocked, with a reason, and
-Reopened. They are kept in the [backlog](../sdlc/BACKLOG.md), with roles, findings and evidence for each larger task.
+Reopened. The [backlog](../sdlc/BACKLOG.md) says Open, In work or Blocked.
 
 | Priority | Means |
 |---|---|

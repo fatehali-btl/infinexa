@@ -6,7 +6,7 @@
 The live conversation and the pictures of every change ([sprint](../sdlc/CURRENT_SPRINT.md)). Projects, scoped memory, the assistant beside every page, finding what is there, own templates, unknown results, the way back for data. All checks passed, see [TEST_RESULTS](../testing/TEST_RESULTS.md#workspace-evolution-2026-12-28).
 `dist` holds the checked build `28c156e73935`, which is older than TASK-302, 303, 305, 306, 307, 308, 309, 313, 314, 315, 317, 320 and 321. The owner's computer still has `5de145be0521`; a copy is in `.work/builds`.
 
-**To continue.** `git status`, then TASK-318 in the [backlog](../sdlc/BACKLOG.md). Migration 6 is in the build in `dist`, so it stays. Migrations 7 and 8 may be changed until a build with them is given to somebody. The open question is whether a real model can design good apps ([ADR-011](../decisions/ADR-011-records.md)).
+**To continue.** `git status`, then `python scripts/task.py next`. The gate before a commit opens without a person since 2026-12-29 ([ADR-016](../decisions/ADR-016-gates.md)); no real task has gone through it yet. The skill `work` goes through the [backlog](../sdlc/BACKLOG.md), which holds only what is open. Migration 6 is in the build in `dist`, so it stays. Migrations 7 and 8 may be changed until a build with them is given to somebody. The open question is whether a real model can design good apps ([ADR-011](../decisions/ADR-011-records.md)).
 
 **Worth knowing**
 

@@ -1,5 +1,7 @@
 # What to run after a change
 
+`python scripts/task.py check` runs all tests, and n8n and the package too when the changed files ask for them.
+
 `.\dev.ps1 test` always (a few minutes, out of sight; `unit`, `integration` or `ui` for work in between). In addition:
 
 | Changed | Also run |

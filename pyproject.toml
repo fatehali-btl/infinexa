@@ -37,6 +37,8 @@ testpaths = ["tests"]
 pythonpath = ["src", "tests"]
 addopts = "-ra --strict-markers -p no:cacheprovider"
 markers = ["live_n8n: needs the real n8n of .runtime/n8n"]
+tmp_path_retention_count = 1
+tmp_path_retention_policy = "failed" # Else each run leaves hundreds of megabytes.
 filterwarnings = ["error::pytest.PytestUnhandledThreadExceptionWarning"]
 
 [tool.ruff]

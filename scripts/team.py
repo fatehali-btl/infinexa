@@ -555,6 +555,10 @@ def simple(role: Role, words: list[str], place: str) -> str:
         return 'The lead writes what is made from the rules, the roles and the settings.'
     if name == 'team.py' and plain[:1] not in ([], ['claims'], ['for'], ['check']):
         return 'Only the lead decides who writes what.'
+    if name == 'task.py' and plain[:1] not in ([], ['next'], ['verify']):
+        return 'Only the lead keeps the backlog and opens the gate. Say in the report what belongs there.'
+    if name == 'clean.py' and any(w.startswith('--d') for w in given):
+        return 'Only the lead cleans up.'
     if name == 'sort' and any(w.startswith(('-o', '--output')) for w in given):
         return denied([b for a, b in itertools.pairwise(given) if a in ('-o', '--output')] or ['.'])
     if name in ('awk', 'gawk') and 'inplace' in given:

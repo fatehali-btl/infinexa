@@ -11,12 +11,14 @@ checks:
 
 ## Purpose
 
-The owner decides what becomes part of the history.
+Only what was checked and looked at becomes part of the history, without waiting for a person.
 
 ## Mandatory
 
 - Look at `git status` before you start. Changes you did not make stay as they are.
-- Commit, push or publish only after the owner said so for this change.
+- Commit and push after `python scripts/task.py done` allowed it. Nobody has to be asked.
+- The first line of a commit names its TASK or BUG.
+- After a push, look at the result of the checks on GitHub when it can be reached. A failure there is the next task.
 - A changed file is saved with the line endings that it had.
 
 ## Recommended
@@ -26,10 +28,11 @@ The owner decides what becomes part of the history.
 ## Prohibited
 
 - Changing the history, forcing, or cleaning files that somebody else made
+- Releases, tags and the installed program of the owner without the owner's word
 
 ## Shared components and services
 
-- `docs/progress/CHANGELOG.md`
+- `scripts/task.py`, `docs/progress/CHANGELOG.md`
 
 ## Definition of done
 

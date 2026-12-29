@@ -7,6 +7,6 @@
 - The pictures of changed screens are new and were looked at.
 - Documents, [results](../testing/TEST_RESULTS.md), backlog and [handover](../progress/SESSION_HANDOVER.md) are true.
 - For a larger task the report names the agents that ran, their models, why one was `opus`, and what `scripts/usage.py` measured.
-- It is committed, and the task names the commit.
+- `python scripts/task.py done` allowed it. It is committed and pushed, and the first line of the commit names the task.
 
 Not enough: the code exists, it compiles, unit tests pass, a simulated model answered, or the author says so.

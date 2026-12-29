@@ -1,5 +1,7 @@
 # When a task is ready to be built
 
+The line in the [backlog](BACKLOG.md) says what is to be done and when it is accepted. For a risk another role looks at the plan first.
+
 - The goal is one sentence, and somebody is better off when it is reached.
 - What exists already was looked for in the code.
 - Each requirement has a criterion that a test or a person can check. Failures and edges are among them.

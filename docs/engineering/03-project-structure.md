@@ -19,7 +19,7 @@ A part is found where one expects it.
 
 - Put a file beside what it works with: `domain` for rules without side effects, `app` for use cases, `persistence` for tables.
 - `web/src/pages` holds one file for each place, `web/src/view` what several pages or generated apps share.
-- Working files and results of checks go to `.work`, which is ignored.
+- Working files and results of checks go to `.work`, which is ignored. `python scripts/clean.py --delete` removes the old ones after each task.
 
 ## Recommended
 

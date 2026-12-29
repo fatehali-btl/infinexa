@@ -74,6 +74,7 @@ def static(most: int) -> bool:
             'types': ([*PY, 'pyright'],),
             'rules': ([sys.executable, 'scripts/rules.py', 'check'],),
             'team': ([sys.executable, 'scripts/team.py', 'check'],),
+            'tasks': ([sys.executable, 'scripts/task.py', 'verify'],),
             'catalogue': ([sys.executable, 'scripts/catalogue.py', 'check'],),
             'web types': ([NPX, 'tsc', '--noEmit'], WEB),
             'web style': ([NPX, 'eslint', 'src', 'e2e', '--max-warnings', '0'], WEB),

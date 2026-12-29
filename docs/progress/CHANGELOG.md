@@ -112,4 +112,4 @@ First version. Not released.
 - Optional n8n with web calls, Jira, GitHub, GitLab, Slack, Teams, Gmail, Outlook.
 - Package with installation, update, rollback and removal.
 
-Defects found on the way: [BACKLOG](../sdlc/BACKLOG.md#defects-found-and-fixed).
+Defects found on the way: `git show cedc699:docs/sdlc/BACKLOG.md`.

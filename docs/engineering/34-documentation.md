@@ -16,6 +16,8 @@ Documents are short, and true today.
 
 - Update the documents that the change makes wrong, in the same change.
 - A list that follows from the code is made from it: `python scripts/catalogue.py write`.
+- Only what is true now stays. Replace the old number, state or plan; do not add the new one below it. Git has the history. Decisions stay, and one that no longer holds says what replaced it.
+- What is finished leaves the backlog. What a user notices goes into the changelog, in one line.
 
 ## Recommended
 

@@ -18,6 +18,7 @@ A second look finds what the first one took for granted.
 
 - Read your own final diff once from beginning to end before you call the work done: correctness, permissions, unused code, wording.
 - Look at each file with the rules that fit it.
+- A reviewer says what was looked at, tried and found. The lead keeps the result with `python scripts/task.py review`.
 - Try to break it: another workspace, a role without the right, no network, the same thing twice.
 
 ## Recommended
