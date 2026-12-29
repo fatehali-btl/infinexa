@@ -32,6 +32,7 @@ from infinexa.domain.workflow import (
     When,
     Workflow,
 )
+from infinexa.kernel.redaction import clean
 from infinexa.scheduling import calendar
 
 FORMAT = 'infinexa-app/1'
@@ -1048,4 +1049,5 @@ def _short(value: Any) -> str:
             return calendar.in_words(value.get('cron', ''))
         except ValueError:
             return str(value.get('cron', ''))
-    return str(value)[:60] if value not in ('', None) else 'empty'
+    # Hidden before it is cut, because a part of a password is not recognised.
+    return clean(str(value))[:60] if value not in ('', None) else 'empty'

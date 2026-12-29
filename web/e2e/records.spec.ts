@@ -120,3 +120,54 @@ test('a refusal is shown in the form, and stock stays right', async ({ app }) =>
   await form.getByRole('button', { name: 'Save' }).click();
   await expect(app.getByRole('table', { name: 'Movements' })).toContainText('Out');
 });
+
+test('the assistant is asked about a record, says what changed, and keeps what was not sent', async ({ app }) => {
+  await send(app, 'PUT', 'preferences/appearance.theme', { value: 'system' });
+  const made = await send(app, 'POST', 'apps', { definition: stock, values: {} });
+  await app.goto(new URL(`/apps/${made.body.id}`, app.url()).href);
+  await open(app, 'Items');
+  await add(app, 'item', { Name: 'Stapler', 'Opening stock': '7' });
+  const row = app.getByRole('row', { name: /Stapler/ });
+  await row.getByRole('button', { name: 'Ask Infinexa AI about this' }).click();
+  const panel = app.getByRole('complementary', { name: 'Infinexa AI' });
+  await expect(panel.getByText('It sees: Item “Stapler”')).toBeVisible();
+  await panel.getByRole('button', { name: 'What is the status of this?' }).click();
+  await expect(panel.getByText('Opening stock: 7')).toBeVisible();
+  // What would be sent is shown before, with the record that is chosen now.
+  await panel.getByRole('button', { name: 'What it knows here' }).click();
+  await expect(app.getByRole('dialog')).toContainText('Stapler');
+  await app.waitForTimeout(400);
+  await picture(app, 'interactions', 'assistant-record-known-light');
+  await app.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
+  for (const theme of ['dark', 'light'] as const) {
+    await app.emulateMedia({ colorScheme: theme });
+    await app.waitForTimeout(500);
+    await picture(app, 'interactions', `assistant-record-${theme}`);
+    const result = await new AxeBuilder({ page: app }).exclude('[data-tabster-dummy]').withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
+    expect(result.violations.map((v) => `${theme} ${v.id} ${v.nodes[0]?.target.join(' ')}`)).toEqual([]);
+  }
+  await panel.getByRole('button', { name: 'Stop asking about this record' }).click();
+  await expect(panel.getByText('It sees: Item')).toHaveCount(0);
+  await expect(row.getByRole('button', { name: 'Ask Infinexa AI about this' })).toHaveAttribute('aria-pressed', 'false');
+
+  expect((await send(app, 'PATCH', `apps/${made.body.id}`, { name: 'Office stock' })).status).toBe(200);
+  const box = panel.getByLabel('Message to Infinexa AI');
+  await box.fill('Show me what changed');
+  await app.keyboard.press('Enter');
+  await expect(panel.getByText('→ Office stock')).toBeVisible();
+  await picture(app, 'interactions', 'assistant-changes-light');
+  // What was typed beside a page is there after the page was loaded again.
+  await box.fill('Not sent yet');
+  await app.reload();
+  await app.getByRole('main').getByRole('heading').first().waitFor();
+  await app.keyboard.press('Alt+A');
+  await expect(box).toHaveValue('Not sent yet');
+  // On a phone the panel lies over the page, and a record is chosen there as well.
+  await app.setViewportSize({ width: 375, height: 780 });
+  await panel.getByRole('button', { name: 'Close', exact: true }).click();
+  await open(app, 'Items');
+  await row.getByRole('button', { name: 'Ask Infinexa AI about this' }).click();
+  await expect(panel.getByText('It sees: Item “Stapler”')).toBeVisible();
+  await app.waitForTimeout(400);
+  await picture(app, 'mobile/light', 'assistant-record');
+});

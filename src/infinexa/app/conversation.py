@@ -27,6 +27,7 @@ from infinexa.domain import apps, data
 from infinexa.domain.apps import App, AppStep, BadApp, ChartBlock, ResultsBlock
 from infinexa.domain.capabilities import CATALOGUE
 from infinexa.domain.workflow import FROM_TRIGGER
+from infinexa.kernel.redaction import clean
 from infinexa.persistence.memories import Scope
 
 if TYPE_CHECKING:
@@ -34,12 +35,22 @@ if TYPE_CHECKING:
     from infinexa.ai.planner import Answer
 
 QUOTES = '"“” '
+_RUN = re.compile(r'\b(?:runs?|ran|fail\w*|error|wrong)\b', re.IGNORECASE)
 AGAIN = 'It needs your approval again. A changed app starts at its first step, so what had worked in the earlier run is done again.'
 _REMEMBER = re.compile(
     r'(?:please\s+)?(?:remember|note|yaad rakh\w*|याद रख\w*)(?:\s+that|\s+ki)?[\s:,]+(?:my\s+|the\s+|meri\s+|mera\s+|mere\s+)?'
     r'(.{2,60}?)\s+(?:is|are|means|=|hai)\s+(.+)', re.IGNORECASE | re.DOTALL)  # fmt: skip
 _QUESTION = re.compile(
     r'\b(why|what happened|went wrong|explain|status|how did|did it|problem|fail\w*|error|kyu\w*|kyon|kya hua)\b|क्यों|क्या हुआ', re.IGNORECASE)  # fmt: skip
+# Only a message that asks for this and nothing else, so that no wish for an app is taken for it.
+_IT = r'(?:(?:this|that|the|my)\s+)?(?:(?:last|latest|previous|earlier)\s+)?(?:app|automation|workflow|version|run|time|it|this|that)'
+_CHANGED = re.compile(
+    r'(?:(?:please|can you|could you)\s+)?(?:(?:show|tell)\s+(?:me|us)\s+)?'
+    r"(?:(?:what(?:['’]?s|\s+(?:has|have|was|is|did))?(?:\s+(?:i|we|you|they|somebody|someone))?(?:\s+(?:been|just))?\s+(?:changed?|different|modified))"
+    r'|what\s+changes\s+(?:did\s+you\s+make|were\s+made)|(?:the\s+)?(?:(?:last|latest|recent)\s+changes?|changes))'
+    rf'(?:\s+(?:here|lately|recently|last\s+time|(?:in|to|about|with|since|of|on)\s+{_IT}(?:\s+(?:failed|ended|started))?)){{0,2}}(?:\s+please)?[\s.?!]*'
+    r'|(?:(?:mujhe|is\s+app\s+mei?n?|ismei?n?)\s+)?kya(?:\s+kya)?\s+(?:badla|badal\s+gaya|change\s+hua|changes\s+hue)(?:\s+(?:hai|hain|dikhao|batao))?(?:\s+(?:ismei?n?|is\s+app\s+mei?n?))?[\s.?!]*'
+    r'|(?:इस(?:में|\s+ऐप\s+में)\s+)?क्या(?:\s+क्या)?\s+(?:बदला|बदल\s+गया)(?:\s+है)?[\s.?!।]*', re.IGNORECASE)  # fmt: skip
 CATALOG = 'https://a2ui.org/specification/v1_0/catalogs/basic/catalog.json'
 # The basic parts and one of ours: the editor that belongs to an input of the proposed app.
 OWN = f'urn:{brand.IDENTIFIER}:catalog:questions:1'
@@ -172,7 +183,11 @@ class Conversation:
         if learned := self._remember(user, request, known, may_edit):
             self._say(live, learned, {'by': brand.ASSISTANT})
             return
-        if screen and provider.name == 'guide' and not correcting and (said := self._about_screen(workspace, screen, request)):
+        if not correcting and (said := self._what_changed(workspace, screen or {}, draft, messages)):
+            # The same for every provider: read from the stored versions, so no model can get it wrong.
+            self._say(live, said, {'by': brand.ASSISTANT})
+            return
+        if screen and provider.name == 'guide' and not correcting and (said := self._about_screen(workspace, screen, request, known)):
             self._say(live, said, {'by': brand.ASSISTANT})
             return
         request = self.contexts.with_places(known, request)
@@ -253,10 +268,13 @@ class Conversation:
             extra |= {'app': made.app.model_dump(mode='json'), 'changes': changes, 'questions': None}
         self._say(live, text, extra, (made.app, made.values, draft[2]) if made else None)
 
-    def _about_screen(self, workspace: str, screen: dict[str, str], request: str) -> str:
+    def _about_screen(self, workspace: str, screen: dict[str, str], request: str, known: Known) -> str:
         """What the program itself can say about the page: how a run went and what an app waits for. No AI is needed to read what was recorded."""
         if not _QUESTION.search(request) or not (screen.get('run') or screen.get('app')):
             return ''
+        # A chosen record is what the question is about, unless its words are about a run.
+        if (record := next((p for p in known.parts if p.kind == 'record'), None)) and not _RUN.search(request):
+            return '\n\n'.join(_plain(line.strip()) for line in record.text.splitlines())
         app = self.studio.store.get(workspace, screen['app']) if screen.get('app') else None
         run = screen.get('run', '')
         if not run and app:
@@ -275,6 +293,45 @@ class Conversation:
             if found['retry']:
                 lines.append('“Try again” on the page of the run repeats only what did not work.')
         return '\n\n'.join(lines)
+
+    def _what_changed(self, workspace: str, screen: dict[str, str], draft: tuple[App, dict[str, Any], str] | None, messages: list) -> str:
+        """The answer to “Show me what changed”, or ''. Worked out from the versions that are stored."""
+        request = messages[-1].text
+        if len(request) > 200 or not _CHANGED.fullmatch(request.strip()):
+            return ''
+        run = screen.get('run', '')
+        ident, ran = self.studio.ran(workspace, run) if run else (screen.get('app') or (draft[2] if draft else ''), None)
+        made = [m for m in messages if m.role == 'assistant' and m.extra.get('app')]
+        if not ident:
+            if not draft:
+                return ''
+            last = made[-1].extra.get('changes') if made else None
+            told = f' My last change of it was:\n\n{_list(last)}' if last else ''
+            return f'**{_plain(draft[0].name)}** is a draft of this chat. It was never saved, so there is no earlier version to compare it with.{told}'
+        saved = self.studio.store.get(workspace, ident)
+        name, parts = _plain(saved.app.name), []
+        versions = self.studio.store.versions(workspace, ident)
+        now = versions[0]
+        # An older draft is only a copy of what the app was, and nothing that waits to be saved.
+        waits = draft and draft[2] == ident and made and made[-1].at > now.created
+        if draft and waits and (waiting := self.studio.differences(workspace, (saved.app, saved.values), draft[:2])):
+            parts.append(f'Prepared in this chat for **{name}** and not saved yet:\n\n{_list(waiting)}')
+        if ran is not None and ran != now.version:
+            lines = self.studio.compare(workspace, ident, ran, now.version)
+            parts.append(f'This run was made with version {ran} of **{name}**. Until version {now.version}, which counts now, this changed:\n\n{_list(lines)}')
+        else:
+            if ran is not None:
+                parts.append(f'**{name}** was not changed since this run.')
+            by = f'{time.strftime("%d %b %H:%M", time.localtime(now.created))} by {_plain(now.author)}'
+            if len(versions) == 1:
+                parts.append(f'**{name}** has only its first version, of {by}. Nothing was changed since.')
+            else:
+                note = f' ({_plain(now.note)})' if now.note else ''
+                lines = self.studio.compare(workspace, ident, versions[1].version, now.version)
+                parts.append(f'The last change of **{name}** is version {now.version}, of {by}{note}:\n\n{_list(lines)}')
+        if len(versions) > 1:
+            parts.append('All versions are in the technical view of the app, under Versions. An earlier one can be restored there.')
+        return '\n\n'.join(parts)
 
     @staticmethod
     def _same(old: App, new: App) -> bool:
@@ -374,6 +431,16 @@ def _over(app: App, step: AppStep) -> str:
     if step.over == FROM_TRIGGER and app.trigger.kind == 'record':
         return ' with the record that starts it'
     return f' for each one found, {step.most} at most' if step.over else ''
+
+
+def _plain(text: str) -> str:
+    """Names and values as they are. Without this, Markdown would take the backslash out of a path such as C:\\_new."""
+    # An address becomes a link as it stands, and would keep the signs that are added here.
+    return re.sub(r'(https?://[^\s<>\[\]|]+)|([\\`*_\[\]<>#|~])', lambda m: m[1] or f'\\{m[2]}', clean(text))
+
+
+def _list(lines: list[str]) -> str:
+    return '\n'.join(f'- {_plain(line)}' for line in lines) or '- No step, setting or kept record. A description, a label or another detail is different.'
 
 
 def _last_line(text: str) -> str:

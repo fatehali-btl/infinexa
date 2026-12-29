@@ -3,9 +3,11 @@ import {
   Button, Card, Checkbox, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Field, Input, makeStyles, MessageBar, MessageBarBody, Select,
   Tab, Table, TableBody, TableCell, TableHeader, TableHeaderCell, TableRow, TabList, Text, Textarea, tokens, Tooltip,
 } from '@fluentui/react-components';
-import { AddRegular, ArrowDownloadRegular, ArrowUploadRegular, DeleteRegular, EditRegular, HistoryRegular } from '@fluentui/react-icons';
+import { AddRegular, ArrowDownloadRegular, ArrowUploadRegular, BotSparkleFilled, BotSparkleRegular, DeleteRegular, EditRegular, HistoryRegular } from '@fluentui/react-icons';
 import { type ReactNode, useRef, useState } from 'react';
 import { call, post, put } from '../api';
+import { useAsked } from '../asked';
+import { ASSISTANT } from '../brand';
 import { ago, Ask, Loading, Soft } from '../parts';
 import { Find } from '../layout';
 import { useData, useStudio } from '../studio';
@@ -99,7 +101,8 @@ function History({ app, row, onClose }: { app: string; row: DataRow; onClose: ()
 
 function Records({ app, entity, people, archived, changed }: { app: string; entity: Entity; people: DataInfo['people']; archived: boolean; changed: () => void }) {
   const s = useStyles();
-  const { act, tell } = useStudio();
+  const { act, tell, may } = useStudio();
+  const { record: asked, ask } = useAsked();
   const [find, setFind] = useState('');
   const [state, setState] = useState('');
   const [sort, setSort] = useState<{ by: string; desc: boolean }>({ by: '', desc: false });
@@ -138,14 +141,15 @@ function Records({ app, entity, people, archived, changed }: { app: string; enti
       {!data ? <Loading /> : data.rows.length === 0 ? <Soft>{find || state ? 'Nothing fits.' : `No ${entity.plural.toLowerCase()} yet.`}</Soft> : (
         <Grid label={entity.plural} head={[...shown.map((f) => head(f.name, f.label)), ...(entity.flow ? [head('status', 'Status')] : []), 'Actions']}>
           {data.rows.map((r) => (
-            <TableRow key={r.id}>
+            <TableRow key={r.id} appearance={asked?.id === r.id ? 'brand' : 'none'}>
               {shown.map((f) => <TableCell key={f.name} className={s.cell}>{f.kind === 'date' ? day(r.texts[f.name] ?? '') : r.texts[f.name]}</TableCell>)}
               {entity.flow && <TableCell>{r.state}</TableCell>}
               <TableCell><div className={s.row}>
                 {!archived && r.moves.map((m) => <Button key={m.name} size="small" onClick={() => void act(() => post(`apps/${app}/data/${entity.name}/${r.id}/move`, { move: m.name, revision: r.revision }), `${m.label}: done.`).then(after)}>{m.label}</Button>)}
                 {!archived && r.edit && <Tooltip content="Change" relationship="label"><Button size="small" appearance="subtle" icon={<EditRegular />} onClick={() => setForm({ row: r })} /></Tooltip>}
-                {!archived && r.delete && <Tooltip content="Delete" relationship="label"><Button size="small" appearance="subtle" icon={<DeleteRegular />} onClick={() => setGone(r)} /></Tooltip>}
+                {may('edit') && <Tooltip content={`Ask ${ASSISTANT} about this`} relationship="label"><Button size="small" appearance="subtle" aria-pressed={asked?.id === r.id} icon={asked?.id === r.id ? <BotSparkleFilled /> : <BotSparkleRegular />} onClick={() => ask(asked?.id === r.id ? null : { app, id: r.id, title: `${entity.label} “${r.texts[entity.title] || 'no name'}”` })} /></Tooltip>}
                 <Tooltip content="History" relationship="label"><Button size="small" appearance="subtle" icon={<HistoryRegular />} onClick={() => setPast(r)} /></Tooltip>
+                {!archived && r.delete && <Tooltip content="Delete" relationship="label"><Button size="small" appearance="subtle" icon={<DeleteRegular />} onClick={() => setGone(r)} /></Tooltip>}
               </div></TableCell>
             </TableRow>
           ))}
@@ -155,7 +159,7 @@ function Records({ app, entity, people, archived, changed }: { app: string; enti
       {form && data && <Form app={app} entity={entity} row={form.row} options={data.options} people={people} onClose={(saved) => { setForm(null); if (saved) after(); }} />}
       {past && <History app={app} row={past} onClose={() => setPast(null)} />}
       <Ask open={!!gone} danger title={`Delete this ${entity.label.toLowerCase()}?`} text={gone ? Object.values(gone.texts).filter(Boolean).slice(0, 3).join(', ') : ''} yes="Delete" onNo={() => setGone(null)}
-        onYes={() => { const r = gone; setGone(null); if (r) void act(() => post(`apps/${app}/data/${entity.name}/${r.id}/remove`, { revision: r.revision }), 'Deleted.').then(after); }} />
+        onYes={() => { const r = gone; setGone(null); if (r) void act(() => post(`apps/${app}/data/${entity.name}/${r.id}/remove`, { revision: r.revision }), 'Deleted.').then((ok) => { if (ok && asked?.id === r.id) ask(null); after(); }); }} />
     </div>
   );
 }

@@ -73,8 +73,8 @@ class Assistant:
                 raise ValueError('Too much is kept in mind in this chat already. Take another message out first.')
         self._conversations.pin(conversation, message, on)
 
-    def edit(self, conversation: str, message: int, text: str) -> None:
-        """Replace a request. Everything after it is forgotten, because it answered something else."""
+    def edit(self, conversation: str, message: int, text: str, screen: dict[str, str] | None = None) -> None:
+        """Replace a request. Everything after it is forgotten, because it answered something else. screen is what is open now, if a page says so."""
         if not text.strip():
             raise ValueError('Write what you would like to do.')
         old = next(m for m in self._conversations.messages(conversation) if m.id == message)
@@ -84,7 +84,7 @@ class Assistant:
         kept = self._conversations.messages(conversation)
         if any(m.extra.get('draft') for m in gone) and not any(m.extra.get('draft') for m in kept) and not self.saved_as(conversation):
             self._conversations.set_draft(conversation, None)
-        new = self.say(conversation, text, old.extra.get('files'), old.extra.get('screen'))
+        new = self.say(conversation, text, old.extra.get('files'), screen or old.extra.get('screen'))
         if old.extra.get('pinned') and len(text.strip()) <= PINNED_EACH:
             with suppress(ValueError):
                 self.pin(conversation, new, True)

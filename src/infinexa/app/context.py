@@ -4,22 +4,29 @@ One place puts it together for the built-in guide, for every provider and for th
 """
 
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
 from infinexa.app.studio import Studio
 from infinexa.domain import preferences
+from infinexa.domain.apps import Input
 from infinexa.domain.capabilities import CATALOGUE
 from infinexa.domain.projects import KINDS
 from infinexa.domain.validation import valid_ref
+from infinexa.kernel.redaction import clean
 from infinexa.kernel.status import SUCCESS
+from infinexa.persistence.apps import SavedApp
 from infinexa.persistence.memories import Scope
 from infinexa.persistence.projects import Project, Projects
 
 # Letters. About four of them are one token, so this is small beside the rules and the chat itself.
 BUDGET = 12_000
+# What a page may say about itself with a message. All but the first are numbers, and are looked up again for the person who asks.
+SCREEN = ('page', 'app', 'run', 'record')
+# What a page adds at most: the settings of its app, one record, and one value of either.
+MOST_SETTINGS, MOST_RECORD, MOST_VALUE = 2_500, 2_500, 400
 _ASKS_APPS = re.compile(r'\b(?:my|which|what|all|list|existing|mere|meri|kaunse?)\b.{0,40}\b(?:apps?|automations?|workflows?)\b', re.IGNORECASE | re.DOTALL)
 _WORD = re.compile(r'[\w\u0900-\u097f]{3,}')
 _TITLES = {
@@ -61,6 +68,55 @@ class Known:
     def shared(self) -> list[dict[str, str]]:
         """What is kept with an answer: names only, so that a person can see later what was used."""
         return [{'source': p.source, 'name': p.name} for p in self.parts]
+
+
+def _cut(text: str, most: int) -> str:
+    return text if len(text) <= most else f'{text[: most - 1]}…'
+
+
+def _one_line(text: str) -> str:
+    """Without the line breaks with which a value could begin a section of its own."""
+    return ' '.join(text.split())
+
+
+def _line(name: str, value: str) -> str:
+    """A name with its value. Passwords and keys are hidden in the whole value, before anything is joined or cut: a part of one is not recognised."""
+    return clean(f'{_one_line(name)}: {_one_line(clean(value))}')
+
+
+def _fitting(lines: list[str], most: int) -> str:
+    """As many lines as fit. What is left out is said."""
+    kept: list[str] = []
+    room = most
+    for n, whole in enumerate(lines):
+        line = f'  {_cut(whole, MOST_VALUE)}'
+        if len(line) + 1 > room:
+            return '\n'.join([*kept, f'  and {len(lines) - n} more that do not fit here'])
+        room -= len(line) + 1
+        kept.append(line)
+    return '\n'.join(kept)
+
+
+def _setting(item: Input, value: Any) -> str:
+    """A setting in words. A table is told row by row, each value with the name of its column, so that a password in one is recognised."""
+    if value is None or value == '' or value == []:
+        return f'{_one_line(item.label)}: not filled in'
+    if isinstance(value, bool):
+        return f'{_one_line(item.label)}: {"yes" if value else "no"}'
+    if not isinstance(value, list | dict):
+        return _line(item.label, str(value))
+    columns = {c.name: c.label for c in item.columns}
+    rows = value if isinstance(value, list) else [value]
+    told = []
+    for row in rows:
+        cells = row.items() if isinstance(row, dict) else []
+        told.append(', '.join(_line(columns.get(k) or k, str(v)) for k, v in cells if v not in (None, '')) or _one_line(clean(str(row))))
+    count = f'{len(rows)} {"row" if len(rows) == 1 else "rows"}: ' if isinstance(value, list) else ''
+    return f'{_one_line(item.label)}: {count}{"; ".join(told)}'
+
+
+def on_page(given: Mapping[str, str]) -> dict[str, str]:
+    return {k: given[k][:200] for k in SCREEN if given.get(k)}
 
 
 def _words(text: str) -> set[str]:
@@ -114,7 +170,7 @@ class Contexts:
                         part = Part(_TITLES[scope], m['name'], m['value'], scope)
                         ranked.append((len(asked & _words(f'{m["name"]} {m["value"]}')), 2, part))
         if screen:
-            always += self._screen(workspace, screen)
+            always += self._screen(workspace, user, screen)
         always += self._apps(workspace, project.id if project else '', request, app if not (screen or {}).get('app') else '')
         ranked.sort(key=lambda r: (-r[0], -r[1]))
         room = BUDGET - sum(len(p.text) for p in always)
@@ -146,7 +202,7 @@ class Contexts:
             found.append((Scope.PERSONAL, user))
         return found
 
-    def _screen(self, workspace: str, screen: dict[str, str]) -> list[Part]:
+    def _screen(self, workspace: str, user: str, screen: dict[str, str]) -> list[Part]:
         """What the person was looking at. Looked up again here, so that a page can name nothing that the person may not see."""
         found = []
         if screen.get('page'):
@@ -155,12 +211,28 @@ class Contexts:
             saved = self.studio.store.get(workspace, screen['app'])
             state, text = self.studio.status(saved)
             found.append(Part('What the person is looking at', 'App', f'{saved.app.name}. {saved.app.description[:300]} State: {state}. {text}', 'app'))
+            values = saved.app.defaults() | saved.values
+            if settings := [_setting(i, values.get(i.name)) for i in saved.app.inputs if i.kind != 'schedule']:
+                found.append(Part('What the person is looking at', 'Settings of the app', '\n' + _fitting(settings, MOST_SETTINGS), 'settings'))
+            if screen.get('record'):
+                found.append(self._record(workspace, user, saved, screen['record']))
         if screen.get('run'):
             run = self.studio.run(workspace, screen['run'])
             lines = [f'{run["name"]}, {run["state"]}. {run["reason"]}. {run["explanation"]}']
             lines += [f'  {s["title"]}: {s["state"]}. {s["detail"][-300:]}' for s in run['steps'] if s['state'] not in SUCCESS][:8]
             found.append(Part('What the person is looking at', 'Run', '\n'.join(lines), 'run'))
         return found
+
+    def _record(self, workspace: str, user: str, saved: SavedApp, ident: str) -> Part:
+        """The record that a person chose. One that is gone, or that this person may not see, is told in the same words, so nothing is given away."""
+        try:
+            one = self.studio.data.one(saved, self.studio.data.people.member(user, workspace), ident)
+        except (ValueError, PermissionError):
+            return Part('What the person is looking at', 'Record', 'It no longer exists.', 'record')
+        lines = [_line(name, value) for name, value in [('Status', one['state']), *one['fields']] if value]
+        title = _cut(_one_line(clean(one['title'])), 100)
+        text = f'{_one_line(one["label"])} “{title}”\n{_fitting(lines, MOST_RECORD)}'
+        return Part('What the person is looking at', 'Record', text, 'record')
 
     def _apps(self, workspace: str, project: str, request: str, open_here: str) -> list[Part]:
         """The apps that the words are about, with how they are set and how they ran last. Only those of the same project, or of none."""

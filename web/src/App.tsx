@@ -7,6 +7,7 @@ import { AlertOffRegular, AlertRegular, BotSparkleFilled, BotSparkleRegular, Arr
 import { ASSISTANT, PRODUCT } from './brand';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { post } from './api';
+import { type Asked, AskedAbout } from './asked';
 import { type Command, COMMANDS, inText, keysOf, Running, shortcutOf, shown, useCommand } from './commands';
 import { Dark } from './dark';
 import { useMedia } from './media';
@@ -158,6 +159,8 @@ function Frame() {
   const { me, state, path, go, pref, setPref, may, act, toasts, dismiss, reload, canGo } = useStudio();
   const [palette, setPalette] = useState<'' | 'all' | 'commands'>('');
   const [asking, setAsking] = useState(false);
+  const [record, setRecord] = useState<Asked | null>(null);
+  const asked = useMemo(() => ({ record, ask: (one: Asked | null) => { setRecord(one); if (one) setAsking(true); } }), [record]);
   const dnd = pref<boolean>('notifications.dnd');
   const space = me.workspaces.find((w) => w.id === me.workspace)?.name ?? '';
   const hint = (id: string, text: string) => { const c = COMMANDS.find((x) => x.id === id); const keys = c && shortcutOf(c, me.shortcuts); return keys ? `${text} (${shown(keys)})` : text; };
@@ -200,7 +203,7 @@ function Frame() {
   const others = [...places.filter((p) => !p.main), HELP, SETTINGS];
   const count = (id: string) => (id === 'approvals' ? state?.approvals : id === 'activity' ? state?.problems : 0) ?? 0;
   return (
-    <Running.Provider value={running}>
+    <Running.Provider value={running}><AskedAbout.Provider value={asked}>
       <Global open={setPalette} assistant={here === '/chat' ? null : () => setAsking(!asking)} />
       <a className="skip" href="#content" onClick={(e) => { e.preventDefault(); document.getElementById('content')?.focus(); }}>Skip to content</a>
       <div className={s.frame}>
@@ -272,7 +275,7 @@ function Frame() {
           </MessageBar>
         ))}
       </div>
-    </Running.Provider>
+    </AskedAbout.Provider></Running.Provider>
   );
 }
 /** Commands that work everywhere. */

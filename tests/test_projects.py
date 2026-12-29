@@ -664,6 +664,20 @@ def test_a_question_about_a_failed_run_is_answered_from_the_record(server, owner
     owner.post(f'/api/chats/{chat}/messages', json={'text': 'Why did this fail?', 'screen': {'page': 'Activity', 'run': run}})
     done = wait_for(lambda: not (c := owner.get(f'/api/chats/{chat}').json())['busy'] and c)
     assert 'did not work' in done['messages'][-1]['text'] and done['draft'] is None
+    # What changed since the run, from the version that ran.
+    first = body['definition']['inputs'][0]
+    words = body['definition'] | {'inputs': [first | {'label': 'Another label'}, *body['definition']['inputs'][1:]]}
+    assert owner.put(f'/api/apps/{made["id"]}', json={'definition': words, 'values': body['values'] | asked}).json()['version'] == 2
+    owner.post(f'/api/chats/{chat}/messages', json={'text': 'What changed since this run?', 'screen': {'page': 'Activity', 'run': run}})
+    done = wait_for(lambda: not (c := owner.get(f'/api/chats/{chat}').json())['busy'] and c)
+    assert 'made with version 1' in done['messages'][-1]['text'], 'also when the automation behind the app stayed the same'
+    name = {'name': 'Merge again'}
+    assert owner.put(
+        f'/api/apps/{made["id"]}', json={'definition': body['definition'] | name, 'values': body['values'] | asked | {'source': 'main'}}
+    ).is_success
+    owner.post(f'/api/chats/{chat}/messages', json={'text': 'What changed since this run?', 'screen': {'page': 'Activity', 'run': run}})
+    done = wait_for(lambda: not (c := owner.get(f'/api/chats/{chat}').json())['busy'] and c)
+    assert 'made with version 1' in done['messages'][-1]['text'] and 'nowhere → main' in done['messages'][-1]['text']
     _, ria = person(server, Role.DEVELOPER)
     hidden = project(owner, 'Hidden', private=True)
     owner.patch(f'/api/apps/{made["id"]}', json={'project': hidden})

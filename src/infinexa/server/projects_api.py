@@ -4,12 +4,12 @@ import time
 from collections.abc import Callable
 from typing import Any
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from pydantic import BaseModel, ConfigDict
 from pydantic import Field as Entry
 
 from infinexa.app import discovery
-from infinexa.app.context import Contexts
+from infinexa.app.context import Contexts, on_page
 from infinexa.app.projects import Workroom
 from infinexa.domain.capabilities import CATALOGUE
 from infinexa.domain.roles import Role
@@ -206,11 +206,12 @@ def add(app: FastAPI, room: Workroom, view: Any, mine: Callable[[str, Member], N
         return {}
 
     @app.get('/api/chats/{ident}/context')
-    def context(ident: str, who: Member = view, q: str = '') -> dict:
-        """What would go to the assistant with the next message, so that a person can look before sending."""
+    def context(ident: str, request: Request, who: Member = view, q: str = '') -> dict:
+        """What would go to the assistant with the next message, so that a person can look before sending. A page beside the chat says what is open."""
         mine(ident, who)
         last = next((m for m in reversed(services.conversations.messages(ident)) if m.role == 'user'), None)
-        found = contexts.known(who.workspace, who.user, ident, q or (last.text if last else ''), last.extra.get('screen') if last else None)
+        screen = on_page(request.query_params) or (last.extra.get('screen') if last else None)
+        found = contexts.known(who.workspace, who.user, ident, q or (last.text if last else ''), screen)
         provider = services.assistant.provider
         return {
             'provider': provider.title, 'leaves': provider.name not in ('guide', 'ollama'), 'project': found.project.name if found.project else '',

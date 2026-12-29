@@ -125,6 +125,12 @@ class Apps:
             raise ValueError('This version no longer exists.')
         return App.model_validate_json(rows[0][0]), json.loads(rows[0][1])
 
+    def ran(self, workspace: str, ident: str, workflow_version: int, started: float) -> int | None:
+        """The version of the app that a run carried out: the newest one at its start that meant this version of the automation."""
+        self.get(workspace, ident)
+        rows = self._database.read('select max(version) from app_versions where app=? and workflow_version=? and created<=?', ident, workflow_version, started)
+        return rows[0][0]
+
     def mark(self, workspace: str, ident: str, *, pinned: bool | None = None, archived: bool | None = None, category: str | None = None) -> None:
         self.get(workspace, ident)
         with self._database.write() as c:

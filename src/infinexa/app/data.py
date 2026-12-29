@@ -191,6 +191,17 @@ class DataApps:
             'delete': who.may(record, 'delete') and (who.manages or who.open(record)),
         }  # fmt: skip
 
+    def one(self, saved: SavedApp, member: Member, ident: str) -> dict[str, Any]:
+        """One record in words, for the assistant. The same rules decide who may see it as for the table."""
+        model, snapshot, who = self._open(saved, member)
+        record = snapshot.records.get(ident)
+        if record is None or not who.may(record, 'view'):
+            raise ValueError('This record no longer exists.')
+        entity = self._entity(model, record.entity)
+        found = self._shown(snapshot, who, entity, record, self.names(member.workspace))
+        fields = [(f.label, found['texts'][f.name]) for f in entity.fields if found['texts'][f.name] and not (f.formula and f.name == entity.title)]
+        return {'label': entity.label, 'title': snapshot.title(record), 'state': found['state'], 'fields': fields}
+
     def history(self, saved: SavedApp, member: Member, ident: str) -> list[dict[str, Any]]:
         _, snapshot, who = self._open(saved, member)
         record = snapshot.records.get(ident)

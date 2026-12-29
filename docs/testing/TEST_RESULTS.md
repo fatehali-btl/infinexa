@@ -213,6 +213,21 @@ The full check on the final state (`check.py all`): 1,010 Python and 97 browser 
 
 Missing: the assistant beside a page does not get the record that is open or the configuration (TASK-320), and there is no answer to “Show me what changed” (TASK-321). Not verified: a form for missing details and an unsent draft after a reload in the browser.
 
+## TASK-320 and 321
+
+2026-12-29. With the built-in guide and a simulated model. No live model was asked.
+
+| Point | Tested by |
+|---|---|
+| A record is chosen in its row, seen in the panel and in “What it knows here”, taken away again; light, dark, phone, accessibility; unsent words in the panel after loading again | `records.spec.ts` |
+| Only who may see the record gets it, a missing and a hidden one sound the same, another workspace is refused, size, a changed message takes what is open now | `test_data.py` |
+| What changed: last version, since a run, a draft never saved, an older draft that is no change, ways to ask, wishes that are none | `test_data.py`, `test_projects.py` |
+| Passwords in tables, long values and versions are hidden before anything is joined or cut; a record cannot fake a section | `test_data.py` |
+
+Three reviews were run as `general-purpose` agents on `sonnet`, each reading its role file, because the session began outside the project and does not find the roles by name: `code-reviewer`, `security-engineer`, `visual-qa`. They found one P1 (an old draft was told as a change that waits) and eight P2, all repaired, most with a test. What stays: TASK-322 and 323.
+
+The full check on the final state (`check.py all`), 2026-12-29: style, format, types, rules, team, catalogue and web checks passed; 1,047 Python tests and 98 browser tests passed; no failure remains.
+
 ## The agents called by their names
 
 2026-12-29, one start of `claude -p` with the subscription, allowed by the owner.

@@ -3,6 +3,7 @@ import { Button, makeStyles, MessageBar, MessageBarActions, MessageBarBody, Text
 import { AddRegular, ArrowDownRegular, DismissRegular, EyeRegular, OpenRegular, SendRegular, StopRegular } from '@fluentui/react-icons';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { post } from '../api';
+import { useAsked } from '../asked';
 import { ASSISTANT } from '../brand';
 import { useKept } from '../kept';
 import { Prompt, Soft } from '../parts';
@@ -26,19 +27,22 @@ const useStyles = makeStyles({
 /** What is open, by the address of the page. */
 function useScreen() {
   const { path } = useStudio();
+  const { record: asked } = useAsked();
   const [, first = '', id = ''] = path.split('/');
   const page = PLACES.find((p) => p.to === `/${first}`)?.name ?? (first === 'settings' ? 'Settings' : first === 'help' ? 'Help' : 'Home');
   const run = first === 'activity' ? id : '';
   const { data: found } = useData<{ app: string }>(run ? `runs/${run}` : null);
   const app = first === 'apps' ? id : found?.app ?? '';
   const { data: card } = useData<{ project: string; name: string }>(app ? `apps/${app}` : null);
-  return { page, run, app, project: first === 'projects' ? id : card?.project ?? '', name: card?.name ?? '', known: (!run || !!found) && (!app || !!card) };
+  return { page, run, app, project: first === 'projects' ? id : card?.project ?? '', name: card?.name ?? '', record: first === 'apps' && asked?.app === id ? asked : null, known: (!run || !!found) && (!app || !!card) };
 }
 
 export default function Assistant({ onClose }: { onClose: () => void }) {
   const s = useStyles();
   const { me, go, may, pref } = useStudio();
   const screen = useScreen();
+  const { ask } = useAsked();
+  const open = { page: screen.page, app: screen.app, run: screen.run, record: screen.record?.id ?? '' };
   // Each project has its own chat here, so that nothing said in one is sent along in another.
   const place = `panel:${me.workspace}:${screen.project}`;
   const [chats, setChats] = useState<Record<string, string>>(() => ({ [place]: sessionStorage.getItem(place) ?? '' }));
@@ -63,14 +67,14 @@ export default function Assistant({ onClose }: { onClose: () => void }) {
     toEnd();
     const to = await talk.say(said, [], async (replace) => {
       const made = (!gone && id) || (await post<{ id: string }>(`chats${screen.project ? `?project=${screen.project}` : ''}`)).id;
-      await post(`chats/${made}/messages`, { text: said, replace, screen: { page: screen.page, app: screen.app, run: screen.run } });
+      await post(`chats/${made}/messages`, { text: said, replace, screen: open });
       return made;
     });
     if (to && to !== id) { moved(where, to); keep(to); }
   };
   const withEnter = pref<string>('chat.send') === 'enter';
-  const about = screen.run ? `this run${screen.name ? ` of ${screen.name}` : ''}` : screen.name || screen.page;
-  const examples = screen.run || screen.app ? ['What happened in the last run?', 'Why did it fail?'] : ['What can you do?'];
+  const about = screen.record ? screen.record.title : screen.run ? `this run${screen.name ? ` of ${screen.name}` : ''}` : screen.name || screen.page;
+  const examples = screen.record ? ['What is the status of this?'] : screen.run || screen.app ? ['What happened in the last run?', 'Why did it fail?', 'Show me what changed'] : ['What can you do?'];
   return (
     <aside className={s.panel} aria-label={ASSISTANT}>
       <div className={s.head}><h2 className={s.title}>{ASSISTANT}</h2>
@@ -90,10 +94,10 @@ export default function Assistant({ onClose }: { onClose: () => void }) {
         {talk.replace && <Soft>You are changing an earlier message. What came after it is replaced. <Button size="small" onClick={talk.cancel}>Cancel</Button></Soft>}
         <Prompt><Textarea ref={box} value={text} disabled={!may('edit')} rows={2} resize="vertical" aria-label={`Message to ${ASSISTANT}`} placeholder="Ask or describe" onChange={(_, d) => setText(d.value)}
           onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing && (withEnter ? !e.shiftKey && !e.ctrlKey : e.ctrlKey)) { e.preventDefault(); e.stopPropagation(); if (!busy && screen.known) void send(text); } }} />
-          <div className={s.tray}><Soft>It sees: {about}</Soft>
+          <div className={s.tray}><Soft>It sees: {about}{screen.record && <Tooltip content="Stop asking about this record" relationship="label"><Button size="small" appearance="transparent" icon={<DismissRegular />} onClick={() => { ask(null); box.current?.focus(); }} /></Tooltip>}</Soft>
             {busy ? <Button size="small" icon={<StopRegular />} onClick={talk.stop}>Stop</Button> : <Button size="small" appearance="primary" icon={<SendRegular />} aria-label="Send" disabled={!text.trim() || !may('edit') || !screen.known} onClick={() => void send(text)} />}</div></Prompt>
       </div>
-      {looking && id && <Shared chat={id} text={text} onClose={() => setLooking(false)} />}
+      {looking && id && <Shared chat={id} text={text} screen={open} onClose={() => setLooking(false)} />}
     </aside>
   );
 }

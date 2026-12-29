@@ -92,7 +92,11 @@ class Studio:
         return self.save(workspace, app, values, author, f'Restored version {version}', ident)
 
     def compare(self, workspace: str, ident: str, old: int, new: int) -> list[str]:
-        found = apps.differences(self.store.version(workspace, ident, old), self.store.version(workspace, ident, new))
+        return self.differences(workspace, self.store.version(workspace, ident, old), self.store.version(workspace, ident, new))
+
+    def differences(self, workspace: str, old: tuple[App, dict[str, Any]], new: tuple[App, dict[str, Any]]) -> list[str]:
+        """What changed in words, with the names of other apps in place of their numbers."""
+        found = apps.differences(old, new)
         names = {s.id: s.workflow.name for s in self.services.workflows.all()} | {a.id: a.app.name for a in self.store.all(workspace)}
         return [re.sub(r'\b[0-9a-f]{32}\b', lambda m: names.get(m[0], 'an app that was removed'), line) for line in found]
 
@@ -368,6 +372,11 @@ class Studio:
         if app is None:
             raise ValueError('This run is not in the history.')
         return run, app
+
+    def ran(self, workspace: str, run: str) -> tuple[str, int | None]:
+        """The app of a run, and the version of it that ran."""
+        found, app = self._run_of(workspace, run)
+        return app.id, self.store.ran(workspace, app.id, found.version, found.started)
 
     def preview(self, workspace: str, ident: str) -> dict[str, Any]:
         """Try every step without its effect."""

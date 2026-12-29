@@ -35,6 +35,7 @@ from infinexa.app import suggestions
 from infinexa.app.agent_client import AgentGone
 from infinexa.app.answers import Live
 from infinexa.app.assistant import LARGEST_FILE
+from infinexa.app.context import on_page
 from infinexa.app.conversation import Conversation
 from infinexa.app.projects import Workroom
 from infinexa.app.services import Services
@@ -854,12 +855,12 @@ def create(host: Host) -> FastAPI:
             if item.keys() != {'name', 'text'} or len(item['text']) > LARGEST_FILE:
                 raise ValueError('Attach text files of up to 200 KB.')
         files = [{'name': f['name'][:200], 'text': clean(f['text'])} for f in body.files]
-        screen = {k: v[:200] for k, v in (body.screen or {}).items() if k in ('page', 'app', 'run') and v}
+        screen = on_page(body.screen or {})
         if screen:
             # Refused here already when the person may not see it.
             talk.contexts.known(who.workspace, who.user, ident, '', screen)
         if body.replace is not None:
-            services.assistant.edit(ident, body.replace, body.text)
+            services.assistant.edit(ident, body.replace, body.text, screen)
         else:
             services.assistant.say(ident, body.text, files or None, screen or None)
         work(ident, who)
