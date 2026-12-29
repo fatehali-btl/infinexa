@@ -20,6 +20,16 @@
 | REQ-014 | Add abilities with extensions, knowing what they may do |
 | REQ-015 | Work with others in workspaces with roles |
 | REQ-016 | Find everything, and do everything important with the keyboard |
+| REQ-017 | Find, add, make and manage every ability in one Hub, and have the assistant use what is there first: [REQ-201 to 220](HUB_REQUIREMENTS.md) |
+| REQ-018 | Use Infinexa inside other software, with or without its interface: [REQ-301 to 309](PLATFORM_REQUIREMENTS.md) |
+
+New wishes of the owner that belong to neither of the two files stand here, until they are finished and afterwards:
+
+| ID | Requirement | State | Tasks |
+|---|---|---|---|
+| REQ-019 | Microsoft Teams is the reference for the whole interface, others only for one ability: [whom we follow](../engineering/10-design-system.md#whom-we-follow) | Verified | – |
+
+**Ideas** that are not approved, so nobody builds them: none.
 
 Not a goal: recording the screen, a general tool for questions about data, a dashboard of AI costs, a second editor for n8n.
-How each is accepted: [ACCEPTANCE_CRITERIA](ACCEPTANCE_CRITERIA.md).
+How REQ-001 to 016 are accepted: [ACCEPTANCE_CRITERIA](ACCEPTANCE_CRITERIA.md). The others: in the lines of their tasks.

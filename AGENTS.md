@@ -9,6 +9,9 @@ The product in `D:\Utilities\AutoPilotStudio` is another one and only a referenc
 A platform on which anybody describes routine work in their own words and gets a finished app for it, which they can trust: they see what it will do, approve it, and learn what happened.
 From one person to a whole company. [Requirements](docs/sdlc/PRODUCT_REQUIREMENTS.md), [roadmap](docs/sdlc/ROADMAP.md).
 
+It grows in two directions: the [Infinexa Hub](docs/sdlc/HUB_REQUIREMENTS.md), where people find and make apps, skills, extensions, connections and agents, and the
+[platform](docs/sdlc/PLATFORM_REQUIREMENTS.md), with which other software uses the same engine ([ADR-017](docs/decisions/ADR-017-hub-and-platform.md)).
+
 The measure is the product of a large, established software company, in everything, and with the simplest means that reach it. What does not serve the aim is not built.
 
 | Work | What holds |
@@ -31,6 +34,11 @@ Go on with the next executable task without restarting finished phases. Do not w
 3. `python scripts/task.py next`: the task in work, or else the next one of the [backlog](docs/sdlc/BACKLOG.md). Then the [decisions](docs/decisions/) that concern it
 4. The rules for the files you will change, and only those: `python scripts/rules.py for <files>`, or `for changed` later. All: [RULE_INDEX](docs/engineering/RULE_INDEX.md)
 5. The code and tests that concern the task, and what can be reused
+
+## What the owner wants is kept
+
+No conversation is needed to go on: everything approved is in the requirements, and its work in the backlog. A new wish goes there with the skill `create-task` before anything is built.
+A requirement stays when its task is finished, and only its state changes. An idea that is not approved is written down as one, and nobody builds it.
 
 ## Rules that never change
 

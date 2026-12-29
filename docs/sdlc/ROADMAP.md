@@ -24,13 +24,27 @@ used the real thing on this computer. **Blocked**: waits for something that only
 | Pictures of every change | Verified | One command, one place with the newest pictures, a gallery: [46](../engineering/46-visual-review.md) | – |
 | 13 Companies | In progress | Roles, workspaces, projects, audit, backup and restore by a person | A central server (TASK-204), signature |
 
+## The next directions
+
+Requirements, state and all tasks: [Hub](HUB_REQUIREMENTS.md), [platform](PLATFORM_REQUIREMENTS.md). 
+A stage says what belongs together. Which task is next, the [backlog](BACKLOG.md) decides alone, so parts of two stages can take turns.
+
+| Stage | Milestone | A person can then | Tasks |
+|---|---|---|---|
+| 1 | Platform: borders | Nothing new. What comes later stays separable | TASK-318, 352, 353 |
+| 2 | **Infinexa Hub — Extensibility and Intelligence Ecosystem** | Make a skill, install one package with many things, find all of it in one place | TASK-332 to 336, 339, 350 |
+| 3 | **Infinexa Platform SDK and Embedded Automation** | Use Infinexa from another program, with its own people and actions | TASK-354 to 358 |
+| 4 | Hub: agents, knowledge, connections, and tools for developers | Make an own agent, ask own documents, make and share packages in a company | TASK-337, 338, 340 to 349, 365 |
+| 5 | Platform: parts of the interface | Put chat, builder and apps into React, Angular, Vue and .NET applications | TASK-359 to 362 |
+| 6 | For everybody | Get packages from public places | TASK-351, 363 |
+
 ## Versions
 
 | Step | Content | Needs |
 |---|---|---|
 | 0.1 to 0.5 | Automations, web interface, generated apps, extensions, records, Infinexa | Done |
 | 0.6 (now) | Phases 1 to 5 and 10 of the workspace | – |
-| 0.7 | Rest of 3, 5, 6 and 8 | – |
-| 0.8 | One real business account, live AI with projects | Sign-in or key, test accounts |
-| 0.9 | Several computers, central server | Second computer, PostgreSQL |
-| 1.0 | Signed installer, macOS and Linux or a clear no | Certificate, test computers |
+| 0.7 | Rest of 3, 5, 6 and 8. Stage 1 and 2 | – |
+| 0.8 | Stage 3 and 4. One real business account, live AI with projects | Sign-in or key, test accounts |
+| 0.9 | Stage 5. Several computers, central server | Second computer, PostgreSQL |
+| 1.0 | Signed installer, macOS and Linux or a clear no. Stage 6 after a yes of the owner | Certificate, test computers |

@@ -103,6 +103,35 @@ def here() -> str:
     return f'Git: {len(rules.git("status", "--porcelain", "-z"))} changed files, {ahead} commits not pushed, {behind} not here. Last: {last}'
 
 
+def named(text: str) -> set[str]:
+    """Every task that a text names, also in “TASK-332, 334 to 336”."""
+    found = set()
+    for kind, numbers in re.findall(r'(TASK|BUG)-(\d{3,}(?:(?:, | to )\d{3,})*)', text):
+        for part in numbers.split(', '):
+            first, *last = part.split(' to ')
+            found |= {f'{kind}-{n:03}' for n in range(int(first), int((last or [first])[-1]) + 1)}
+    return found
+
+
+def lost(known: set[str]) -> list[str]:
+    """What the owner wants, is not finished, and has no task any more. Read from the tables that end with the column Tasks."""
+    found = []
+    for path in sorted((ROOT / 'docs/sdlc').glob('*_REQUIREMENTS.md')):
+        looking = read = False
+        for line in path.read_text(encoding='utf-8').splitlines():
+            cells = [c.strip() for c in line.strip().strip('|').split('|')]
+            if cells[0] == 'ID':
+                looking = cells[-1] == 'Tasks'
+            elif looking and cells[0].startswith('REQ-'):
+                read, left = True, named(cells[-1])
+                if not left & known if left else not cells[2].startswith('Verified'):
+                    found.append(f'{path.name}: {cells[0]} has no open task. Is it finished, say so and take the tasks out')
+        # These two describe what the program does, with a state and without tasks.
+        if not read and path.name not in ('FUNCTIONAL_REQUIREMENTS.md', 'NON_FUNCTIONAL_REQUIREMENTS.md'):
+            found.append(f'{path.name} has no table of requirements that begins with ID and ends with Tasks')
+    return found
+
+
 def verify(ending: str = '') -> list[str]:
     """ending is the task that leaves the backlog now."""
     lines = (ROOT / 'docs/sdlc/BACKLOG.md').read_text(encoding='utf-8').splitlines()
@@ -110,10 +139,8 @@ def verify(ending: str = '') -> list[str]:
     known = [r[0] for r in rows()]
     for name in ('docs/sdlc/ROADMAP.md', 'docs/progress/NEXT_STEPS.md'):
         text = (ROOT / name).read_text(encoding='utf-8') if (ROOT / name).is_file() else ''
-        found += [
-            f'{name} speaks of {i}, which is not open any more'
-            for i in sorted({*re.findall(r'(?:TASK|BUG)-\d{3,}', text)} - {*known} | {ending} & {*re.findall(r'[A-Z]+-\d+', text)})
-        ]
+        found += [f'{name} speaks of {i}, which is not open any more' for i in sorted(named(text) - ({*known} - {ending}))]
+    found += lost({*known} - {ending})
     return found + [f'{r[0]}: “{r[1]}” is no kind' for r in rows() if r[1] not in KINDS] + [f'{i} is there twice' for i in {*known} if known.count(i) > 1]
 
 

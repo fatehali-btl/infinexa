@@ -2,7 +2,7 @@
 
 | ID | What is missing | What it holds up | What to do |
 |---|---|---|---|
-| BLOCK-1 | Sign-in solved for Claude Code on 2026-12-24 (subscription). Live model tests are still open: Ollama and API keys are not tried | TASK-008, 101, 205, 209: only repetitions and other models | Run more requests; repeat the scenarios with the packaged program |
+| BLOCK-1 | Sign-in solved for Claude Code on 2026-12-24 (subscription). Live model tests are still open: Ollama and API keys are not tried | TASK-101, 209: only repetitions and other models | Run more requests; repeat the scenarios with the packaged program |
 | BLOCK-2 | No test accounts for Jira, Teams, Slack, Gmail, Outlook, GitHub, GitLab | Live proof of business actions | Connect one test account in n8n, or a test project with the extension Jira Cloud |
 | BLOCK-3 | n8n licence for customers | Selling the business part | Decide who will use the product. For customers, ask n8n ([ADR-002](../decisions/ADR-002-n8n-licence.md)) |
 | BLOCK-4 | No certificate, no clean computer, no macOS or Linux | Signature, tests there | Owner of the product |

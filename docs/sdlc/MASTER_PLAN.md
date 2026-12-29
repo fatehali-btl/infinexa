@@ -18,6 +18,8 @@ Goal: people describe a task in ordinary words, review what will happen, approve
 | M12 | Extensions with permissions and tools for authors | Verified with simulated services |
 | M13 | Engineering rules that are found and checked by a tool | Verified for Claude Code |
 | M14 | Several computers and people on a central server | Planned. Workspaces and roles are in place |
+| M15 | [Infinexa Hub](HUB_REQUIREMENTS.md): extensibility and intelligence | Planned. Extensions, templates and discovery are in place |
+| M16 | [Platform SDK and embedded automation](PLATFORM_REQUIREMENTS.md) | Planned. The borders inside the program are in place |
 
 Requirements: [product](PRODUCT_REQUIREMENTS.md), [functional](FUNCTIONAL_REQUIREMENTS.md),
 [non-functional](NON_FUNCTIONAL_REQUIREMENTS.md). Work: [backlog](BACKLOG.md), [roadmap](ROADMAP.md). Doubts: [risks](RISK_REGISTER.md).

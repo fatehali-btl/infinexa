@@ -104,10 +104,18 @@ test('developer mode checks and packs an extension', async ({ app }) => {
 
 test('a notice waits while somebody points at it, and goes afterwards', async ({ app }) => {
   await app.clock.install();
+  let load = () => {};
+  const later = new Promise<void>((go) => { load = go; });
+  await app.route(/\/api\/apps\/[0-9a-f]+$/, async (r) => { await later; await r.continue(); });
   await app.goto(to('/templates', app.url()));
   await app.getByRole('button', { name: /^Use / }).first().click();
   await expect(app).toHaveURL(/\/apps\/.+/);
-  await app.getByRole('heading', { level: 1 }).waitFor();
+  // Before the app is there, nobody can give it a name.
+  await expect(app.getByRole('heading', { level: 1, name: 'App', exact: true })).toBeVisible();
+  await app.keyboard.press('F2');
+  await expect(app.getByRole('dialog')).toHaveCount(0);
+  load();
+  await app.getByRole('button', { name: 'Run now' }).waitFor();
   await app.keyboard.press('F2');
   await app.getByRole('dialog').getByRole('button', { name: 'Rename' }).click();
   const notice = app.getByText('Renamed.');

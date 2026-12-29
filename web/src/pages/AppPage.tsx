@@ -144,8 +144,8 @@ export default function AppPage({ id }: { id: string }) {
   const rename = (wanted: string) => void act(() => patch(`apps/${id}`, { name: wanted }), 'Renamed.').then(again);
   useCommand('app.undo', editing && history.canUndo ? history.undo : null);
   useCommand('app.redo', editing && history.canRedo ? history.redo : null);
-  useCommand('app.rename', editing && !changed ? () => setName(app?.name ?? '') : null);
-  useCommand('app.duplicate', editing && !changed ? () => void act(async () => { go(`/apps/${(await post<AppDetail>(`apps/${id}/duplicate`)).id}`); }, 'Duplicated. The copy needs its own approval.') : null);
+  useCommand('app.rename', app && editing && !changed ? () => setName(app.name) : null);
+  useCommand('app.duplicate', app && editing && !changed ? () => void act(async () => { go(`/apps/${(await post<AppDetail>(`apps/${id}/duplicate`)).id}`); }, 'Duplicated. The copy needs its own approval.') : null);
   useCommand('app.save', changed && editing ? save : null);
   useCommand('app.run', possible ? () => start() : null);
   useCommand('app.view', () => setTechnical((x) => !x));

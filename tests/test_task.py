@@ -67,7 +67,7 @@ def checks(project, monkeypatch):
 def change(project, text='a = 2\n', name='src/infinexa/app/data.py'):
     path = project / name
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(text)
+    path.write_text(text, encoding='utf-8')
 
 
 def mark(name='TASK-900'):
@@ -300,6 +300,21 @@ def test_the_checks_follow_from_the_files(project, checks, file, modes):
 def test_the_roadmap_names_only_what_is_open(project):
     change(project, 'TASK-900 and TASK-111\n', 'docs/sdlc/ROADMAP.md')
     assert task.verify() == ['docs/sdlc/ROADMAP.md speaks of TASK-111, which is not open any more']
+    change(project, 'TASK-900, 901 to 902\n', 'docs/sdlc/ROADMAP.md')
+    assert [x.split()[3] for x in task.verify()] == ['TASK-901,', 'TASK-902,']
+
+
+def test_what_the_owner_wants_never_loses_its_task(project):
+    table = '| ID | What | State | Tasks |\n|---|---|---|---|\n| REQ-1 | A | New | TASK-111, 900 |\n| REQ-2 | B | {} | {} |\n'
+    table += '\n| ID | Other |\n|---|---|\n| REQ-3 | C |\n'
+    change(project, table.format('Verified', '–'), 'docs/sdlc/HUB_REQUIREMENTS.md')
+    assert task.verify() == []
+    assert 'REQ-1' in task.verify('TASK-900')[0]
+    for state, tasks in (('New', '–'), ('Partly', 'TASK-111'), ('Verified', 'TASK-111')):
+        change(project, table.format(state, tasks), 'docs/sdlc/HUB_REQUIREMENTS.md')
+        assert ['REQ-2' in x for x in task.verify()] == [True]
+    change(project, table.replace('| Tasks |', '| Task |').format('New', '–'), 'docs/sdlc/HUB_REQUIREMENTS.md')
+    assert 'has no table' in task.verify()[0]
 
 
 def test_a_new_task_gets_a_number_and_its_place(project, capsys):

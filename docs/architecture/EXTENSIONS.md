@@ -13,7 +13,8 @@ Why they are like this: [ADR-010](../decisions/ADR-010-extensions.md). Rules: [1
 | MCP server | An outside program whose tools become an extension after a person allowed them |
 | Workflow | Steps in an order, each one a capability |
 | App | A workflow or records with an interface, versions and approval |
-| Template, skill | An app without folders and values of a person, to start from. People save their own under My Apps |
+| Template | An app without folders and values of a person, to start from. People save their own under My Apps |
+| Skill | How something is done, in words for the assistant. Not there yet: [HUB_REQUIREMENTS](../sdlc/HUB_REQUIREMENTS.md) |
 | Agent | The background process that carries out approved steps. It does not decide anything |
 
 ## Make one
