@@ -11,9 +11,9 @@ The live conversation and the pictures of every change ([sprint](../sdlc/CURRENT
 **Worth knowing**
 
 - Agents run with the model of their role, two or three at a time ([rule](../engineering/47-models-and-effort.md)). `python scripts/usage.py` measures what a session used. The weekly limit of the subscription was at 83 % on 2026-12-29, after TASK-317 was pushed (`1b9aed3`).
-- The agents are found by name. Their guard does not run, also after the folder was trusted (BUG-097). Asked: whether the guard may move to a hook in `.claude/settings.json`. A new try of `claude -p` needs a new yes.
+- The agents are found by name and their guard refuses (a hook in `.claude/settings.json`, tried with `claude -p`).
 
-- Work goes through [the team](../team/COLLABORATION.md). A session finds the agents by name only when `.claude/agents` was there at its start. Try that first and write the result into [TEST_RESULTS](../testing/TEST_RESULTS.md#task-309-with-the-team).
+- Work goes through [the team](../team/COLLABORATION.md). A session finds the agents by name only when `.claude/agents` was there at its start.
 - The folder is `D:\Utilities\Infinexa` since 2026-12-28. `dist/AutoPilotStudioNext` is the old program of 0.4; ask the owner before it is deleted.
 - `.work/infinexa` holds the state before the change of the name: `before.bundle` (all of Git), `before.patch`, and the build of 0.4 for `check_install.py --earlier .work/infinexa/legacy/AutoPilotStudioNext`.
 - The interface must be built before the server can show it: `.\dev.ps1 build-web`. `test` and `build` do it themselves.

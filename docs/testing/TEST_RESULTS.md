@@ -228,3 +228,6 @@ The alias `sonnet` ran as `claude-sonnet-5-5` in that run.
 
 Tried again the same day after the owner had accepted the trust of the folder (`~/.claude.json` says so): **failed in the same way**, neither command was refused, and the written file was removed. No setting turns hooks off on this computer.
 So trust was not the whole cause. The documentation, as far as it was read through a summary, says that a `claude -p` session does not count as trusted. Not verified in an interactive session.
+
+Third start, on `45b5468`, with the guard as a hook of the project: **passed**. `git stash` and the write to `src/` were refused with their reasons, the write below `.work` went through, and both agents ran at the same time.
+This is `claude -p`. In the desktop session that built it, the agents could not be called by name, because it began before them.

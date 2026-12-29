@@ -23,7 +23,7 @@
 | A project as a place of work (TASK-309) | Verified with the built-in guide and real Git |
 | Memory of long chats (TASK-315) | Verified with a simulated model |
 | Backups with a password and kept backups (TASK-317) | Verified on this computer |
-| The team of 20 roles as real agents ([ADR-015](../decisions/ADR-015-team.md)) | Used for TASK-309. Calling them by name not tried yet |
+| The team of 20 roles as real agents ([ADR-015](../decisions/ADR-015-team.md)) | Used for TASK-309. Called by name with `claude -p`, and the guard refused |
 | Next, in this order | TASK-316, 318, 310, 311, 319, 312 in the [backlog](BACKLOG.md) |
 
 Sprints 1 to 4 (0.1 to 0.5) are finished, except what waits for a person: TASK-101, 109, 110, 208 and 209 in the [blockers](../progress/BLOCKERS.md).
