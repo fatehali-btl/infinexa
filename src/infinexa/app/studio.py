@@ -19,6 +19,7 @@ from infinexa.kernel.status import SUCCESS, Status
 from infinexa.persistence.apps import Apps, SavedApp
 from infinexa.persistence.people import People
 from infinexa.persistence.record_starts import low_balances, values_of
+from infinexa.persistence.recovery import Recovery
 from infinexa.persistence.runs import Run, RunRow, RunState
 from infinexa.persistence.templates import Templates
 
@@ -31,6 +32,7 @@ class Studio:
     def __init__(self, services: Services):
         self.services = services
         self.store = Apps(services.database)
+        self.recovery = Recovery(services.workflows, services.runs)
         self.templates = Templates(services.database)
         self.data = DataApps(services.database, People(services.database), services.runs, services.workflows)
 
@@ -328,14 +330,43 @@ class Studio:
             raise ValueError('Take it out of the archive first.')
         self.services.switch(saved.workflow, active)
 
-    def start(self, workspace: str, ident: str, retry: str = '') -> str:
+    def start(self, workspace: str, ident: str, retry: str = '', plan: str = '', again: bool = False) -> str:
+        """again: the person knows what took effect in the last run and would take effect a second time."""
         saved = self._complete(workspace, ident)
         state, text = self.status(saved)
         if state in ('archived', 'blocked', 'review', 'rejected'):
             raise ValueError(text)
+        if not retry and not again and (last := self.services.runs.recent(1, saved.workflow)) and (done := self._would_repeat(last[0])):
+            raise ValueError(
+                f'The last run did not finish. A new one would do this once more: {"; ".join(done)}. Say that you want it, or go on with that run.'
+            )
         # Right after the start of the program it may still be on its way. Nothing was asked of it yet, so this repeats nothing.
         self.services.agent.ensure()
-        return self.services.start(saved.workflow, retry)
+        return self.services.start(saved.workflow, retry, plan)
+
+    def _would_repeat(self, run: Run) -> list[str]:
+        if run.finished is None or run.state is RunState.COMPLETED:
+            return []
+        return self.recovery.effects(run)
+
+    def going_on(self, workspace: str, ident: str) -> dict[str, Any]:
+        """What becomes of each step when a run goes on with the app as it is now, and what a new run would repeat."""
+        run, app = self._run_of(workspace, ident)
+        saved = self.services.workflows.get(run.workflow)
+        plan = self.recovery.plan(run, saved)
+        return {
+            'run': run.id, 'app': app.id, 'name': app.app.name, 'changed': run.version != saved.version, 'approved': saved.approved,
+            'possible': plan.possible, 'useful': plan.useful, 'token': plan.token, 'reasons': plan.reasons, 'notes': list(plan.notes),
+            'steps': [{'id': i.step, 'title': i.title, 'fate': i.fate, 'why': i.why, 'kept': i.kept} for i in plan.items],
+            'repeats': self._would_repeat(run),
+        }  # fmt: skip
+
+    def _run_of(self, workspace: str, ident: str) -> tuple[Run, Any]:
+        run = self.services.runs.get(ident)
+        app = self.store.of_workflow(workspace, run.workflow)
+        if app is None:
+            raise ValueError('This run is not in the history.')
+        return run, app
 
     def preview(self, workspace: str, ident: str) -> dict[str, Any]:
         """Try every step without its effect."""
@@ -345,10 +376,7 @@ class Studio:
         return {'good': good, 'steps': [{'id': s.id, 'title': s.title, 'lines': lines[s.id]} for s in flow.steps]}
 
     def run(self, workspace: str, ident: str) -> dict[str, Any]:
-        run = self.services.runs.get(ident)
-        app = self.store.of_workflow(workspace, run.workflow)
-        if app is None:
-            raise ValueError('This run is not in the history.')
+        run, app = self._run_of(workspace, ident)
         flow = self.services.workflows.version(run.workflow, run.version)
         steps = self.services.runs.steps(run.id)
         titles = {s.id: (s.title or s.capability, s.capability) for s in flow.steps}
@@ -357,16 +385,15 @@ class Studio:
             if o and titles[i][0] == CATALOGUE[OTHER_APP].title:
                 titles[i] = f'{titles[i][0]}: {o.name}', OTHER_APP
         rows = self.services.runs.rows(run.id)
-        some = any(r.state in SUCCESS for found in rows.values() for r in found)
-        # A run that was stopped can go on when it would otherwise do rows again that worked.
-        ended = run.finished is not None and (run.state is RunState.ATTENTION or (run.state is RunState.CANCELLED and some))
-        can_retry = ended and run.owner == 'local' and (some or any(s.state in SUCCESS for s in steps))
-        current = self.services.workflows.get(run.workflow).version if can_retry else 0
+        ended = run.state in (RunState.ATTENTION, RunState.CANCELLED) and not app.archived
+        now = self.services.workflows.get(run.workflow)
+        plan = self.recovery.plan(run, now) if ended else None
         return run_card(run) | {
             'app': app.id, 'explanation': self.services.explain(run, steps) if run.finished and run.state is not RunState.COMPLETED else '',
             # Only when it is certain that something did not work. A merge conflict is solved in the files, and an unknown result by looking.
             'correct': run.state is RunState.ATTENTION and not app.archived and any(s.state == 'Failed' for s in steps),
-            'retry': can_retry and current == run.version, 'started_files': run.files,
+            'retry': bool(plan and plan.possible and plan.useful), 'changed': run.version != now.version,
+            'repeats': self._would_repeat(run), 'started_files': run.files,
             'steps': [
                 {
                     'id': s.step, 'title': titles.get(s.step, (s.step, ''))[0], 'capability': titles.get(s.step, ('', ''))[1], 'state': str(s.state),

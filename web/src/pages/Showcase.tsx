@@ -24,7 +24,7 @@ const definition: Definition = {
 };
 const states: [string, Group][] = [['Completed', 'good'], ['Failed', 'bad'], ['Running', 'busy'], ['Waiting', 'waiting'], ['Conflict', 'warning'], ['Skipped', 'neutral']];
 const NOW = 1_780_000_000;
-const run: Run = { id: 'r', workflow: 'w', name: 'Sample', state: 'Needs attention', group: 'bad', reason: 'Started by you', started: NOW, finished: NOW + 12, seconds: 12, seen: true, app: '', explanation: '', retry: false,
+const run: Run = { id: 'r', workflow: 'w', name: 'Sample', state: 'Needs attention', group: 'bad', reason: 'Started by you', started: NOW, finished: NOW + 12, seconds: 12, seen: true, app: '', explanation: '', retry: false, changed: false, repeats: [],
   steps: states.map(([state, group], n) => ({ id: `s${n}`, title: `Step ${n + 1}`, capability: 'web.check', state, group, detail: 'What happened in this step.', files: n ? [] : ['C:\\data\\report.html'], data: { ms: 120 * (n + 1) }, started: NOW + n, finished: NOW + n + 1 })) };
 const series = ['One', 'Two', 'Three'].map((name, n) => ({ name, points: [0, 1, 2, 3, 4, 5].map((t) => ({ at: NOW + t * 3600, value: 100 + 40 * n + 25 * ((t * (n + 2)) % 4) })) }));
 export default function Showcase() {

@@ -153,4 +153,12 @@ Seven kinds of events of records (TASK-313), 2026-12-29, on the working tree aft
 | `check.py all` | Passed: 595 Python and 92 browser tests, types, style, rules, web units |
 | Pictures of the choice, light, dark, phone | 9 taken and looked at. Found and fixed: an arrow of 20 pixels that was too small to hit, a menu that covered the page, values of before ahead of those of now |
 
+Going on after a correction (TASK-314), 2026-12-29, on the working tree after `826c90a`:
+
+| Check | Result |
+|---|---|
+| `check.py all` | 617 Python and 94 of 95 browser tests passed; types, style, rules and web units passed. `long.spec.ts` failed: it read what the model got before the model had been asked. The test now waits for the answer itself, and passed six times in a row. The rest was not run again, because only this test was changed |
+| `test_recovery.py`, 22 tests | Steps, rows, questions, an app inside, an outcome that is unknown. Mail, ticket and request are simulated, files are real |
+| Pictures of the three dialogs | 7 taken and looked at, no defect |
+
 **Not tried:** a live AI with the changed prompt (memory and project), real business accounts, a second computer, and everything in [INTERACTIVE](INTERACTIVE.md).

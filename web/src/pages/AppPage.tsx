@@ -13,6 +13,7 @@ import type { AppDetail, Definition, DraftSteps, Run, RunCard, Values } from '..
 import { AppView } from '../view/AppView';
 import { useHistory } from '../view/history';
 import { Preview, Review } from '../view/Review';
+import { asks, Recover } from '../view/Recover';
 import { useCopy } from '../view/Safe';
 
 const Steps = lazy(() => import('../view/Steps'));
@@ -117,6 +118,7 @@ export default function AppPage({ id }: { id: string }) {
   const [picked, setPicked] = useState(query.get('run') ?? '');
   const latest = picked || runs?.[0]?.id || '';
   const { data: run } = useData<Run>(latest ? `runs/${latest}` : null);
+  const [recover, setRecover] = useState(false);
   const changed = !!base && (JSON.stringify(definition) !== JSON.stringify(base.definition) || JSON.stringify(values) !== JSON.stringify(base.values));
   // Another version from elsewhere never overwrites what is being typed here.
   if (app && (!base || (base.version !== app.version && !changed))) { setBase(app); history.reset({ definition: app.definition, values: app.values }); }
@@ -130,7 +132,7 @@ export default function AppPage({ id }: { id: string }) {
   const possible = !!app && !changed && !running && (app.state === 'ready' || app.state === 'on' || app.state === 'off') && may('run');
   const begin = (retry = '') => void act(async () => { const made = await post<{ run: string }>(`apps/${id}/run${retry ? `?retry=${retry}` : ''}`); setPicked(made.run); const results = definition?.view.find((t) => t.blocks.some((b) => b.component === 'results')); if (results) setTab(results.title); });
   // An empty text means that nothing is asked.
-  const start = (retry = '') => { if (pref<boolean>('apps.confirm')) setAsking(retry || 'all'); else begin(retry); };
+  const start = (retry = '') => { if (!retry && asks(run)) setRecover(true); else if (pref<boolean>('apps.confirm')) setAsking(retry || 'all'); else begin(retry); };
   const rename = (wanted: string) => void act(() => patch(`apps/${id}`, { name: wanted }), 'Renamed.').then(again);
   useCommand('app.undo', editing && history.canUndo ? history.undo : null);
   useCommand('app.redo', editing && history.canRedo ? history.redo : null);
@@ -162,7 +164,8 @@ export default function AppPage({ id }: { id: string }) {
       {app.state === 'review' && !changed && <Review app={app} again={again} />}
       {app.state === 'rejected' && <MessageBar intent="info"><MessageBarBody>You did not approve this version. Change something and save to get asked again.</MessageBarBody></MessageBar>}
       {run && !running && run.explanation && <MessageBar intent="error" layout="multiline"><MessageBarBody><b>Last run, {ago(run.started)}:</b> <span style={{ whiteSpace: 'pre-wrap' }}>{run.explanation}</span></MessageBarBody></MessageBar>}
-      {run?.retry && may('run') && !changed && <div className={s.row}><Button onClick={() => start(run.id)}>Try again what did not work</Button><Soft>Steps that worked are not repeated.</Soft></div>}
+      {run?.retry && !run.changed && may('run') && !changed && <div className={s.row}><Button onClick={() => start(run.id)}>Try again what did not work</Button><Soft>Steps that worked are not repeated.</Soft></div>}
+      {run && !changed && may('run') && asks(run) && (run.changed || !run.retry) && <div className={s.row}><Button onClick={() => setRecover(true)}>Go on with the last run</Button><Soft>{run.changed ? 'The app was changed since then. See first what can stay.' : 'See first what can stay.'}</Soft></div>}
       {running && <Card><StateMark group="busy" text={`Running: ${run.steps.filter((x) => x.finished).length} of ${run.steps.length} steps done`} /></Card>}
       {technical ? <Technical app={app} at={{ definition, values }} onChange={history.change} run={run} again={again} />
         : <>
@@ -171,6 +174,7 @@ export default function AppPage({ id }: { id: string }) {
         </>}
       {!technical && possible && runnable && <Preview id={id} />}
       <Ask open={name !== null} title="Rename app" yes="Rename" blocked={!name?.trim()} onNo={() => setName(null)} onYes={() => { if (name) rename(name); setName(null); }}><Input value={name ?? ''} onChange={(_, d) => setName(d.value)} aria-label="Name" style={{ width: '100%' }} /></Ask>
+      {recover && run && <Recover run={run.id} onClose={() => setRecover(false)} onStarted={(made) => { setRecover(false); setPicked(made); }} />}
       <Ask open={!!asking} title={`Run “${app.name}” now?`} text={app.text} yes="Run" onNo={() => setAsking('')} onYes={() => { const retry = asking === 'all' ? '' : asking; setAsking(''); begin(retry); }} />
       <Ask open={newKey} title="Make a new key?" text="A program on this computer that has the key can start this app. An earlier key stops working." yes="Make a key" onNo={() => setNewKey(false)} onYes={() => { setNewKey(false); void act(async () => setKey(await post(`apps/${id}/key`))); }} />
       <Ask open={!!key} title="Key for other programs" yes="Copy the key" onNo={() => setKey(null)} onYes={() => { if (key) copy(key.key); setKey(null); }}>

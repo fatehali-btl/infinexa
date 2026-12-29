@@ -8,6 +8,7 @@ import { PHONE, useMedia } from '../media';
 import { useData, useStudio } from '../studio';
 import type { Definition, Run, RunCard } from '../types';
 import { AppView, OtherRun } from '../view/AppView';
+import { asks, Recover } from '../view/Recover';
 
 /** A run looks the same for every app, so it is drawn by the same blocks that apps use. */
 const REPORT: Definition = {
@@ -39,6 +40,7 @@ function One({ id }: { id: string }) {
   const { shown, tools } = useRuns();
   const narrow = useMedia('(max-width: 1100px)');
   const { data: run, problem, again } = useData<Run>(`runs/${id}`);
+  const [recover, setRecover] = useState(false);
   const unseen = !!run && run.finished !== null && !run.seen;
   useEffect(() => { if (unseen) void post(`runs/${id}/seen`).catch(() => undefined); }, [unseen, id]);
   const inside = run?.steps.some((x) => x.state === 'Unknown' && x.other?.state === 'Unknown');
@@ -55,8 +57,10 @@ function One({ id }: { id: string }) {
           <Button onClick={() => go(`/apps/${run.app}?run=${run.id}`)}>Open app</Button>
           {run.group === 'busy' && may('run') && <Button icon={<StopRegular />} onClick={() => void act(() => post(`runs/${id}/cancel`), 'It stops after the current step.').then(again)}>Stop</Button>}
           {run.correct && may('edit') && <Button icon={<SparkleRegular />} onClick={() => void act(async () => { go(`/chat/${(await post<{ id: string }>(`runs/${id}/correct`)).id}`); })}>Propose a correction</Button>}
-          {run.retry && may('run') && <Button appearance="primary" onClick={() => void act(async () => { const made = await post<{ run: string }>(`apps/${run.app}/run?retry=${id}`); go(`/activity/${made.run}`); })}>Try again what did not work</Button>}
+          {asks(run) && (run.changed || !run.retry) && may('run') && <Button appearance="primary" onClick={() => setRecover(true)}>Go on with this run</Button>}
+          {run.retry && !run.changed && may('run') && <Button appearance="primary" onClick={() => void act(async () => { const made = await post<{ run: string }>(`apps/${run.app}/run?retry=${id}`); go(`/activity/${made.run}`); })}>Try again what did not work</Button>}
         </>}>
+          {recover && <Recover run={run.id} onClose={() => setRecover(false)} onStarted={(made) => { setRecover(false); go(`/activity/${made}`); }} />}
           <StateMark group={run.group} text={run.state} />
           {/* With an app inside, the message below says the same and opens its run. */}
           {run.explanation && !(may('run') && inside) && <MessageBar intent="error" layout="multiline"><MessageBarBody><span style={{ whiteSpace: 'pre-wrap' }}>{run.explanation}</span></MessageBarBody></MessageBar>}

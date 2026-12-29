@@ -380,9 +380,9 @@ class Services:
 
     # Runs.
 
-    def start(self, ident: str, retry: str = '') -> str:
-        """retry is an earlier run. What worked in it is not done again."""
-        return self.agent.start(ident, retry)
+    def start(self, ident: str, retry: str = '', plan: str = '') -> str:
+        """retry is an earlier run. What worked in it is not done again. plan is the token of what the person saw (persistence/recovery.py)."""
+        return self.agent.start(ident, retry, plan)
 
     def explain(self, run: Run, steps: list[RunStep]) -> str:
         """A failure in plain words, with what to do next."""

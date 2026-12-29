@@ -127,6 +127,8 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
     # The record that started a run, as it was then.
     (
         'alter table runs add column given text',
+        # Steps or rows for which a run that goes on must not use an earlier result.
+        'alter table runs add column anew text',
         'create index events_in_order on record_events(app, id)',
     ),
 )

@@ -19,6 +19,8 @@ test('what was said at the start of a long chat is not forgotten', async ({ app 
     await app.getByLabel('Message', { exact: true }).fill(text);
     await app.keyboard.press('Enter');
     await expect(answers(app)).toHaveCount(n);
+    // The place of the answer is there before the model was asked.
+    await expect(answers(app).last()).toContainText(`Answer number ${n}.`);
     await expect(app.getByRole('button', { name: 'Send', exact: true })).toBeVisible();
   };
   await say('Every report of mine goes to the folder Reports', 1);

@@ -124,7 +124,7 @@ class Runs:
 
     def begin(
         self, ident: str, version: int, workflow: Workflow, reason: str, start_key: str, *, files: list[str] | None = None, external: str | None = None,
-        repeats: str | None = None, given: dict[str, Any] | None = None,
+        repeats: str | None = None, given: dict[str, Any] | None = None, anew: dict[str, list[int] | None] | None = None,
     ) -> str:  # fmt: skip
         """Open a run. Raises AlreadyStarted for a start_key that was used before, also after a restart.
 
@@ -138,9 +138,11 @@ class Runs:
                 raise StillRunning('This automation is still running.')
             kept = _kept(given) if given else None
             if repeats:
+                if c.execute('select 1 from runs where repeats=?', (repeats,)).fetchone():
+                    raise ValueError('A later run went on from there already. Go on from that one.')
                 kept = c.execute('select given from runs where id=?', (repeats,)).fetchone()[0]
             c.execute(
-                'insert into runs(id,workflow,version,owner,reason,start_key,external,state,started,files,repeats,given) values(?,?,?,?,?,?,?,?,?,?,?,?)',
+                f'insert into runs(id,workflow,version,owner,reason,start_key,external,state,started,files,repeats,given,anew) values({",".join("?" * 13)})',
                 (
                     run,
                     ident,
@@ -154,6 +156,7 @@ class Runs:
                     json.dumps(files or []),
                     repeats,
                     kept,
+                    json.dumps(anew) if anew else None,
                 ),
             )
             c.executemany(
@@ -240,6 +243,23 @@ class Runs:
         while (rows := self._database.read('select repeats from runs where id=?', run)) and rows[0][0]:
             run = rows[0][0]
             yield run
+
+    def anew(self, run: str) -> dict[str, list[int] | None]:
+        """Steps of a run that goes on for which nothing earlier counts. With numbers only for those rows of the attempt before."""
+        rows = self._database.read('select anew from runs where id=?', run)
+        return json.loads(rows[0][0]) if rows and rows[0][0] else {}
+
+    def continued(self, run: str) -> Run | None:
+        """The run that went on from this one."""
+        rows = self._database.read(_RUN + ' where r.repeats=?', run)
+        return _run(rows[0]) if rows else None
+
+    def started_after(self, run: Run) -> bool:
+        return bool(self._database.read('select 1 from runs where workflow=? and started>? limit 1', run.workflow, run.started))
+
+    def copy_rows(self, run: str, step: str, rows: list[RunRow]) -> None:
+        """Rows of a step whose result is taken over, so that what follows finds them."""
+        self.open_rows(run, step, [(r.title, r.value, r) for r in rows])
 
     def _cut_off(self, c: sqlite3.Connection, run: str, now: float) -> None:
         """Rows of a step that was at work when the program ended. Only the one it worked on is unknown."""

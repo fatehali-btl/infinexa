@@ -21,6 +21,11 @@ A step takes effect once, only when approved, and its result is known or said to
 - A start has a key that is unique for good. A schedule time or a set of files starts once.
 - An outcome that is not known is “Unknown” and never repeated by itself.
 - Repeating a run takes over what worked. Only failed and skipped steps run again.
+- What a run may go on with is decided in one place, `persistence/recovery.py`, also after a change of the app and inside another app. It is
+  worked out when it is shown and again at the start. A step keeps its result only when its settings, its approval and all it was built on are the same.
+- What took effect is never repeated by going on. Where that would follow, going on is refused with the reason. A new run then says what happens
+  a second time, and the server wants a clear yes (`again`).
+- A run is gone on with once. A yes of a person counts only for what was shown.
 - A step may retry by itself only when its capability is `repeatable`.
 - An app that is a step has a run of its own, tied to that step by its start key. What became of it is what became of the step, also after a crash.
 - A step for each found row needs a limit. More than that is refused before the first one, never cut off. Each row has its own result in `run_rows`, and all rows are written before the first one is done.

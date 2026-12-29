@@ -11,6 +11,7 @@ import { ago, Soft, StateMark } from '../parts';
 import { useData, useStudio } from '../studio';
 import type { AppDetail, Chat, Decision, Message, Run, Values } from '../types';
 import { ended, nameOf, send as onTheWay, shown, type Step, useSent, useWriting } from '../writing';
+import { asks, Recover } from './Recover';
 import { Review } from './Review';
 import { Safe, useCopy } from './Safe';
 import { Surface } from './Surface';
@@ -138,6 +139,7 @@ function InChat({ id, beside }: { id: string; beside: boolean }) {
   const { data: app, again } = useData<AppDetail>(`apps/${id}`);
   const { data: run } = useData<Run>(app?.last ? `runs/${app.last.id}` : null);
   const { data: waiting } = useData<{ questions: Decision[] }>(run && !run.finished ? 'approvals' : null);
+  const [recover, setRecover] = useState(false);
   if (!app) return null;
   if (app.review && app.state === 'review') return <Review app={app} again={again} />;
   const total = app.workflow?.steps.length ?? 0;
@@ -148,7 +150,7 @@ function InChat({ id, beside }: { id: string; beside: boolean }) {
   return (
     <Card aria-label={`State of ${app.name}`} size="small">
       <div className={s.row}><Text as="h2" size={300} weight="semibold" style={{ margin: 0, flex: 1, minWidth: 120 }}>{app.name}</Text>
-        {app.workflow?.approved && may('run') && !!total && !(run && !run.finished) && <Button size="small" icon={<PlayRegular />} onClick={() => void act(() => post(`apps/${id}/run`)).then(again)}>Run now</Button>}
+        {app.workflow?.approved && may('run') && !!total && !(run && !run.finished) && <Button size="small" icon={<PlayRegular />} onClick={() => { if (asks(run)) setRecover(true); else void act(() => post(`apps/${id}/run`)).then(again); }}>Run now</Button>}
         {!beside && <Button size="small" appearance="subtle" icon={<OpenRegular />} onClick={() => go(`/apps/${id}`)}>Open app</Button>}</div>
       {asked.map((d) => <div key={d.step} className={s.stack}><StateMark group="waiting" text="Waiting for your approval" /><Text style={{ whiteSpace: 'pre-wrap' }}>{d.text}</Text>
         {may('approve') && <div className={s.row}><Button size="small" appearance="primary" onClick={() => decide(d, true)}>Agree</Button><Button size="small" onClick={() => decide(d, false)}>Decline</Button></div>}</div>)}
@@ -156,6 +158,7 @@ function InChat({ id, beside }: { id: string; beside: boolean }) {
       {run?.finished ? <div className={s.stack}><StateMark group={run.group} text={`The last run, ${ago(run.finished)}: ${run.state}`} />{run.explanation && <Text>{run.explanation}</Text>}
         <div><Button size="small" onClick={() => go(`/activity/${run.id}`)}>Look at the report</Button></div></div> : null}
       {!run && <Soft>{app.text}</Soft>}
+      {recover && run && <Recover run={run.id} onClose={() => setRecover(false)} onStarted={() => { setRecover(false); void again(); }} />}
     </Card>
   );
 }

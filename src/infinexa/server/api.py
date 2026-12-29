@@ -656,8 +656,8 @@ def create(host: Host) -> FastAPI:
         return {}
 
     @app.post('/api/apps/{ident}/run')
-    def start(ident: str, who: Member = run, retry: str = '') -> dict:
-        return {'run': studio.start(who.workspace, ident, retry)}
+    def start(ident: str, who: Member = run, retry: str = '', plan: str = '', again: bool = False) -> dict:
+        return {'run': studio.start(who.workspace, ident, retry, plan, again)}
 
     @app.get('/api/apps/{ident}/runs')
     def app_runs(ident: str, who: Member = view) -> list:
@@ -681,6 +681,10 @@ def create(host: Host) -> FastAPI:
     @app.get('/api/runs/{ident}')
     def one_run(ident: str, who: Member = view) -> dict:
         return studio.run(who.workspace, ident)
+
+    @app.get('/api/runs/{ident}/going-on')
+    def going_on(ident: str, who: Member = view) -> dict:
+        return studio.going_on(who.workspace, ident)
 
     @app.post('/api/runs/{ident}/seen')
     def seen(ident: str, who: Member = view) -> dict:

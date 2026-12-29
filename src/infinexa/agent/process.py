@@ -29,7 +29,7 @@ from infinexa.kernel.vault import Vault
 from infinexa.persistence.database import FILE, Database
 from infinexa.persistence.older import take_over
 from infinexa.persistence.record_starts import RecordStarts
-from infinexa.persistence.runs import AlreadyStarted, RunState
+from infinexa.persistence.runs import AlreadyStarted
 from infinexa.scheduling.scheduler import Scheduler
 
 log = logging.getLogger(__name__)
@@ -125,11 +125,11 @@ class Agent:
         if not (earlier := body.get('retry')):
             return {'run': self.engines[saved.workflow.owner].start(saved, 'Started by you', key, [])}
         before = self.executor.runs.get(earlier)
-        if before.workflow != saved.id or before.version != saved.version:
-            raise ValueError('This automation changed since that run. Run it as a whole.')
-        if before.state is RunState.UNKNOWN or saved.workflow.owner is not Owner.LOCAL:
-            raise ValueError('Look at the result of that run first, then run the automation as a whole.')
-        return {'run': self.local.start(saved, 'Only what did not work', key, before.files, earlier)}
+        plan, changed = self.executor.recovery.plan(before, saved), before.version != saved.version
+        # Whoever goes on with a changed app has seen what becomes of each step, and it is still the same.
+        if (changed or body.get('plan')) and body.get('plan') != plan.token:
+            raise ValueError('What would happen is another thing now than what you looked at. Look at it again.')
+        return {'run': self.local.start(saved, 'What was left, with the changed app' if changed else 'Only what did not work', key, before.files, earlier)}
 
     def _publish(self, body: dict) -> dict:
         saved = self.executor.workflows.get(body['workflow'])

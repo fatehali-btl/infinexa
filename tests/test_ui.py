@@ -31,7 +31,7 @@ class InProcess:
         self.executor = Executor(services.database, services.vault)
         self.engine, self.services, self.calls = LocalEngine(self.executor), services, []
 
-    def start(self, ident, retry=''):
+    def start(self, ident, retry='', plan=''):
         return self.engine.start(self.services.workflows.get(ident), 'Started by you', f'manual:{time.time_ns()}', [])
 
     def state(self):

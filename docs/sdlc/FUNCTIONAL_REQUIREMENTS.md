@@ -49,4 +49,5 @@ State: V verified, S verified with simulated services only, P partly, – not bu
 | REQ-143 | Propose a correction for a failed run as a draft, compared with the app and approved like any change | REQ-006 | V with a simulated model |
 | REQ-144 | Make a backup and put it back into an empty data folder, without keys, passwords or approvals | REQ-006 | V |
 | REQ-146 | Start an app when a record is added, changed or deleted, reaches a state, changes one field, begins to meet a condition or a balance gets low, once for each, with its values | REQ-006 | V on this computer, not with n8n |
+| REQ-147 | Go on with a run after its app was changed, without repeating what took effect, or say why that is not possible | REQ-006 | V on this computer, with simulated services. Not with n8n |
 | REQ-145 | In a long chat the older words of the person still reach the model in short, and the answer says so | REQ-006 | V with a simulated model |

@@ -80,7 +80,12 @@ export interface RunStep {
   rows?: RunRow[];
 }
 export interface RunRow { n: number; title: string; state: string; group: Group; detail: string; data: Record<string, Json>; started: number | null; finished: number | null }
-export interface Run extends RunCard { app: string; explanation: string; retry: boolean; correct?: boolean; steps: RunStep[] }
+export interface Run extends RunCard { app: string; explanation: string; retry: boolean; correct?: boolean; changed: boolean; repeats: string[]; steps: RunStep[] }
+export type Fate = 'keep' | 'rest' | 'run' | 'again' | 'new' | 'stop';
+export interface GoingOn {
+  run: string; app: string; name: string; changed: boolean; approved: boolean; possible: boolean; useful: boolean; token: string; reasons: string[]; notes: string[]; repeats: string[];
+  steps: { id: string; title: string; fate: Fate; why: string; kept: number }[];
+}
 
 export interface FlowStep { id: string; capability: string; title: string; params: Record<string, Json>; after: string[]; when: string; files_from: string }
 export interface Flow { name: string; owner: string; trigger: Record<string, Json>; steps: FlowStep[]; version?: number; active?: boolean; approved?: boolean }

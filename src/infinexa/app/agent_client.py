@@ -117,8 +117,8 @@ class AgentClient:
     def state(self) -> dict:
         return self._call('state')
 
-    def start(self, workflow: str, retry: str = '') -> str:
-        return self._call('start', workflow=workflow, key=uuid.uuid4().hex, retry=retry)['run']
+    def start(self, workflow: str, retry: str = '', plan: str = '') -> str:
+        return self._call('start', workflow=workflow, key=uuid.uuid4().hex, retry=retry, plan=plan)['run']
 
     def publish(self, workflow: str) -> None:
         self._call('publish', workflow=workflow)

@@ -15,6 +15,7 @@ from infinexa.agent.executor import Executor
 from infinexa.domain.workflow import Owner, Step, Workflow
 from infinexa.engine.port import Health
 from infinexa.kernel.status import SUCCESS, Status
+from infinexa.persistence.recovery import Fate, Plan
 from infinexa.persistence.runs import TAKEN_OVER, Run, RunState
 from infinexa.persistence.workflows import Saved
 
@@ -58,18 +59,23 @@ class LocalEngine:
 
     def start(self, saved: Saved, reason: str, start_key: str, files: list[str], retry: str = '', given: dict[str, Any] | None = None) -> str:
         workflow = self._executor.check_approval(saved.id, saved.version)
-        run = self._executor.runs.begin(saved.id, saved.version, workflow, reason, start_key, files=files, repeats=retry or None, given=given)
-        thread = threading.Thread(target=self._work, args=(run, workflow, retry), name=f'run-{run[:8]}')
+        plan = self._executor.recovery.plan(self._executor.runs.get(retry), saved) if retry else None
+        if plan and not plan.possible:
+            raise ValueError(f'This run cannot go on safely. {" ".join(plan.reasons)}')
+        run = self._executor.runs.begin(
+            saved.id, saved.version, workflow, reason, start_key, files=files, repeats=retry or None, given=given, anew=plan.anew if plan else None
+        )
+        thread = threading.Thread(target=self._work, args=(run, workflow, plan), name=f'run-{run[:8]}')
         # Steps start runs as well, so two may come at once.
         with self._lock:
             self._threads = {t for t in self._threads if t.is_alive()} | {thread}
             thread.start()
         return run
 
-    def _work(self, run: str, workflow: Workflow, retry: str = '') -> None:
+    def _work(self, run: str, workflow: Workflow, plan: Plan | None = None) -> None:
         problem = ''
         try:
-            self._steps(run, workflow, self._taken_over(run, retry) if retry else {})
+            self._steps(run, workflow, self._taken_over(run, plan) if plan else {})
         except Exception as error:
             log.exception('Run %s stopped', run)
             problem = f'The run stopped because of a fault: {error}'
@@ -80,16 +86,17 @@ class LocalEngine:
     def _clean_stop(self, run: str) -> bool:
         return not any(s.state in (Status.FAILED, Status.CONFLICT, Status.UNKNOWN) for s in self._executor.runs.steps(run))
 
-    def _taken_over(self, run: str, earlier: str) -> dict[str, Status]:
-        """Steps that worked in an earlier run keep their result and are not done again."""
+    def _taken_over(self, run: str, plan: Plan) -> dict[str, Status]:
+        """Steps that worked in an earlier run and are still the same keep their result and are not done again."""
         found = {}
-        for step in self._executor.runs.steps(earlier):
-            # One that was not needed then may be needed now that the step before it works.
-            if step.state in SUCCESS and step.state is not Status.NOT_APPLICABLE:
-                self._executor.runs.close_step(
-                    run, step.step, step.state, f'{TAKEN_OVER}\n{step.detail.removeprefix(TAKEN_OVER).lstrip()}', step.files, step.data
-                )
-                found[step.step] = step.state
+        for item in plan.items:
+            if item.fate is Fate.KEEP:
+                step = plan.past[item.source]
+                before = next(s for s in self._executor.runs.steps(step.run.id) if s.step == item.source)
+                self._executor.runs.copy_rows(run, item.step, step.rows)
+                detail = f'{TAKEN_OVER}\n{before.detail.removeprefix(TAKEN_OVER).lstrip()}'
+                self._executor.runs.close_step(run, item.step, before.state, detail, before.files, before.data)
+                found[item.step] = before.state
         return found
 
     def _steps(self, run: str, workflow: Workflow, states: dict[str, Status]) -> None:

@@ -138,6 +138,10 @@ All are fixed and have a test unless noted.
 | TASK-306 | Done: a person makes a backup and puts it back into an empty data folder. Keys and passwords are not in it, and nothing counts as approved afterwards. `test_backups.py`, `backup.spec.ts` |
 | TASK-307 | Done, without a model that summarises: the person's older words are sent in short and the answer says so. Measured before and after in [AI](../architecture/AI_ARCHITECTURE.md). `test_ai.py`, `long.spec.ts`. Not tried with a real model |
 | TASK-308 | Done: a record that is added or reaches a state starts an approved app once, also after a crash in between, and its steps can use the values. `test_record_starts.py`, `starts.spec.ts`. Not tried with a real model |
+| TASK-314 | Done: a run goes on after its app was corrected. Each step is compared and stays, is done, or stands in the way with a reason. Rows, questions and an app inside follow the same rules, and a new run says what happens twice. `test_recovery.py` (mail, tickets and requests are simulated), `recovery.spec.ts`. A run in n8n cannot go on in the middle |
+| BUG-076 | A step whose rows were taken over handed none of them to the next one, so that one did nothing. `test_recovery.py` |
+| BUG-077 | A run that was tried again already could be tried again once more, which did the rest twice. `test_recovery.py` |
+| BUG-078 | After an app inside another one was changed, trying again began it from the start and repeated what had worked. `test_recovery.py` |
 | TASK-313 | Done: also changed, deleted, one field, a condition that begins to be met and a low balance, with a filter and the values before. Results of an automation become records and start others while nobody has the app open. What meets a condition only between two looks (about a second), or while the program is closed, is not seen. `test_record_starts.py`, `starts.spec.ts`. A Jira issue still needs a sign-in or a call with a key |
 | BUG-075 | A branch that is typed and not in the list was emptied when the field was left. `starts.spec.ts` |
 | BUG-074 | The stand-in for a model in the browser tests ended with an error when a question was stopped before it had arrived, so `streaming.spec.ts` failed once under load. Only the test was wrong |
@@ -158,7 +162,6 @@ The phases and their state are in the [roadmap](ROADMAP.md). What can be done ne
 
 | ID | Task | Accepted when |
 |---|---|---|
-| TASK-314 | Going on after a correction | Only what is certain to be unchanged and done is taken over. Nothing with an effect runs twice unless a person says so, knowing which steps. Simulated email, ticket, file and request, a step for each row, an app as a step |
 | TASK-309 | Preferences and a schedule view of one project, places of a project beside it | What will run in this project next is seen in one place. "Reverse merge all my repositories every morning at 9" uses the repositories of the project |
 | TASK-315 | Memory of long chats that finds what matters | Measured with 100, 200, 500 and 1,000 messages: found, wrongly found, words sent, time. What was corrected or deleted does not come back. No secrets. Reaching the model is not called understanding |
 | TASK-316 | The live chat and the assistant beside each page, checked against the list of the owner of 2026-12-29 | Each point has a test or is named as missing |

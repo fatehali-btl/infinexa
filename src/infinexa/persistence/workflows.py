@@ -125,6 +125,13 @@ class Workflows:
         )
         return Approval(rows[0][0], json.loads(rows[0][1]), rows[0][2]) if rows else None
 
+    def bindings_at(self, ident: str, version: int, when: float) -> dict[str, dict[str, str]] | None:
+        """What an approval was tied to at that time, also when it was withdrawn since."""
+        rows = self._database.read(
+            'select bindings from approvals where workflow=? and version=? and approved<=? order by id desc limit 1', ident, version, when
+        )
+        return json.loads(rows[0][0]) if rows else None
+
     def covered(self, saved: Saved) -> str:
         """Fingerprint of what the approval of an app allows, with everything it is tied to. Another app that runs it is approved for exactly this.
 

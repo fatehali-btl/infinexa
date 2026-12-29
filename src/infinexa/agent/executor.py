@@ -10,6 +10,7 @@ import threading
 import time
 from collections.abc import Callable
 from dataclasses import dataclass
+from itertools import pairwise
 from pathlib import Path
 from typing import Any
 
@@ -26,6 +27,7 @@ from infinexa.kernel.outcomes import Outcome, Skip
 from infinexa.kernel.status import DONE, NUMBER, SUCCESS, TIME, Status, combined
 from infinexa.kernel.vault import Vault
 from infinexa.persistence.database import Database
+from infinexa.persistence.recovery import Recovery
 from infinexa.persistence.runs import Run, RunRow, Runs, RunState, RunStep, cleaned, row_step, step_key
 from infinexa.persistence.settings import Settings
 from infinexa.persistence.workflows import Workflows
@@ -100,6 +102,7 @@ class Executor:
     def __init__(self, database: Database, vault: Vault | None = None):
         self._database, self._vault = database, vault
         self.workflows, self.runs, self.settings = Workflows(database), Runs(database), Settings(database)
+        self.recovery = Recovery(self.workflows, self.runs)
         self._lock = threading.Lock()
         self._stops: dict[tuple[str, str], threading.Event] = {}
         self._cancelled: set[str] = set()
@@ -266,10 +269,15 @@ class Executor:
     def _done_before(self, run: str, step: str) -> dict[str, list[RunRow]]:
         """Rows that an earlier attempt finished, by their content. The latest attempt that got to this step knows all of them."""
         found: dict[str, list[RunRow]] = {}
-        for earlier in self.runs.earlier(run):
+        redo: set[int] = set()
+        for later, earlier in pairwise((run, *self.runs.earlier(run))):
+            again = self.runs.anew(later).get(step, [])
+            if again is None:
+                break
+            redo.update(again)
             if rows := self.runs.rows(earlier, step).get(step):
                 for row in rows:
-                    if row.state in DONE:
+                    if row.state in DONE and row.n not in redo:
                         found.setdefault(encode(row.value), []).append(row)
                 break
         return found
@@ -326,13 +334,20 @@ class Executor:
         if before := self._before(record.id, step.id):
             if before.state is RunState.UNKNOWN or before.finished is None:
                 raise ValueError(f'Say first in the earlier run of “{before.name}” what became of it.')
-            if before.workflow == saved.id and before.version == saved.version and before.state is not RunState.COMPLETED and before.owner == Owner.LOCAL:
+            if before.workflow == saved.id and before.state is not RunState.COMPLETED and before.owner == saved.workflow.owner == Owner.LOCAL:
                 return engine.start(saved, f'{reason}, only what did not work', key, before.files, before.id)
+            if done := self.recovery.effects(before):
+                raise ValueError(f'“{before.name}” cannot start from its beginning, because this took effect in the earlier run: {", ".join(done)}.')
         return engine.start(saved, reason, key, [])
 
     def _before(self, run: str, step: str) -> Run | None:
         """The run of the other app that this one repeats, from the latest attempt that got to it."""
-        return next((found for earlier in self.runs.earlier(run) if (found := self.runs.inner(earlier, step))), None)
+        for later, earlier in pairwise((run, *self.runs.earlier(run))):
+            if step in self.runs.anew(later):
+                return None
+            if found := self.runs.inner(earlier, step):
+                return found
+        return None
 
     def _halt_other(self, run: str) -> None:
         self.engines[Owner(self.runs.get(run).owner)].cancel(run)
