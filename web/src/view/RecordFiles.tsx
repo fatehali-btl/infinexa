@@ -23,7 +23,7 @@ export function RecordFiles({ open, app, entity, record, title, archived, onChan
   open: boolean; app: string; entity: string; record: string; title: string; archived: boolean; onChanged: () => void; onClose: () => void;
 }) {
   const s = useStyles();
-  const base = `apps/${app}/data/${entity}/${record}/files`;
+  const base = `apps/${encodeURIComponent(app)}/data/${encodeURIComponent(entity)}/${encodeURIComponent(record)}/files`;
   const { data, problem: unread, again } = useData<Found>(base);
   const [problem, setProblem] = useState('');
   const [busy, setBusy] = useState(false);
@@ -52,7 +52,7 @@ export function RecordFiles({ open, app, entity, record, title, archived, onChan
                 {data.files.map((f) => (
                   <li key={f.id} className={s.line}>
                     <span className={s.about}><bdi>{f.name}</bdi><Soft>{fileSize(f.size)}, {f.by}, {ago(f.at)}</Soft></span>
-                    <Tooltip content={`Download ${f.name}`} relationship="label"><Button as="a" appearance="subtle" icon={<ArrowDownloadRegular />} href={`/api/apps/${app}/files/${f.id}`} download /></Tooltip>
+                    <Tooltip content={`Download ${f.name}`} relationship="label"><Button as="a" appearance="subtle" icon={<ArrowDownloadRegular />} href={`/api/apps/${encodeURIComponent(app)}/files/${encodeURIComponent(f.id)}`} download /></Tooltip>
                     {change && <Tooltip content={`Delete ${f.name}`} relationship="label"><Button appearance="subtle" icon={<DeleteRegular />} disabledFocusable={busy} onClick={() => setGone(f)} /></Tooltip>}
                   </li>
                 ))}
@@ -67,7 +67,7 @@ export function RecordFiles({ open, app, entity, record, title, archived, onChan
           </DialogActions>
         </DialogBody>
         <Ask open={!!gone} danger title="Delete this file?" text={gone?.name} yes="Delete" onNo={() => setGone(null)}
-          onYes={() => { const f = gone; setGone(null); if (f) void work(() => post(`${base}/${f.id}/remove`, { revision: data?.revision ?? 0 })).then(() => adding.current?.focus()); }} />
+          onYes={() => { const f = gone; setGone(null); if (f) void work(() => post(`${base}/${encodeURIComponent(f.id)}/remove`, { revision: data?.revision ?? 0 })).then(() => adding.current?.focus()); }} />
       </DialogSurface>
     </Dialog>
   );

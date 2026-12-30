@@ -546,6 +546,8 @@ def _rebuild(source: Path, target: Path, about: dict[str, Any], place: Path) -> 
         new.execute(f'pragma user_version={schema:d}')
         if new.execute('pragma foreign_key_check').fetchone():
             raise BadBackup('This backup is not complete.')
+        if any(not files.is_ident(i) for (i,) in new.execute('select id from records')):
+            raise BadBackup('This backup holds a record that is not as this program makes it.')
         if 'record_files' in _tables(new):
             _fitting_files(new)
         new.execute('commit')
@@ -569,13 +571,13 @@ def _fitting_files(c: sqlite3.Connection) -> None:
     refused = BadBackup('This backup holds a file of a record that does not belong there or is not allowed.')
     wrong = f"""select 1 from record_files f left join records r on r.id=f.record and r.app=f.app
         where r.id is null or r.removed is not null or typeof(f.content)<>'blob' or typeof(f.name)<>'text' or typeof(f.size)<>'integer'
-            or f.size<>length(f.content) or f.size>{files.LARGEST}"""
+            or f.size<>length(f.content) or f.size>{files.LARGEST} or length(f.name)>{5 * files.LONGEST_NAME}"""
     many = f'select 1 from record_files group by record having count(*)>{files.MOST_PER_RECORD}'
     if c.execute(wrong).fetchone() or c.execute(many).fetchone() or RecordFiles.total(c) > files.MOST_IN_ALL:
         raise refused
-    for name, content in c.execute('select name,content from record_files'):
+    for ident, record, name, content in c.execute('select id,record,name,content from record_files'):
         try:
-            if files.name_of(name) != name:
+            if not (files.is_ident(ident) and files.is_ident(record)) or files.name_of(name) != name:
                 raise refused
             files.check(name, content)
         except ValueError:

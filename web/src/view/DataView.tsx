@@ -59,7 +59,7 @@ function Form({ app, entity, row, options, people, onClose }: { app: string; ent
     // What was not touched is not sent, so that the server can fill in what the person may only have as their own.
     const given = Object.fromEntries(Object.entries(values).filter(([k, v]) => (row ? v !== (row.values[k] ?? (typeof v === 'boolean' ? false : '')) : v !== '')));
     try {
-      if (row) await put(`apps/${app}/data/${entity.name}/${row.id}`, { values: given, revision: row.revision });
+      if (row) await put(`apps/${encodeURIComponent(app)}/data/${encodeURIComponent(entity.name)}/${encodeURIComponent(row.id)}`, { values: given, revision: row.revision });
       else await post(`apps/${app}/data/${entity.name}`, { values: given });
       onClose(true);
     } catch (e) { setProblem(e instanceof Error ? e.message : 'This did not work.'); setBusy(false); }
@@ -83,7 +83,7 @@ function Form({ app, entity, row, options, people, onClose }: { app: string; ent
 }
 
 function History({ app, row, onClose }: { app: string; row: DataRow; onClose: () => void }) {
-  const { data } = useData<{ at: number; by: string; action: string; changes: Record<string, unknown> }[]>(`apps/${app}/records/${row.id}/history`);
+  const { data } = useData<{ at: number; by: string; action: string; changes: Record<string, unknown> }[]>(`apps/${encodeURIComponent(app)}/records/${encodeURIComponent(row.id)}/history`);
   return (
     <Ask open title="History" yes="Close" onNo={onClose} onYes={onClose}>
       {!data ? <Loading /> : <ul>{data.map((h, n) => <li key={n}>{h.by}: {h.action}, {ago(h.at)}{Object.keys(h.changes).length > 0 && h.action !== 'created' ? ` (${Object.keys(h.changes).join(', ')})` : ''}</li>)}</ul>}
@@ -121,7 +121,7 @@ function Records({ app, entity, people, archived, changed }: { app: string; enti
   const text = (r: DataRow, f: DataField) => (f.kind === 'date' ? day(r.texts[f.name] ?? '') : r.texts[f.name]);
   // A title that is made of values has its dates like the values below it.
   const title = (r: DataRow) => (r.texts[entity.title] || entity.label).replace(/\d{4}-\d\d-\d\d/g, day);
-  const moves = (r: DataRow) => !archived && r.moves.map((m) => <Button key={m.name} size="small" onClick={() => void act(() => post(`apps/${app}/data/${entity.name}/${r.id}/move`, { move: m.name, revision: r.revision }), `${m.label}: done.`).then(after)}>{m.label}</Button>);
+  const moves = (r: DataRow) => !archived && r.moves.map((m) => <Button key={m.name} size="small" onClick={() => void act(() => post(`apps/${encodeURIComponent(app)}/data/${encodeURIComponent(entity.name)}/${encodeURIComponent(r.id)}/move`, { move: m.name, revision: r.revision }), `${m.label}: done.`).then(after)}>{m.label}</Button>);
   const others = (r: DataRow) => [
     ...(!archived && r.edit ? [{ name: 'Change', icon: <EditRegular />, go: () => setForm({ row: r }) }] : []),
     ...(may('edit') ? [{ name: `Ask ${ASSISTANT} about this`, icon: asked?.id === r.id ? <BotSparkleFilled /> : <BotSparkleRegular />, on: asked?.id === r.id, go: () => ask(asked?.id === r.id ? null : { app, id: r.id, title: `${entity.label} “${r.texts[entity.title] || 'no name'}”` }) }] : []),
@@ -177,7 +177,7 @@ function Records({ app, entity, people, archived, changed }: { app: string; enti
       {past && <History app={app} row={past} onClose={() => setPast(null)} />}
       {filesOf && <RecordFiles key={filesOf.id} open={filesOpen} app={app} entity={entity.name} record={filesOf.id} title={title(filesOf)} archived={archived} onChanged={after} onClose={() => setFilesOpen(false)} />}
       <Ask open={!!gone} danger title={`Delete this ${entity.label.toLowerCase()}?`} text={gone ? `${Object.values(gone.texts).filter(Boolean).slice(0, 3).join(', ')}${gone.files ? `. ${gone.files === 1 ? 'Its file is' : `Its ${gone.files} files are`} deleted with it.` : ''}` : ''} yes="Delete" onNo={() => setGone(null)}
-        onYes={() => { const r = gone; setGone(null); if (r) void act(() => post(`apps/${app}/data/${entity.name}/${r.id}/remove`, { revision: r.revision }), 'Deleted.').then((ok) => { if (ok && asked?.id === r.id) ask(null); after(); }); }} />
+        onYes={() => { const r = gone; setGone(null); if (r) void act(() => post(`apps/${encodeURIComponent(app)}/data/${encodeURIComponent(entity.name)}/${encodeURIComponent(r.id)}/remove`, { revision: r.revision }), 'Deleted.').then((ok) => { if (ok && asked?.id === r.id) ask(null); after(); }); }} />
     </div>
   );
 }

@@ -256,6 +256,17 @@ def _copy(file, tmp_path):
     return made
 
 
+def test_a_very_long_name_is_refused_by_its_length_before_it_is_normalised(monkeypatch):
+    seen = []
+    real = files.unicodedata.normalize
+    monkeypatch.setattr(files.unicodedata, 'normalize', lambda form, text: (seen.append(len(text)), real(form, text))[1])
+    for name in ('x' * 5_000_000 + '.pdf', 'e\u0301' * 1_000_000 + '.pdf'):
+        with pytest.raises(ValueError, match='longer'):
+            files.name_of(name)
+    assert max(seen, default=0) <= 5 * files.LONGEST_NAME
+    assert files.name_of('e\u0301' * 100 + '.pdf') == 'é' * 100 + '.pdf'
+
+
 @pytest.mark.parametrize(
     'sql',
     [
@@ -266,6 +277,10 @@ def _copy(file, tmp_path):
         'update record_files set size=3',
         f'update record_files set content=zeroblob({files.LARGEST + 1}), size={files.LARGEST + 1}',
         "update record_files set record='nothing'",
+        "update record_files set id='../../x'",
+        "update record_files set id='a/b'",
+        "update records set id='../../x' where id in (select record from record_files); update record_files set record='../../x'",
+        "update record_files set name='" + 'x' * 5_000_000 + ".pdf'",
         'update records set removed=1 where id in (select record from record_files)',
         'insert into record_files select id||hex(randomblob(4)),app,record,name,size,author,added,content from record_files '
         'join (with recursive n(x) as (select 1 union all select x+1 from n where x<10) select x from n)',
@@ -281,7 +296,7 @@ def test_a_backup_cannot_bring_a_file_that_is_not_allowed(office, tmp_path, sql)
     data = tmp_path / 'data.sqlite'
     data.write_bytes(held['data.sqlite'])
     with closing(sqlite3.connect(data)) as c:
-        c.execute(sql)
+        c.executescript(sql)
         c.commit()
     held['data.sqlite'] = data.read_bytes()
     about = backups.json.loads(held['about.json'])
@@ -293,6 +308,6 @@ def test_a_backup_cannot_bring_a_file_that_is_not_allowed(office, tmp_path, sql)
     place = tmp_path / 'empty'
     place.mkdir()
     Server(place)
-    with pytest.raises(backups.BadBackup, match=r'file of a record|not complete'):
+    with pytest.raises(backups.BadBackup, match=r'file of a record|not complete|record that is not'):
         backups.check(place, target)
     assert backups.waiting(place) is None

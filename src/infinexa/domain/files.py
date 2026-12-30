@@ -11,6 +11,15 @@ MOST_PER_RECORD = 10
 # All files of a data folder together, so that a backup stays possible.
 MOST_IN_ALL = 500_000_000
 LONGEST_NAME = 200
+# Normalising can shorten a name (a letter and its mark become one), but never to less than a fifth. Longer is refused before any work is done.
+_LONGEST_GIVEN = 5 * LONGEST_NAME
+# What the program makes for a record and a file: 32 small hexadecimal letters. Anything else comes from outside and goes into addresses.
+IDENT_LENGTH = 32
+
+
+def is_ident(value: object) -> bool:
+    return isinstance(value, str) and len(value) == IDENT_LENGTH and all(c in '0123456789abcdef' for c in value)
+
 
 # Documents, sheets, slides, pictures and text. Nothing that a computer runs when it is opened, and no web page or archive.
 _STARTS: dict[str, tuple[bytes, ...]] = {
@@ -30,7 +39,10 @@ _TURNS = frozenset('\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069')
 
 def name_of(given: str) -> str:
     """The name alone, without folders, in any writing. Raises with a sentence for people."""
-    name = unicodedata.normalize('NFC', given.replace('\\', '/').rsplit('/', 1)[-1]).strip().rstrip('. ')
+    alone = given.replace('\\', '/').rsplit('/', 1)[-1]
+    if len(alone) > _LONGEST_GIVEN:
+        raise ValueError(f'The name of this file is longer than {LONGEST_NAME} characters. Shorten it.')
+    name = unicodedata.normalize('NFC', alone).strip().rstrip('. ')
     if not name or any(c in _TURNS or unicodedata.category(c) in ('Cc', 'Cs', 'Zl', 'Zp') for c in name):
         raise ValueError('This file needs another name.')
     if len(name) > LONGEST_NAME:
