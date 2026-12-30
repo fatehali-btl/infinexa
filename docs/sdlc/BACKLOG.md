@@ -5,7 +5,7 @@ lives on in its tests, the [changelog](../progress/CHANGELOG.md) and Git. Everyt
 
 Kinds: feature, change, fault, ui, upkeep. Priorities P0 to P4: [COLLABORATION](../team/COLLABORATION.md#states-of-a-task). BLOCK numbers: [BLOCKERS](../progress/BLOCKERS.md).
 
-Next free numbers: TASK-407, BUG-135 <!-- next -->
+Next free numbers: TASK-407, BUG-138 <!-- next -->
 
 | ID | Kind | Prio | What | Accepted when | State |
 |---|---|---|---|---|---|
@@ -61,6 +61,7 @@ Next free numbers: TASK-407, BUG-135 <!-- next -->
 | TASK-401 | upkeep | P2 | Check that scheduled and triggered actions are audited like those of a person, and repair only a gap that is found. | A test shows for each way of starting a run which audit entry it leaves, and a gap has its repair or its own task | Open |
 | TASK-402 | upkeep | P2 | A reuse radar: script signals and one reviewer line name parts that know nothing of Infinexa, kept as a list of candidates with their state (engineering requirements, milestones C and F; TASK-352). After TASK-352. | The list names the developer kit and the kernel utilities with their state, a script shows its signals on test files, and nothing is extracted or published by itself | Open |
 | TASK-404 | upkeep | P2 | Try the skill discuss-idea with a real thought of the owner and repair what it misses. | It was used for one thought, what existed was named with file or task, and the outcome was kept as a task | Open |
+| BUG-137 | fault | P2 | 3 of the last 38 runs of the GitHub checks on main failed (run 22 c27f0e2, run 32 d11468e BUG-107, run 35 a7e4fcf TASK-384) after the full run time of about 25 minutes, while the same commits passed the full check here and runs before and after them are green. The log is not readable without a sign-in, so the failing step and test are not known. Either a test that depends on the runner or on timing, or a real fault that only that machine shows | The failing step and test of each of the three runs is read from its log and written into the task; each is decided to be a real fault or flaky, and each has a repair with a test that failed before it or a recorded reason; the next 10 runs on main are green | Open |
 | TASK-322 | fault | P3 | Memory, entries of a project and details of a run go to a provider without `redaction.clean`; only settings and records are cleaned. `clean` misses labels such as “Password (admin):” and “Secret value:” | A test for each place and label, and examples of ordinary sentences that stay | Open |
 | BUG-095 | fault | P3 | Some ordinary sentences lose words (“Passcode: ask Marta”), and some ways of saying a password still pass (“Winter-77-Elk is the password”) | A test for both kinds. Do it with TASK-322 | Open |
 | BUG-093 | fault | P3 | A password on the line below its name is hidden in older messages only, not in the newest 20 | A test with a new message. Do it with TASK-322 | Open |
