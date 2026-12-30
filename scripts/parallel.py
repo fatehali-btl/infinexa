@@ -442,8 +442,19 @@ def _publish_blocked(task: str, line: str) -> str:
     return f'{task} is blocked on main too. What was begun stays in {rules.ROOT}.'
 
 
+def _only_records(checked: str, main: str) -> bool:
+    """Whether main moved since the checks by records alone. Decided by the files that differ between the two commits, never by a message.
+    What git cannot answer counts as code."""
+    import task as gate
+
+    if not checked or git('merge-base', '--is-ancestor', checked, main).returncode:
+        return False
+    shown = git('diff', '--name-only', '--no-renames', '-z', checked, main)
+    return not shown.returncode and all(map(gate.record, filter(None, shown.stdout.split('\0'))))
+
+
 def integrate(task: str) -> str:
-    """One task at a time goes onto main. When main moved since its checks, the whole is checked again in this state."""
+    """One task at a time goes onto main. When main moved since its checks by anything but records, the whole is checked again in this state."""
     import task as gate
 
     one = claims().get(task)
@@ -473,7 +484,7 @@ def integrate(task: str) -> str:
             )
         last, passed = gate.kept('checks'), gate.kept('done')
         sha = _done(git('rev-parse', 'HEAD'))
-        if not (last.get('passed') and last.get('mark') == passed and last.get('on') == main):
+        if not (last.get('passed') and last.get('mark') == passed and (last.get('on') == main or _only_records(last.get('on', ''), main))):
             modes, blocked = gate.modes(_done(git('diff', '--name-only', f'{main}...HEAD')).split())
             if unseen := set(blocked) - set(last.get('blocked', [])):
                 raise ValueError(f'Blocked and not verified on what is on main now: {", ".join(unseen)}. Nothing was pushed.')

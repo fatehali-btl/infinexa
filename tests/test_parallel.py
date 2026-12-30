@@ -187,6 +187,7 @@ def world(tmp_path, monkeypatch):
 def finish(where, ident, files):
     """What done and the commit leave behind, without the reviews that test_task.py covers."""
     for name, text in files.items():
+        (where / name).parent.mkdir(parents=True, exist_ok=True)
         (where / name).write_text(text, encoding='utf-8', newline='\n')
     names, on = task.files(ident), task.base()
     seen = task.mark_of(ident, names, task.on_disk)
@@ -236,6 +237,40 @@ def test_checks_that_failed_after_main_moved_run_again_and_nothing_is_pushed(wor
     with pytest.raises(ValueError, match='Commit first'):
         parallel.integrate('TASK-001')
     assert 'a.txt' not in git(origin, 'ls-tree', '--name-only', 'main').split()
+
+
+def test_main_moved_only_by_a_record_is_no_reason_to_check_again(world):
+    _, origin, begin, enter = world
+    one, other = begin('TASK-001'), begin('TASK-002')
+    enter(one)
+    # Its checks would fail now, so a push shows that none ran.
+    finish(one, 'TASK-001', {'a.txt': 'a', 'break': ''})
+    enter(other)
+    finish(other, 'TASK-002', {'docs/sdlc/BACKLOG.md': ROWS + '| a line |\n', 'docs/progress/NOTE.md': 'n'})
+    parallel.integrate('TASK-002')
+    enter(one)
+    # The words of a commit decide nothing, only its files.
+    parallel.integrate('TASK-001')
+    assert 'a.txt' in git(origin, 'ls-tree', '--name-only', 'main').split()
+
+
+def test_main_moved_by_code_and_a_record_is_checked_again(world):
+    _, origin, begin, enter = world
+    one, other = begin('TASK-001'), begin('TASK-002')
+    enter(one)
+    finish(one, 'TASK-001', {'a.txt': 'a', 'break': ''})
+    enter(other)
+    finish(other, 'TASK-002', {'docs/sdlc/BACKLOG.md': ROWS + '| a line |\n', 'b.txt': 'b'})
+    parallel.integrate('TASK-002')
+    enter(one)
+    with pytest.raises(ValueError, match='checks fail'):
+        parallel.integrate('TASK-001')
+    assert 'a.txt' not in git(origin, 'ls-tree', '--name-only', 'main').split()
+
+
+def test_what_git_cannot_compare_counts_as_code(world):
+    assert not parallel._only_records('', 'HEAD')
+    assert not parallel._only_records('0' * 40, 'HEAD')
 
 
 def test_a_task_whose_files_main_changed_too_is_in_work_again(world):
