@@ -31,10 +31,11 @@ from pathlib import Path, PurePosixPath
 from typing import IO, Any
 
 from infinexa import __version__, brand
-from infinexa.domain import preferences
+from infinexa.domain import files, preferences
 from infinexa.extensions import manifest
 from infinexa.persistence import sealed
 from infinexa.persistence.database import COPIES, FILE, MIGRATIONS, WAIT, Database
+from infinexa.persistence.record_files import RecordFiles
 from infinexa.persistence.runs import Runs
 from infinexa.persistence.sealed import DAMAGED, BadBackup, WrongPassword
 
@@ -74,7 +75,7 @@ _COUNTED = {
     'apps': 'select count(*) from apps where removed is null', 'runs': 'select count(*) from runs', 'chats': 'select count(*) from conversations',
     'projects': 'select count(*) from projects where removed is null', 'records': 'select count(*) from records',
     'people': "select count(*) from users where id<>'owner'", 'extensions': 'select count(*) from extensions',
-    'memories': 'select count(*) from memories',
+    'memories': 'select count(*) from memories', 'files': 'select count(*) from record_files',
 }  # fmt: skip
 # What a person has to know before they decide.
 LEFT_OUT = (
@@ -545,6 +546,8 @@ def _rebuild(source: Path, target: Path, about: dict[str, Any], place: Path) -> 
         new.execute(f'pragma user_version={schema:d}')
         if new.execute('pragma foreign_key_check').fetchone():
             raise BadBackup('This backup is not complete.')
+        if 'record_files' in _tables(new):
+            _fitting_files(new)
         new.execute('commit')
     # From here on it is converted like the data of any earlier version.
     made = Database(target)
@@ -559,6 +562,24 @@ def _rebuild(source: Path, target: Path, about: dict[str, Any], place: Path) -> 
             raise BadBackup('This backup is not complete.')
     shutil.rmtree(place / COPIES, ignore_errors=True)
     return off
+
+
+def _fitting_files(c: sqlite3.Connection) -> None:
+    """The files of a backup are held to the same limits and kinds as one that a person adds."""
+    refused = BadBackup('This backup holds a file of a record that does not belong there or is not allowed.')
+    wrong = f"""select 1 from record_files f left join records r on r.id=f.record and r.app=f.app
+        where r.id is null or r.removed is not null or typeof(f.content)<>'blob' or typeof(f.name)<>'text' or typeof(f.size)<>'integer'
+            or f.size<>length(f.content) or f.size>{files.LARGEST}"""
+    many = f'select 1 from record_files group by record having count(*)>{files.MOST_PER_RECORD}'
+    if c.execute(wrong).fetchone() or c.execute(many).fetchone() or RecordFiles.total(c) > files.MOST_IN_ALL:
+        raise refused
+    for name, content in c.execute('select name,content from record_files'):
+        try:
+            if files.name_of(name) != name:
+                raise refused
+            files.check(name, content)
+        except ValueError:
+            raise refused from None
 
 
 def _rows(c: sqlite3.Connection, sql: str) -> Iterator[tuple]:

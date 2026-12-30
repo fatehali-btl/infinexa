@@ -7,14 +7,14 @@ export class Refused extends Error {
   }
 }
 
-export async function call<T>(method: string, path: string, body?: unknown): Promise<T> {
+export async function call<T>(method: string, path: string, body?: unknown, more: Record<string, string> = {}): Promise<T> {
   const raw = body instanceof Blob || typeof body === 'string';
   const sent = method === 'GET' ? undefined : raw ? body : JSON.stringify(body ?? {});
   let answer: Response;
   try {
     answer = await fetch(`/api/${path}`, {
       method,
-      headers: { 'X-Infinexa': '1', ...(raw ? {} : { 'Content-Type': 'application/json' }) },
+      headers: { 'X-Infinexa': '1', ...(raw ? {} : { 'Content-Type': 'application/json' }), ...more },
       body: sent,
       // A change arrives also when the page is closed or loaded again right after it. Browsers allow this only for small requests.
       keepalive: typeof sent === 'string' && sent.length < 10_000,

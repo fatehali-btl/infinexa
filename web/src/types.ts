@@ -62,6 +62,8 @@ export interface DataInfo {
 export interface DataRow {
   id: string; revision: number; status: string; state: string; values: Values; texts: Record<string, string>;
   moves: { name: string; label: string }[]; edit: boolean; delete: boolean;
+  /** How many files are attached. */
+  files: number;
 }
 export interface DataRows { rows: DataRow[]; total: number; options: Record<string, { id: string; title: string }[]> }
 export interface Gap { input: string; label: string; row: number | null; column: string }

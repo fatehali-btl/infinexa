@@ -1,9 +1,9 @@
 /** The working screens of an app that keeps records. Everything comes from its definition, and the server decides what is allowed. */
 import {
   Button, Card, Checkbox, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, Field, Input, makeStyles, Menu, MenuItem, MenuList,
-  MenuPopover, MenuTrigger, mergeClasses, MessageBar, MessageBarBody, Select, Tab, TableCell, TableRow, TabList, Text, Textarea, tokens, Tooltip,
+  MenuPopover, MenuTrigger, mergeClasses, MessageBar, MessageBarBody, Select, Tab, TableCell, TableRow, TabList, Text, Textarea, tokens, Tooltip, useRestoreFocusTarget,
 } from '@fluentui/react-components';
-import { AddRegular, ArrowDownloadRegular, ArrowUploadRegular, BotSparkleFilled, BotSparkleRegular, DeleteRegular, EditRegular, HistoryRegular, MoreHorizontalRegular } from '@fluentui/react-icons';
+import { AddRegular, ArrowDownloadRegular, ArrowUploadRegular, AttachRegular, BotSparkleFilled, BotSparkleRegular, DeleteRegular, EditRegular, HistoryRegular, MoreHorizontalRegular } from '@fluentui/react-icons';
 import { useRef, useState } from 'react';
 import { call, post, put } from '../api';
 import { useAsked } from '../asked';
@@ -13,6 +13,7 @@ import { Find, Grid } from '../layout';
 import { PHONE, useMedia } from '../media';
 import { useData, useStudio } from '../studio';
 import type { DataField, DataInfo, DataRow, DataRows, Json, Values } from '../types';
+import { RecordFiles } from './RecordFiles';
 
 type Entity = DataInfo['entities'][number];
 const useStyles = makeStyles({
@@ -100,6 +101,8 @@ function Records({ app, entity, people, archived, changed }: { app: string; enti
   const [form, setForm] = useState<{ row: DataRow | null } | null>(null);
   const [gone, setGone] = useState<DataRow | null>(null);
   const [past, setPast] = useState<DataRow | null>(null);
+  const [filesOf, setFilesOf] = useState<DataRow | null>(null);
+  const [filesOpen, setFilesOpen] = useState(false);
   const [wrong, setWrong] = useState<string[]>([]);
   const picker = useRef<HTMLInputElement>(null);
   const query = new URLSearchParams({ q: find, sort: sort.by, desc: String(sort.desc), ...(state ? { 'f.status': state } : {}) });
@@ -113,6 +116,8 @@ function Records({ app, entity, people, archived, changed }: { app: string; enti
   const shown = entity.fields.filter((f) => f.kind !== 'long_text' && !(f.calculated && f.name === entity.title)).slice(0, 8);
   const head = (key: string, label: string) => ({ label, sorted: sort.by === key ? (sort.desc ? 'descending' as const : 'ascending' as const) : undefined, onSort: () => setSort({ by: key, desc: sort.by === key && !sort.desc }) });
   const phone = useMedia(PHONE);
+  // The keyboard comes back to the button that opened the files.
+  const back = useRestoreFocusTarget();
   const text = (r: DataRow, f: DataField) => (f.kind === 'date' ? day(r.texts[f.name] ?? '') : r.texts[f.name]);
   // A title that is made of values has its dates like the values below it.
   const title = (r: DataRow) => (r.texts[entity.title] || entity.label).replace(/\d{4}-\d\d-\d\d/g, day);
@@ -120,6 +125,7 @@ function Records({ app, entity, people, archived, changed }: { app: string; enti
   const others = (r: DataRow) => [
     ...(!archived && r.edit ? [{ name: 'Change', icon: <EditRegular />, go: () => setForm({ row: r }) }] : []),
     ...(may('edit') ? [{ name: `Ask ${ASSISTANT} about this`, icon: asked?.id === r.id ? <BotSparkleFilled /> : <BotSparkleRegular />, on: asked?.id === r.id, go: () => ask(asked?.id === r.id ? null : { app, id: r.id, title: `${entity.label} “${r.texts[entity.title] || 'no name'}”` }) }] : []),
+    ...(r.files || (!archived && r.edit) ? [{ name: r.files ? `Files (${r.files})` : 'Files', id: 'files', icon: <AttachRegular />, go: () => { setFilesOf(r); setFilesOpen(true); } }] : []),
     { name: 'History', icon: <HistoryRegular />, go: () => setPast(r) },
     ...(!archived && r.delete ? [{ name: 'Delete', icon: <DeleteRegular />, go: () => setGone(r) }] : []),
   ];
@@ -160,7 +166,7 @@ function Records({ app, entity, people, archived, changed }: { app: string; enti
               {entity.flow && <TableCell>{r.state}</TableCell>}
               <TableCell><div className={s.row}>
                 {moves(r)}
-                {others(r).map((o) => <Tooltip key={o.name} content={o.name} relationship="label"><Button size="small" appearance="subtle" aria-pressed={o.on} icon={o.icon} onClick={o.go} /></Tooltip>)}
+                {others(r).map((o) => <Tooltip key={'id' in o ? o.id : o.name} content={o.name} relationship="label"><Button size="small" appearance="subtle" aria-pressed={o.on} icon={o.icon} onClick={o.go} {...('id' in o ? back : {})} /></Tooltip>)}
               </div></TableCell>
             </TableRow>
           ))}
@@ -169,7 +175,8 @@ function Records({ app, entity, people, archived, changed }: { app: string; enti
       {data && data.total > data.rows.length && <Soft>{data.rows.length} of {data.total} are shown. Search to find the others.</Soft>}
       {form && data && <Form app={app} entity={entity} row={form.row} options={data.options} people={people} onClose={(saved) => { setForm(null); if (saved) after(); }} />}
       {past && <History app={app} row={past} onClose={() => setPast(null)} />}
-      <Ask open={!!gone} danger title={`Delete this ${entity.label.toLowerCase()}?`} text={gone ? Object.values(gone.texts).filter(Boolean).slice(0, 3).join(', ') : ''} yes="Delete" onNo={() => setGone(null)}
+      {filesOf && <RecordFiles key={filesOf.id} open={filesOpen} app={app} entity={entity.name} record={filesOf.id} title={title(filesOf)} archived={archived} onChanged={after} onClose={() => setFilesOpen(false)} />}
+      <Ask open={!!gone} danger title={`Delete this ${entity.label.toLowerCase()}?`} text={gone ? `${Object.values(gone.texts).filter(Boolean).slice(0, 3).join(', ')}${gone.files ? `. ${gone.files === 1 ? 'Its file is' : `Its ${gone.files} files are`} deleted with it.` : ''}` : ''} yes="Delete" onNo={() => setGone(null)}
         onYes={() => { const r = gone; setGone(null); if (r) void act(() => post(`apps/${app}/data/${entity.name}/${r.id}/remove`, { revision: r.revision }), 'Deleted.').then((ok) => { if (ok && asked?.id === r.id) ask(null); after(); }); }} />
     </div>
   );

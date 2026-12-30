@@ -12,7 +12,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import replace
 from typing import Any
 
-from infinexa.domain import data, formula
+from infinexa.domain import data, files, formula
 from infinexa.domain.apps import App
 from infinexa.domain.data import DataModel, Entity, Field, Figure, Move, Tally
 from infinexa.domain.roles import ALLOWED, May
@@ -21,6 +21,7 @@ from infinexa.persistence.apps import SavedApp
 from infinexa.persistence.database import Database
 from infinexa.persistence.feeds import Feeds
 from infinexa.persistence.people import Member, People
+from infinexa.persistence.record_files import RecordFiles
 from infinexa.persistence.record_views import Snapshot, shown
 from infinexa.persistence.records import Record, Records
 
@@ -90,6 +91,7 @@ class Who:
 class DataApps:
     def __init__(self, database: Database, people: People, runs: Any = None, flows: Any = None):
         self.store, self.feeds = Records(database), Feeds(database)
+        self.attached = RecordFiles(database)
         self.database, self.people, self.runs, self.flows = database, people, runs, flows
 
     def _open(self, saved: SavedApp, member: Member, connection: sqlite3.Connection | None = None) -> tuple[DataModel, Snapshot, Who]:
@@ -153,8 +155,11 @@ class DataApps:
         entity = self._entity(model, entity_name)
         if not who.ever(entity, 'view'):
             raise PermissionError(f'You have no role in this app that may see {entity.plural.lower()}. Ask who manages it.')
-        people = self.names(member.workspace)
-        found = [self._shown(snapshot, who, entity, r, people) for r in snapshot.of(entity.name) if who.may(r, 'view')]
+        people, counts = self.names(member.workspace), self.attached.counts(saved.id)
+        found: list[dict[str, Any]] = []
+        for r in snapshot.of(entity.name):
+            if who.may(r, 'view'):
+                found.append(self._shown(snapshot, who, entity, r, people) | {'files': counts.get(r.id, 0)})
         for name, wanted in (filters or {}).items():
             found = [r for r in found if str(r['status'] if name == 'status' else r['values'].get(name)) == wanted]
         if search.strip():
@@ -209,6 +214,64 @@ class DataApps:
             raise ValueError('This record no longer exists.')
         people = self.names(member.workspace)
         return [h | {'by': people.get(h['user'], 'An automation' if h['user'] == 'automation' else 'Somebody')} for h in self.store.history(saved.id, ident)]
+
+    # Files of a record. Who may see the record may see its files, and who may change it may add and delete them.
+
+    def _record(self, saved: SavedApp, member: Member, ident: str) -> tuple[Record, Who]:
+        _, snapshot, who = self._open(saved, member)
+        record = snapshot.records.get(ident)
+        if record is None or not who.may(record, 'view'):
+            raise ValueError('This record no longer exists.')
+        return record, who
+
+    def files(self, saved: SavedApp, member: Member, entity_name: str, ident: str) -> dict[str, Any]:
+        record, who = self._record(saved, member, ident)
+        if record.entity != entity_name:
+            raise ValueError('This record no longer exists.')
+        people = self.names(member.workspace)
+        found = [
+            {'id': f['id'], 'name': f['name'], 'size': f['size'], 'at': f['added'], 'by': people.get(f['author'], 'Somebody')}
+            for f in self.attached.of(saved.id, ident)
+        ]
+        return {'files': found, 'revision': record.revision, 'change': who.may(record, 'edit') and who.open(record)}
+
+    def file(self, saved: SavedApp, member: Member, ident: str) -> tuple[str, bytes]:
+        found = self.attached.one(saved.id, ident)
+        if found is None:
+            raise ValueError('This file no longer exists.')
+        self._record(saved, member, found[0])
+        return found[1], self.attached.content(saved.id, ident)
+
+    def _changing(self, c: sqlite3.Connection, saved: SavedApp, member: Member, entity_name: str, ident: str, revision: int) -> Record:
+        model, snapshot, who = self._open(saved, member, c)
+        record = self._current(snapshot, who, self._entity(model, entity_name).name, ident, revision)
+        if not who.may(record, 'edit'):
+            raise PermissionError('You may not change this.')
+        if not who.open(record):
+            raise ValueError('This record can no longer be changed, and neither can its files.')
+        return record
+
+    def add_file(self, saved: SavedApp, member: Member, entity_name: str, ident: str, name: str, content: bytes, revision: int) -> str:
+        name = files.name_of(name)
+        files.check(name, content)
+        with self.store.write() as c:
+            record = self._changing(c, saved, member, entity_name, ident, revision)
+            if self.attached.count(c, record.id) >= files.MOST_PER_RECORD:
+                raise ValueError(f'A record keeps at most {files.MOST_PER_RECORD} files. Delete one first.')
+            if self.attached.total(c) + len(content) > files.MOST_IN_ALL:
+                raise ValueError(f'At most {files.MOST_IN_ALL // 1_000_000} MB of files can be kept. Delete some first.')
+            added = self.attached.add(c, saved.id, record.id, name, content, member.user)
+            self.store.touch(c, saved.id, record.id, member.user, f'added the file “{name}”')
+        return added
+
+    def remove_file(self, saved: SavedApp, member: Member, entity_name: str, ident: str, file: str, revision: int) -> None:
+        with self.store.write() as c:
+            record = self._changing(c, saved, member, entity_name, ident, revision)
+            found = self.attached.one(saved.id, file)
+            if found is None or found[0] != record.id:
+                raise ValueError('This file no longer exists.')
+            self.attached.delete(c, saved.id, record.id, file)
+            self.store.touch(c, saved.id, record.id, member.user, f'deleted the file “{found[1]}”')
 
     # Changing.
 

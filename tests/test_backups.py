@@ -286,6 +286,8 @@ def test_a_backup_of_an_earlier_version_is_converted(tmp_path, monkeypatch):
     with monkeypatch.context() as m:
         for place in ('infinexa.persistence.database.MIGRATIONS', 'infinexa.persistence.backups.MIGRATIONS'):
             m.setattr(place, MIGRATIONS[:6])
+        # The version before had no files of records to count.
+        m.setattr(backups, '_COUNTED', {n: sql for n, sql in backups._COUNTED.items() if n != 'files'})
         Database(old / FILE).audit('Made by the version before')
         with closing(sqlite3.connect(old / FILE)) as c:
             c.execute("insert into workflows(id,name,owner,version,created) values('w','x','local',1,1)")

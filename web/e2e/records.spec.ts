@@ -28,6 +28,52 @@ const open = (app: Page, name: string) => app.getByRole('tab', { name, exact: tr
 /** The first Monday of March of this year. */
 const monday = () => { const d = new Date(Date.UTC(new Date().getFullYear(), 2, 1)); d.setUTCDate(1 + ((8 - d.getUTCDay()) % 7)); return d.toISOString().slice(0, 10); };
 
+/** Files with names in several writings are added, downloaded and deleted. */
+async function files(app: Page) {
+  const table = app.getByRole('table', { name: 'Leave requests' });
+  await table.getByRole('button', { name: 'Files', exact: true }).click();
+  const dialog = app.getByRole('dialog', { name: /^Files of/ });
+  await expect(dialog).toContainText('No files yet.');
+  const content = Buffer.from('%PDF-1.7\nnote');
+  const add = (name: string, buffer = content) => dialog.locator('input[type=file]').setInputFiles({ name, mimeType: 'application/pdf', buffer });
+  await add('setup.exe');
+  await expect(dialog).toContainText('This kind of file cannot be added.');
+  const names = ['डॉक्टर की पर्ची.pdf', '医師の診断書.pdf', 'تقرير الطبيب.pdf'];
+  for (const [n, name] of names.entries()) {
+    await add(name);
+    await expect(dialog.getByRole('listitem')).toHaveCount(n + 1);
+  }
+  const [saved] = await Promise.all([app.waitForEvent('download'), dialog.getByRole('link', { name: `Download ${names[1]}` }).click()]);
+  expect(saved.suggestedFilename()).toBe(names[1]);
+  await dialog.getByRole('button', { name: `Delete ${names[2]}` }).click();
+  await app.getByRole('dialog', { name: 'Delete this file?' }).getByRole('button', { name: 'Delete', exact: true }).click();
+  await expect(dialog.getByRole('listitem')).toHaveCount(2);
+  // The focus stays in the dialog when the file that had it is gone.
+  await expect(dialog.getByRole('button', { name: 'Add file' })).toBeFocused();
+  await app.waitForTimeout(350);
+  await picture(app, 'interactions', 'records-files-light');
+  const found = await new AxeBuilder({ page: app }).exclude('[data-tabster-dummy]').withTags(['wcag2a', 'wcag2aa', 'wcag21aa', 'wcag22aa']).analyze();
+  expect(found.violations.map((v) => `files ${v.id} ${v.nodes[0]?.target.join(' ')}`)).toEqual([]);
+  // The keyboard is back where it was, although the number on the button changed.
+  const opener = table.getByRole('button', { name: 'Files (2)' });
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(app.getByRole('dialog')).toHaveCount(0);
+  await expect(opener).toBeFocused();
+  await app.keyboard.press('Enter');
+  await expect(dialog.getByRole('listitem')).toHaveCount(2);
+  await app.keyboard.press('Escape');
+  await expect(app.getByRole('dialog')).toHaveCount(0);
+  await expect(opener).toBeFocused();
+  await opener.click();
+  await app.setViewportSize({ width: 375, height: 780 });
+  await app.waitForTimeout(350);
+  await picture(app, 'mobile/light', 'records-files');
+  expect(await dialog.evaluate((d) => d.scrollWidth - d.clientWidth)).toBeLessThanOrEqual(1);
+  await app.setViewportSize({ width: 1360, height: 860 });
+  await dialog.getByRole('button', { name: 'Close', exact: true }).click();
+  await expect(app.getByRole('dialog')).toHaveCount(0);
+}
+
 async function look(app: Page, name: string, tab: string) {
   if (!shots) return;
   for (const theme of ['light', 'dark'] as const) {
@@ -59,9 +105,15 @@ test('leave is entered, approved and reported, and half days are added', async (
   await add(app, 'leave request', { 'First day': monday(), 'Last day': monday() }, { Employee: 'Asha', 'Leave type': 'Annual' });
   const table = app.getByRole('table', { name: 'Leave requests' });
   await expect(table).toContainText('Waiting');
+  await files(app);
   await table.getByRole('button', { name: 'Approve' }).click();
   await expect(table).toContainText('Approved');
   await look(app, 'records-table', 'Leave requests');
+  // Decided records keep their files, and they can no longer be changed.
+  await table.getByRole('button', { name: 'Files (2)' }).click();
+  await expect(app.getByRole('dialog').getByRole('button', { name: 'Add file' })).toHaveCount(0);
+  await expect(app.getByRole('dialog').getByRole('button', { name: /^Delete/ })).toHaveCount(0);
+  await app.getByRole('dialog').getByRole('button', { name: 'Close', exact: true }).click();
 
   await open(app, 'Overview');
   await expect(app.getByRole('table', { name: 'Leave balance' })).toContainText('Asha');

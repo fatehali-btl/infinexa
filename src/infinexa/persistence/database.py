@@ -131,6 +131,12 @@ MIGRATIONS: tuple[tuple[str, ...], ...] = (
         'alter table runs add column anew text',
         'create index events_in_order on record_events(app, id)',
     ),
+    # Files of records. The content is the last column, so that a question about names and sizes does not read it.
+    (
+        """create table record_files(id text primary key, app text not null references apps, record text not null references records, name text not null,
+            size integer not null, author text not null, added real not null, content blob not null)""",
+        'create index files_of on record_files(app, record)',
+    ),
 )
 
 

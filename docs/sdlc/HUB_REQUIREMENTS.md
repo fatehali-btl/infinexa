@@ -12,7 +12,7 @@ The order is in the [ROADMAP](ROADMAP.md), how it is built today in [EXTENSIONS]
 
 | ID | Area | State | There today | Missing | Tasks |
 |---|---|---|---|---|---|
-| REQ-201 | Applications: interface, logic, records, rights, versions | Verified | One definition for each app ([ADR-009](../decisions/ADR-009-apps-as-data.md), [ADR-011](../decisions/ADR-011-records.md)) | Files in records | TASK-311 |
+| REQ-201 | Applications: interface, logic, records, rights, versions | Verified | One definition for each app ([ADR-009](../decisions/ADR-009-apps-as-data.md), [ADR-011](../decisions/ADR-011-records.md)) | – | – |
 | REQ-202 | AI skills: instructions, knowledge of a field and procedures that can be used again. Apart from templates; what people saved stays usable | New | Only the word: until now “skill” meant a template | Everything | TASK-333 |
 | REQ-203 | Extensions: packages that add abilities without a change of the program | Verified with test services | Permissions, versions, way back, needed extensions ([ADR-010](../decisions/ADR-010-extensions.md)) | More kinds of content, see REQ-215 | TASK-332, 334 |
 | REQ-204 | Connectors: Jira, GitLab, GitHub, Outlook, Teams, REST | Unverified | Nodes of n8n, the sample Jira Cloud, any REST service from its OpenAPI description | Real accounts. One place with the state of each connection | TASK-109, 208, 337 |

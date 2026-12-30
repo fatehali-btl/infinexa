@@ -1,7 +1,8 @@
 """The routes for the records of apps. Who may do what with a record is decided by the app's roles in app/data.py."""
 
+import re
 from typing import Any
-from urllib.parse import quote
+from urllib.parse import quote, unquote
 
 from fastapi import FastAPI, Request, Response
 from pydantic import BaseModel, ConfigDict
@@ -11,6 +12,9 @@ from infinexa.app.studio import Studio
 from infinexa.domain.apps import App
 from infinexa.persistence.people import Member
 
+NAME_HEADER = 'x-file-name'
+# The addresses that take a file of a record. Only they may send more than other requests.
+UPLOAD = re.compile(r'/api/apps/[^/]+/data/[^/]+/[^/]+/files')
 XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
 
 
@@ -72,6 +76,28 @@ def add(app: FastAPI, studio: Studio, view: Any, edit: Any) -> None:
     def move(ident: str, entity: str, record: str, body: Moved, who: Member = view) -> dict:
         records.move(saved(ident, who), who, entity, record, body.move, body.revision)
         return {}
+
+    @app.get('/api/apps/{ident}/data/{entity}/{record}/files')
+    def files(ident: str, entity: str, record: str, who: Member = view) -> dict:
+        return records.files(saved(ident, who), who, entity, record)
+
+    @app.post('/api/apps/{ident}/data/{entity}/{record}/files')
+    async def add_file(ident: str, entity: str, record: str, revision: int, request: Request, who: Member = view) -> dict:
+        # In a header, percent-encoded: addresses are written down in many places.
+        name = unquote(request.headers.get(NAME_HEADER, ''), errors='replace')
+        return {'id': records.add_file(saved(ident, who), who, entity, record, name, await request.body(), revision)}
+
+    @app.post('/api/apps/{ident}/data/{entity}/{record}/files/{file}/remove')
+    def remove_file(ident: str, entity: str, record: str, file: str, body: Seen, who: Member = view) -> dict:
+        records.remove_file(saved(ident, who), who, entity, record, file, body.revision)
+        return {}
+
+    @app.get('/api/apps/{ident}/files/{file}')
+    def download_file(ident: str, file: str, who: Member = view) -> Response:
+        name, content = records.file(saved(ident, who), who, file)
+        # Always saved and never shown, whatever it is.
+        headers = {'Content-Disposition': f"attachment; filename*=UTF-8''{quote(name, safe='')}"}
+        return Response(content, media_type='application/octet-stream', headers=headers)
 
     @app.get('/api/apps/{ident}/records/{record}/history')
     def history(ident: str, record: str, who: Member = view) -> list:

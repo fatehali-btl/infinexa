@@ -15,6 +15,7 @@
 | A generated interface carries code | It is a definition with fixed blocks. Text is shown as text |
 | Another program or web page calls the agent | Loopback only, random key for each start (sealed with DPAPI in `agent.json`), `Origin` and `Host` checked, one key for the window and another for n8n, only fixed routes with small bodies |
 | n8n is changed or taken over | It can only name a step of a running, approved run. Editing the workflow in n8n does not change what happens here |
+| A file of a record does harm | Only known kinds, and the content has to fit the name. It is only saved, never shown or run by the program. It is not scanned for malware |
 | A request is repeated | The ledger answers with the recorded result. Starts have unique keys |
 | Links lead elsewhere | Links and junctions are not followed. Overlapping and system folders are refused |
 | Secrets leak | Vault only. Known shapes are removed from logs, results, messages and prompts. The page shows only whether a key exists |

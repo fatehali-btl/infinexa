@@ -42,6 +42,7 @@ from infinexa.app.related import chats_like
 from infinexa.app.services import Services
 from infinexa.app.studio import Studio, run_card
 from infinexa.domain import apps, preferences
+from infinexa.domain import files as record_files
 from infinexa.domain.apps import App
 from infinexa.domain.capabilities import CATALOGUE
 from infinexa.domain.roles import ALLOWED, May, Role
@@ -304,7 +305,10 @@ def create(host: Host) -> FastAPI:
             if urlsplit(origin).netloc not in allowed or request.headers.get(PAGE_HEADER) != '1':
                 return JSONResponse({'message': 'This request did not come from the interface.'}, 403)
             # A backup is read piece by piece, and only after the route has looked who sends it.
-            largest = backups.LARGEST if request.url.path == '/api/backup/file' else LARGEST_BODY
+            if data_api.UPLOAD.fullmatch(request.url.path):
+                largest = record_files.LARGEST
+            else:
+                largest = backups.LARGEST if request.url.path == '/api/backup/file' else LARGEST_BODY
             if int(request.headers.get('content-length') or largest + 1) > largest:
                 return JSONResponse({'message': 'This is too large.'}, 413)
         answer = await call_next(request)

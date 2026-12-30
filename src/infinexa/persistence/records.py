@@ -9,6 +9,7 @@ from typing import Any
 
 from infinexa.kernel.encoding import encode
 from infinexa.persistence.database import Database
+from infinexa.persistence.record_files import RecordFiles
 
 
 @dataclass(frozen=True)
@@ -63,6 +64,12 @@ class Records:
     def remove(self, c: sqlite3.Connection, app: str, ident: str, user: str) -> None:
         c.execute('update records set removed=?,revision=revision+1 where id=? and app=?', (time.time(), ident, app))
         self.event(c, app, ident, user, 'deleted', {})
+        RecordFiles.delete(c, app, ident)
+
+    def touch(self, c: sqlite3.Connection, app: str, ident: str, user: str, action: str) -> None:
+        """Something beside the fields changed, such as a file. Who looked at the record before looks again before deciding about it."""
+        c.execute('update records set updated=?,revision=revision+1 where id=? and app=?', (time.time(), ident, app))
+        self.event(c, app, ident, user, action, {})
 
     def rewrite(self, c: sqlite3.Connection, app: str, changed: list[dict[str, Any]], user: str) -> None:
         """After a change of the definition."""

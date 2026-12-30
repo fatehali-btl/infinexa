@@ -12,6 +12,7 @@ from infinexa.domain.apps import App
 from infinexa.kernel.encoding import encode
 from infinexa.persistence.database import Database
 from infinexa.persistence.people import visible
+from infinexa.persistence.record_files import RecordFiles
 
 
 @dataclass(frozen=True)
@@ -151,3 +152,5 @@ class Apps:
         self.get(workspace, ident)
         with self._database.write() as c:
             c.execute('update apps set removed=? where id=?', (time.time(), ident))
+            # Nobody can reach them any more.
+            RecordFiles.delete(c, ident)

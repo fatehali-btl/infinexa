@@ -5,7 +5,7 @@ import { type ReactElement, useRef, useState } from 'react';
 import { download, get, post, remove } from '../api';
 import { PRODUCT } from '../brand';
 import { Section } from '../layout';
-import { ago, Ask, Soft } from '../parts';
+import { ago, Ask, Soft, fileSize } from '../parts';
 import { useData, useStudio } from '../studio';
 import { stamp } from '../times';
 
@@ -13,9 +13,8 @@ interface Holds { made: number; version: string; holds: Record<string, number>; 
 interface Kept extends Holds { name: string }
 interface Look extends Holds { left_out: string[] }
 interface State { empty: boolean; waiting: Look | null; agreed: boolean; problem: string; locked: { size: number } | null; no_password: string; kept: Kept[] }
-const HELD: [string, string, string][] = [['apps', 'app', 'apps'], ['projects', 'project', 'projects'], ['chats', 'chat', 'chats'], ['runs', 'run', 'runs'], ['records', 'record', 'records'], ['memories', 'remembered thing', 'remembered things'], ['extensions', 'extension', 'extensions'], ['people', 'other person', 'other people']];
+const HELD: [string, string, string][] = [['apps', 'app', 'apps'], ['projects', 'project', 'projects'], ['chats', 'chat', 'chats'], ['runs', 'run', 'runs'], ['records', 'record', 'records'], ['files', 'file of a record', 'files of records'], ['memories', 'remembered thing', 'remembered things'], ['extensions', 'extension', 'extensions'], ['people', 'other person', 'other people']];
 const held = (x: Holds) => HELD.filter(([k]) => x.holds[k]).map(([k, one, many]) => `${x.holds[k]} ${x.holds[k] === 1 ? one : many}`).join(', ') || 'only settings';
-const size = (n: number) => (n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024)).toLocaleString()} KB` : `${(n / 1024 / 1024).toFixed(n < 100 * 1024 * 1024 ? 1 : 0)} MB`);
 const SHORTEST = 10;
 
 const useStyles = makeStyles({
@@ -71,7 +70,7 @@ export function Backup() {
     {!!data?.kept.length && <><Text weight="semibold">Kept on this computer</Text>
       <Soft>They are no protection if this computer is lost: download one and keep it elsewhere. How many are kept is decided under Privacy.</Soft>
       <ul className={s.list} aria-label="Kept backups">{data.kept.map((k) => <li key={k.name} className={s.line}>{k.sealed ? <LockClosedRegular aria-label="With a password" /> : <ArchiveRegular aria-label="Without a password" />}
-        <div className={s.about}><Text>{stamp(k.made)}, {ago(k.made)}</Text><Soft>{k.sealed ? 'With a password' : 'No password'}, {size(k.size)}, {held(k)}</Soft></div>
+        <div className={s.about}><Text>{stamp(k.made)}, {ago(k.made)}</Text><Soft>{k.sealed ? 'With a password' : 'No password'}, {fileSize(k.size)}, {held(k)}</Soft></div>
         <Button size="small" as="a" href={`/api/backup/kept/${encodeURIComponent(k.name)}`} download={k.name} icon={<ArrowDownloadRegular />} aria-label={`Download the backup of ${stamp(k.made)}`}>Download</Button>
         <Tooltip content={`Delete the backup of ${stamp(k.made)}`} relationship="label"><Button size="small" appearance="subtle" icon={<DeleteRegular />} disabled={!!busy} onClick={() => setDrop(k)} /></Tooltip></li>)}</ul></>}
     <Divider /><Text weight="semibold">Put a backup back</Text>
@@ -80,12 +79,12 @@ export function Backup() {
       <Soft>Afterwards everything is switched off. Each app needs your approval again, and keys, addresses of services and passwords of other people have to be entered again.</Soft>
       <input ref={picker} type="file" hidden accept=".zip,.sealed,application/zip" aria-label="Backup file" onChange={(e) => { const file = e.target.files?.[0]; e.target.value = ''; setOpens(''); setWrong(''); if (file) void work('read', () => post('backup/file', file)); }} />
       {data?.locked && <form onSubmit={(e) => { e.preventDefault(); void open(); }}>
-        <Field label="Password of this backup" validationState={wrong ? 'error' : 'none'} validationMessage={wrong || undefined} hint={`The file is ${size(data.locked.size)} and protected with a password.`}>{(field) => <div className={s.row}>
+        <Field label="Password of this backup" validationState={wrong ? 'error' : 'none'} validationMessage={wrong || undefined} hint={`The file is ${fileSize(data.locked.size)} and protected with a password.`}>{(field) => <div className={s.row}>
           <Input {...field} type="password" autoComplete="off" value={opens} onChange={(_, d) => { setOpens(d.value); setWrong(''); }} />
           <Button type="submit" appearance="primary" disabled={!!busy || !opens} icon={busy === 'open' ? <Spinner size="tiny" /> : undefined}>{busy === 'open' ? 'Opening it' : 'Open'}</Button>
           <Button disabled={!!busy} onClick={() => { setOpens(''); setWrong(''); void work('drop', () => remove('backup/file')); }}>Cancel</Button></div>}</Field></form>}
       <div><Button disabled={!data || !!busy} icon={icon('read', <ArrowUploadRegular />)} onClick={() => picker.current?.click()}>{busy === 'read' ? 'Checking the file' : data?.locked ? 'Choose another backup' : 'Choose a backup'}</Button></div></>}
-    <Ask open={!!found && !data?.problem && !busy} title="Put this backup back?" text={found ? `Made ${stamp(found.made)} with version ${found.version}, ${size(found.size)}${found.sealed ? ', with a password' : ''}. It holds ${held(found)}. ${PRODUCT} closes now and puts it back when you start it again.` : ''} yes="Put it back and end"
+    <Ask open={!!found && !data?.problem && !busy} title="Put this backup back?" text={found ? `Made ${stamp(found.made)} with version ${found.version}, ${fileSize(found.size)}${found.sealed ? ', with a password' : ''}. It holds ${held(found)}. ${PRODUCT} closes now and puts it back when you start it again.` : ''} yes="Put it back and end"
       onNo={() => void act(() => remove('backup/file')).then(again)} onYes={() => { setBusy('end'); void act(() => post('backup/restore')).then((ok) => { if (ok) off(); else { setBusy(''); again(); } }); }}>
       {!!found?.left_out.length && <><Text weight="semibold">What to know</Text><ul style={{ margin: '4px 0 0', paddingLeft: 20 }}>{found.left_out.map((x) => <li key={x}>{x}</li>)}</ul></>}</Ask>
     <Ask open={!!drop} danger title="Delete this backup?" text={drop ? `The backup of ${stamp(drop.made)} is deleted from this computer. This cannot be undone.` : ''} yes="Delete" onNo={() => setDrop(null)}
