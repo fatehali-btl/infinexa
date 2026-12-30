@@ -269,7 +269,8 @@ class _Http:
 
         # A redirect could take the key to another server, so none is followed.
         limits = httpx.Timeout(QUIET, connect=10)
-        with httpx.Client(timeout=limits, follow_redirects=False, verify=certificates()) as http:
+        # A model on this computer is reached directly: a proxy of the system would carry the conversation away.
+        with httpx.Client(timeout=limits, follow_redirects=False, verify=certificates(), trust_env=not _loopback(address)) as http:
             stop.then(http.close)
             with http.stream('POST', address, json=body, headers=headers) as answer:
                 # Once more, for a stop that came while the connection was made.
@@ -348,20 +349,71 @@ class OpenAi(_Http):
                 raise ProviderError(f'The connection to {self.title} ended before the answer was complete.')
 
 
+OLLAMA_WINDOW = 32768  # The most that a request may use unless the person allows more.
+OLLAMA_WINDOW_LEAST = 4096
+OLLAMA_ANSWER = 1024  # Room that stays for the answer.
+
+
+def tokens_of(*texts: str) -> int:
+    """An upper estimate of tokens for any script: one per three bytes, and never fewer than one per four characters."""
+    return sum(max(len(t.encode()) // 3, len(t) // 4) + sum(c.isdigit() for c in t) + 8 for t in texts)
+
+
 class Ollama(_Http):
     """Models that run on this computer."""
 
     name, title, key_name = 'ollama', 'Ollama', ''
     billing = Billing.LOCAL
 
-    def __init__(self, address: Callable[[], str]):
+    def __init__(self, address: Callable[[], str], largest: Callable[[], int] = lambda: OLLAMA_WINDOW):
         self._address = address
+        # The most that this person lets a request use, in tokens. A larger window needs more memory.
+        self._largest = largest
+        self._limits: dict[tuple[str, str], int] = {}
 
     def _place(self) -> str:
         address = self._address()
         if not _loopback(address):
             raise ProviderError('Only Ollama on this computer is supported.')
         return address
+
+    def _limit(self, model: str, stop: Stop) -> int:
+        """The window that the model was made for, in tokens. 0 when Ollama does not say."""
+        place = self._place()
+        if (place, model) not in self._limits:
+            import httpx
+
+            found = 0
+            try:
+                with httpx.Client(timeout=5, trust_env=False, verify=certificates()) as http:
+                    stop.then(http.close)
+                    answer = http.post(place + '/api/show', json={'model': model})
+                    answer.raise_for_status()
+                    for key, value in (answer.json().get('model_info') or {}).items():
+                        if key.endswith('.context_length') and isinstance(value, int) and not isinstance(value, bool) and value > 1:
+                            found = value
+            except (httpx.HTTPError, ValueError, AttributeError, RecursionError):
+                return 0
+            if found:
+                self._limits[place, model] = found
+        return self._limits.get((place, model), 0)
+
+    def _window(self, system: str, turns: list[Turn], model: str, stop: Stop) -> int:
+        """The context size to ask for. Without it Ollama uses a small default and drops the beginning of a long prompt without a word."""
+        need = tokens_of(system, *(t.text for t in turns)) + OLLAMA_ANSWER
+        largest = self._largest()
+        # A value that is not a count (a hand-made change of the data) means the usual one, not no limit.
+        if isinstance(largest, bool) or not isinstance(largest, int) or largest < 0:
+            largest = OLLAMA_WINDOW
+        top = min((n for n in (largest, self._limit(model, stop)) if n > 0), default=1 << 30)
+        if stop.is_set():
+            return 0
+        if need > top:
+            raise ProviderError(
+                f'This conversation is too long for {model} ({need} of {top} tokens). '
+                'Start a new chat, shorten the message, or choose a model with a larger window.'
+            )
+        return min(max(OLLAMA_WINDOW_LEAST, -(-need // 1024) * 1024), top)
 
     def ready(self) -> Ready:
         try:
@@ -388,7 +440,11 @@ class Ollama(_Http):
             raise ProviderError('This model does not run on this computer. Choose a local one.')
         messages = [{'role': 'system', 'content': system}, *({'role': t.role, 'content': t.text} for t in turns)]
         with self._errors(stop):
-            for line in self._lines(self._place() + '/api/chat', {'model': model, 'messages': messages, 'stream': True}, stop):
+            window = self._window(system, turns, model, stop)
+            if stop.is_set():
+                return
+            body = {'model': model, 'messages': messages, 'stream': True, 'options': {'num_ctx': window}}
+            for line in self._lines(self._place() + '/api/chat', body, stop):
                 part = json.loads(line)
                 if part.get('error'):
                     raise ProviderError(f'Ollama: {clean(part["error"])[:300]}')
@@ -554,7 +610,7 @@ def providers(settings: Settings, secret: Callable[[str], str]) -> dict[str, Pro
     all_of_them: tuple[Provider, ...] = (
         Guide(),
         ClaudeCode(),
-        Ollama(lambda: settings.get('ollama_address')),
+        Ollama(lambda: settings.get('ollama_address'), lambda: settings.get('ollama_window')),
         ClaudeApi(lambda: secret(ClaudeApi.key_name)),
         OpenAi(lambda: secret(OpenAi.key_name), lambda: settings.get('openai_address').rstrip('/')),
     )

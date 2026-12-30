@@ -68,7 +68,8 @@ _EXTENSION = re.compile(r'extensions/([a-z][a-z0-9.-]{0,79})/(\d{1,4}\.\d{1,4}\.
 # What belongs to one computer or was agreed to on it. The addresses go as well: a key that is still in the vault must not be sent to
 # an address that came with a file.
 _LEFT_OUT = (
-    'agent_port', 'files_starting', 'geometry', 'n8n_address', 'n8n_credentials', 'openai_address', 'ollama_address', 'provider', 'model', 'paid_agreed',
+    'agent_port', 'files_starting', 'geometry', 'n8n_address', 'n8n_credentials', 'openai_address', 'ollama_address', 'ollama_window', 'provider', 'model',
+    'paid_agreed',
     'extension_settings',
 )  # fmt: skip
 _COUNTED = {

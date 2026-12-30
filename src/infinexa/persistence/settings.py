@@ -15,6 +15,8 @@ DEFAULTS: dict[str, Any] = {
     'provider': 'guide',
     'model': '',
     'ollama_address': 'http://127.0.0.1:11434',
+    # The most tokens that one request to a local model may use (0: as much as the model allows). A larger window needs more memory.
+    'ollama_window': 32768,
     'openai_address': 'https://api.openai.com/v1',
     # Providers that charge for use and that the user agreed to, by name.
     'paid_agreed': [],

@@ -28,6 +28,8 @@ export class SlowModel {
   private async answer(q: IncomingMessage, a: ServerResponse) {
     if (q.url?.endsWith('/models')) { a.setHeader('Content-Type', 'application/json').end(JSON.stringify({ data: [{ id: 'slow' }] })); return; }
     if (q.url?.endsWith('/api/tags')) { a.setHeader('Content-Type', 'application/json').end(JSON.stringify({ models: [{ name: 'slow' }] })); return; }
+    // The size of the window of the model, which the program asks before it sends a question.
+    if (q.url?.endsWith('/api/show')) { a.setHeader('Content-Type', 'application/json').end(JSON.stringify({ model_info: { 'llama.context_length': 131072 } })); return; }
     let body = '';
     // A question that was stopped while it was on its way was never asked.
     try { for await (const part of q) body += String(part); } catch (e) { if (q.destroyed) return; throw e; }
