@@ -1,5 +1,6 @@
 /** The places of one project. They stand beside its pages and beside its apps, so that a person stays inside the project. */
 import { Button, Select } from '@fluentui/react-components';
+import { seg } from '../api';
 import {
   AppsRegular, ArrowLeftRegular, BookRegular, BrainCircuitRegular, CalendarClockRegular, ChatRegular, FolderRegular, HistoryRegular, HomeRegular, PeopleRegular, SettingsRegular,
 } from '@fluentui/react-icons';
@@ -12,7 +13,7 @@ export const PLACES: [string, string, ComponentType][] = [
   ['overview', 'Overview', HomeRegular], ['chats', 'Chats', ChatRegular], ['apps', 'Apps', AppsRegular], ['automations', 'Automations', CalendarClockRegular], ['resources', 'Resources', FolderRegular],
   ['knowledge', 'Knowledge', BookRegular], ['memory', 'Memory', BrainCircuitRegular], ['people', 'People', PeopleRegular], ['history', 'History', HistoryRegular], ['settings', 'Project settings', SettingsRegular],
 ];
-export const placeOf = (id: string, tab: string) => `/projects/${id}${tab === 'overview' ? '' : `?tab=${tab}`}`;
+export const placeOf = (id: string, tab: string) => `/projects/${seg(id)}${tab === 'overview' ? '' : `?tab=${tab}`}`;
 
 export function ProjectSide({ id, tab }: { id: string; tab: string }) {
   const { go } = useStudio();

@@ -3,6 +3,7 @@ import {
   Button, Card, makeStyles, mergeClasses, MessageBar, MessageBarBody, Tab, Table, TableBody, TableCell, TableHeader, TableHeaderCell, TableRow, TabList, Text, tokens,
 } from '@fluentui/react-components';
 import { ArrowDownloadRegular, OpenRegular } from '@fluentui/react-icons';
+import { seg } from '../api';
 import { Fragment, useState } from 'react';
 import { ago, lasted, Soft, StateMark } from '../parts';
 import { Find } from '../layout';
@@ -27,7 +28,7 @@ export const LABELS: Record<string, [string, string]> = { ms: ['Response time', 
 /** From a step that ran another app to what happened there. */
 export function OtherRun({ step }: { step: RunStep }) {
   const { go } = useStudio();
-  return step.other ? <Button size="small" icon={<OpenRegular />} style={{ margin: '8px 0' }} onClick={() => go(`/activity/${step.other?.run}`)}>Open the run of {step.other.name}</Button> : null;
+  return step.other ? <Button size="small" icon={<OpenRegular />} style={{ margin: '8px 0' }} onClick={() => go(`/activity/${seg(step.other?.run)}`)}>Open the run of {step.other.name}</Button> : null;
 }
 
 /** What became of each row of a step, the problems first. */
@@ -98,7 +99,7 @@ function Summary({ run }: { run: Run | null }) {
 }
 
 function ChartOf({ app, block }: { app: string; block: Extract<Block, { component: 'chart' }> }) {
-  const { data } = useData<Series[]>(app ? `apps/${app}/series?value=${encodeURIComponent(block.value)}` : null);
+  const { data } = useData<Series[]>(app ? `apps/${seg(app)}/series?value=${encodeURIComponent(block.value)}` : null);
   const [name, unit] = LABELS[block.value] ?? [block.title || block.value, ''];
   return <Chart series={data ?? []} kind={block.kind} unit={unit} label={name} />;
 }
@@ -113,7 +114,7 @@ function Files({ run }: { run: Run | null }) {
         <div key={f.path + f.step} style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
           <Text style={{ flex: 1, overflowWrap: 'anywhere' }}>{f.path.split(/[\\/]/).pop()}</Text>
           {me.local && may('computer') && <Button size="small" appearance="subtle" onClick={() => void act(() => import('../api').then((a) => a.post('folder', { run: run.id, step: f.step, number: f.n })))}>Show in folder</Button>}
-          <Button size="small" appearance="subtle" as="a" href={`/api/runs/${run.id}/files/${f.step}/${f.n}`} download icon={<ArrowDownloadRegular />}>Save</Button>
+          <Button size="small" appearance="subtle" as="a" href={`/api/runs/${seg(run.id)}/files/${seg(f.step)}/${seg(f.n)}`} download icon={<ArrowDownloadRegular />}>Save</Button>
         </div>
       ))}
     </div>

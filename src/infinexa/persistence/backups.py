@@ -31,7 +31,7 @@ from pathlib import Path, PurePosixPath
 from typing import IO, Any
 
 from infinexa import __version__, brand
-from infinexa.domain import files, preferences
+from infinexa.domain import files, ids, preferences
 from infinexa.extensions import manifest
 from infinexa.persistence import sealed
 from infinexa.persistence.database import COPIES, FILE, MIGRATIONS, WAIT, Database
@@ -545,10 +545,9 @@ def _rebuild(source: Path, target: Path, about: dict[str, Any], place: Path) -> 
             new.execute(f'delete from "{table}"')
             new.executemany(f'insert into "{table}"({names}) values({marks})', _rows(old, f'select {names} from "{table}"'))
         new.execute(f'pragma user_version={schema:d}')
+        _fitting_ids(new)
         if new.execute('pragma foreign_key_check').fetchone():
             raise BadBackup('This backup is not complete.')
-        if any(not files.is_ident(i) for (i,) in new.execute('select id from records')):
-            raise BadBackup('This backup holds a record that is not as this program makes it.')
         if 'record_files' in _tables(new):
             _fitting_files(new)
         new.execute('commit')
@@ -567,6 +566,21 @@ def _rebuild(source: Path, target: Path, about: dict[str, Any], place: Path) -> 
     return off
 
 
+def _fitting_ids(c: sqlite3.Connection) -> None:
+    """Every id of a backup has the form of its table. Ids go into addresses and paths, so one that is not as the program makes it is refused."""
+    there = set(_tables(c))
+    for table in ids.OWN_IDS:
+        if table in there and any(not ids.is_id_of(table, i) for (i,) in c.execute(f'select id from "{table}"')):
+            raise BadBackup('This backup holds an entry that is not as this program makes it.')
+    for table, column in ids.HELD_IDS:
+        if (
+            table in there
+            and column in _columns(c, table)
+            and any(i is not None and not (ids.is_ident(i) or i in ids.FIXED.values()) for (i,) in c.execute(f'select "{column}" from "{table}"'))
+        ):
+            raise BadBackup('This backup holds an entry that is not as this program makes it.')
+
+
 def _fitting_files(c: sqlite3.Connection) -> None:
     """The files of a backup are held to the same limits and kinds as one that a person adds."""
     refused = BadBackup('This backup holds a file of a record that does not belong there or is not allowed.')
@@ -578,7 +592,7 @@ def _fitting_files(c: sqlite3.Connection) -> None:
         raise refused
     for ident, record, name, content in c.execute('select id,record,name,content from record_files'):
         try:
-            if not (files.is_ident(ident) and files.is_ident(record)) or files.name_of(name) != name:
+            if not (ids.is_ident(ident) and ids.is_ident(record)) or files.name_of(name) != name:
                 raise refused
             files.check(name, content)
         except ValueError:
@@ -609,6 +623,18 @@ def _disarm(target: Path, place: Path) -> dict[str, int]:
             c.execute("update settings set value=? where name='preferences'", (json.dumps(preferences.fitting(json.loads(stored))),))
         # A workflow in n8n belongs to the computer that made it.
         c.execute('delete from engine_links')
+        # What a run holds about this computer is not true on another one, and a path or an address from outside is never followed:
+        # the program of n8n of the run, and the files that it made.
+        # Such a run cannot be gone on from, because what it made is not known any more: the plan says so.
+        held = {r for (r,) in c.execute("select id from runs where files<>'[]' union select run from run_steps where files<>'[]'")}
+        if 'run_rows' in _tables(c):
+            held |= {r for (r,) in c.execute("select run from run_rows where files<>'[]'")}
+            c.execute("update run_rows set files='[]'")
+        c.execute("update runs set external=null, files='[]'")
+        c.execute("update run_steps set files='[]'")
+        before = c.execute("select value from settings where name='runs_without_files'").fetchone()
+        held |= {r for r in json.loads(before[0]) if isinstance(r, str)} if before else set()
+        c.execute("insert or replace into settings values('runs_without_files',?)", (json.dumps(sorted(held)),))
         c.execute('update users set password=null')
         c.executemany('delete from settings where name=?', [(n,) for n in _LEFT_OUT])
         for ident, version, digest, previous in c.execute('select id,version,sha256,previous from extensions').fetchall():

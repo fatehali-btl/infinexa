@@ -210,6 +210,9 @@ class Recovery:
             stops.append('This run is still going on.')
         if run.state is RunState.UNKNOWN or any(s.state is Status.UNKNOWN for s in self._runs.steps(run.id)):
             stops.append('Nobody knows yet whether a step took effect. Look at the service or folder and say it in this run first.')
+        # The results of the runs that this one repeats are taken over as well.
+        if any(self._runs.without_files(r) for r in (run.id, *self._runs.earlier(run.id))):
+            stops.append('This run came with a backup, and the files that it made are not known on this computer. Start the app from its beginning.')
         if Owner.N8N in (run.owner, saved.workflow.owner):
             stops.append('n8n runs an app from its beginning and cannot go on in the middle.')
         if later := self._runs.continued(run.id):

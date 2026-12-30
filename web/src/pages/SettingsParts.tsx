@@ -5,7 +5,7 @@ import {
   ArrowDownRegular, ArrowResetRegular, ArrowUpRegular, BotRegular, BuildingRegular, DesktopRegular, HistoryRegular, InfoRegular, KeyboardRegular, NavigationRegular, PeopleRegular, PersonAddRegular, PowerRegular, ShieldKeyholeRegular,
 } from '@fluentui/react-icons';
 import { useState } from 'react';
-import { post, put, remove } from '../api';
+import { post, put, remove, seg } from '../api';
 import { COMMANDS, keysOf, problemWith, shortcutOf, shown } from '../commands';
 import { Columns, Section } from '../layout';
 import { ago, Ask, Loading, Soft, StateMark } from '../parts';
@@ -62,7 +62,7 @@ interface Provider { name: string; title: string; ready: boolean; text: string; 
 export function Assistant() {
   const { act, may } = useStudio();
   const { data, again } = useData<{ providers: Provider[]; provider: string; model: string }>('models');
-  const { data: models } = useData<string[]>(data && data.provider ? `models/${data.provider}` : null);
+  const { data: models } = useData<string[]>(data && data.provider ? `models/${seg(data.provider)}` : null);
   const [key, setKey] = useState<Record<string, string>>({});
   const [cost, setCost] = useState<Provider | null>(null);
   if (!data) return <Loading />;
@@ -86,8 +86,8 @@ export function People() {
   const [fresh, setFresh] = useState<{ id: string; name: string; text: string } | null>(null);
   if (!may('manage')) return <Text>You are {me.role} in this workspace. An owner manages the people.</Text>;
   return <><MessageBar layout="multiline"><MessageBarBody>People sign in at this computer's address. {PRODUCT} is reachable only from this computer.</MessageBarBody></MessageBar>{problem && <Text role="alert">{problem}</Text>}
-    <Columns><Section title="People" icon={PeopleRegular}><div>{data?.map((p) => <div key={p.id} className={s.line}><Avatar name={p.name} size={28} color="colorful" /><div className={s.wide}><Text>{p.name}</Text>{p.id !== 'owner' && !p.password && <><br /><Soft>Has no password, so cannot sign in</Soft></>}</div><Select aria-label={`Role of ${p.name}`} value={p.role} onChange={(_, d) => void act(() => put(`people/${p.id}`, { role: d.value })).then(again)}>{ROLES.map((r) => <option key={r}>{r}</option>)}</Select>{me.user === 'owner' && p.id !== 'owner' && <Button size="small" onClick={() => setFresh({ id: p.id, name: p.name, text: '' })}>New password</Button>}{p.id !== me.user && <Button size="small" onClick={() => void act(() => put(`people/${p.id}`, { role: null })).then(again)}>Remove</Button>}</div>)}</div>
-      <Ask open={!!fresh} title={`New password for ${fresh?.name ?? ''}`} text="The one before stops working, and this person is signed out everywhere." yes="Set it" blocked={(fresh?.text.length ?? 0) < 10} onNo={() => setFresh(null)} onYes={() => { const f = fresh; setFresh(null); if (f) void act(() => put(`people/${f.id}/password`, { password: f.text }), 'The password is set.').then(again); }}><Field label="Password" hint="At least 10 characters"><Input type="password" autoComplete="new-password" value={fresh?.text ?? ''} onChange={(_, d) => setFresh(fresh && { ...fresh, text: d.value })} /></Field></Ask></Section>
+    <Columns><Section title="People" icon={PeopleRegular}><div>{data?.map((p) => <div key={p.id} className={s.line}><Avatar name={p.name} size={28} color="colorful" /><div className={s.wide}><Text>{p.name}</Text>{p.id !== 'owner' && !p.password && <><br /><Soft>Has no password, so cannot sign in</Soft></>}</div><Select aria-label={`Role of ${p.name}`} value={p.role} onChange={(_, d) => void act(() => put(`people/${seg(p.id)}`, { role: d.value })).then(again)}>{ROLES.map((r) => <option key={r}>{r}</option>)}</Select>{me.user === 'owner' && p.id !== 'owner' && <Button size="small" onClick={() => setFresh({ id: p.id, name: p.name, text: '' })}>New password</Button>}{p.id !== me.user && <Button size="small" onClick={() => void act(() => put(`people/${seg(p.id)}`, { role: null })).then(again)}>Remove</Button>}</div>)}</div>
+      <Ask open={!!fresh} title={`New password for ${fresh?.name ?? ''}`} text="The one before stops working, and this person is signed out everywhere." yes="Set it" blocked={(fresh?.text.length ?? 0) < 10} onNo={() => setFresh(null)} onYes={() => { const f = fresh; setFresh(null); if (f) void act(() => put(`people/${seg(f.id)}/password`, { password: f.text }), 'The password is set.').then(again); }}><Field label="Password" hint="At least 10 characters"><Input type="password" autoComplete="new-password" value={fresh?.text ?? ''} onChange={(_, d) => setFresh(fresh && { ...fresh, text: d.value })} /></Field></Ask></Section>
     <Section title="Add a person" icon={PersonAddRegular}><form style={{ display: 'grid', gap: 10 }} onSubmit={(e) => { e.preventDefault(); void act(() => post('people', { name, password, role }), 'Added.').then((ok) => { if (ok) { setName(''); setPassword(''); } again(); }); }}>
       <Field label="Name"><Input value={name} onChange={(_, d) => setName(d.value)} /></Field><Field label="Password" hint="At least 10 characters"><Input type="password" autoComplete="new-password" value={password} onChange={(_, d) => setPassword(d.value)} /></Field><Field label="Role"><Select value={role} onChange={(_, d) => setRole(d.value)}>{ROLES.map((r) => <option key={r}>{r}</option>)}</Select></Field><div><Button type="submit" disabled={!name || password.length < 10}>Add</Button></div></form></Section>
     <Section title="New workspace" icon={BuildingRegular} text="Apps and people of one workspace are not visible in another."><form style={{ display: 'flex', gap: 8 }} onSubmit={(e) => { e.preventDefault(); void act(() => post('workspaces', { name: space }), 'Made. Switch to it in the profile menu.').then(() => { setSpace(''); return reload(); }); }}><Input style={{ flex: 1, minWidth: 0 }} value={space} aria-label="Name of the workspace" onChange={(_, d) => setSpace(d.value)} /><Button type="submit" disabled={!space.trim()}>Create</Button></form></Section></Columns></>;
@@ -132,6 +132,6 @@ export function SignIns() {
   const { data, again } = useData<{ id: string; browser: string; since: number; idle: number; this: boolean }[]>('sessions');
   return <Section title="Where you are signed in" icon={ShieldKeyholeRegular}>
     <div>{data?.map((x) => <div key={x.id} className={s.line}><div className={s.wide}><Text title={x.browser}>{browserName(x.browser)}{x.this ? ' (this one)' : ''}</Text><br /><Soft>Since {ago(x.since)}</Soft></div>
-      {!x.this && <Button size="small" onClick={() => void act(() => remove(`sessions/${x.id}`), 'Signed out there.').then(again)}>Sign out</Button>}</div>)}</div>
+      {!x.this && <Button size="small" onClick={() => void act(() => remove(`sessions/${seg(x.id)}`), 'Signed out there.').then(again)}>Sign out</Button>}</div>)}</div>
     {!!data && data.length > 1 && <div><Button onClick={() => void act(() => remove('sessions/others'), 'Signed out everywhere else.').then(again)}>Sign out everywhere else</Button></div>}</Section>;
 }

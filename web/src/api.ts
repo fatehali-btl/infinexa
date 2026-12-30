@@ -7,6 +7,16 @@ export class Refused extends Error {
   }
 }
 
+/**
+ * One part of an address, for an id that came from the server or from a backup. It is encoded. A part that is only dots stays
+ * as it is when encoded (a browser reads '..' and '%2e%2e' as a step up: '/api/apps/../quit' reaches '/api/quit'), and an empty one
+ * joins two slashes. Both become a part that no record has, so the server answers: not found.
+ */
+export function seg(value: unknown): string {
+  const text = String(value ?? '');
+  return text === '' || /^\.{1,2}$/.test(text) ? '-' : encodeURIComponent(text);
+}
+
 export async function call<T>(method: string, path: string, body?: unknown, more: Record<string, string> = {}): Promise<T> {
   const raw = body instanceof Blob || typeof body === 'string';
   const sent = method === 'GET' ? undefined : raw ? body : JSON.stringify(body ?? {});
@@ -45,6 +55,6 @@ const page = `${Date.now()}-${Math.random()}`;
 let turn = 0;
 /** Changes a preference. The number lets the server see which of two changes was the later one, also when they arrive the other way round. */
 export const prefer = <T = unknown>(key: string, body: { value: unknown; scope: string } | { reset: true; scope?: string }) =>
-  put<T>(`preferences/${key}`, { ...body, page, turn: ++turn });
+  put<T>(`preferences/${seg(key)}`, { ...body, page, turn: ++turn });
 export const patch = <T = unknown>(path: string, body?: unknown) => call<T>('PATCH', path, body);
 export const remove = (path: string) => call('DELETE', path);

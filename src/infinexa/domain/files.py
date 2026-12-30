@@ -13,13 +13,6 @@ MOST_IN_ALL = 500_000_000
 LONGEST_NAME = 200
 # Normalising can shorten a name (a letter and its mark become one), but never to less than a fifth. Longer is refused before any work is done.
 _LONGEST_GIVEN = 5 * LONGEST_NAME
-# What the program makes for a record and a file: 32 small hexadecimal letters. Anything else comes from outside and goes into addresses.
-IDENT_LENGTH = 32
-
-
-def is_ident(value: object) -> bool:
-    return isinstance(value, str) and len(value) == IDENT_LENGTH and all(c in '0123456789abcdef' for c in value)
-
 
 # Documents, sheets, slides, pictures and text. Nothing that a computer runs when it is opened, and no web page or archive.
 _STARTS: dict[str, tuple[bytes, ...]] = {

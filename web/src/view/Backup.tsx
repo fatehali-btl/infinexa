@@ -2,7 +2,7 @@
 import { Button, Divider, Field, Input, makeStyles, MessageBar, MessageBarBody, Spinner, Switch, Text, tokens, Tooltip } from '@fluentui/react-components';
 import { ArchiveRegular, ArrowDownloadRegular, ArrowUploadRegular, DeleteRegular, LockClosedRegular, SaveRegular } from '@fluentui/react-icons';
 import { type ReactElement, useRef, useState } from 'react';
-import { download, get, post, remove } from '../api';
+import { download, get, post, remove, seg } from '../api';
 import { PRODUCT } from '../brand';
 import { Section } from '../layout';
 import { ago, Ask, Soft, fileSize } from '../parts';
@@ -71,7 +71,7 @@ export function Backup() {
       <Soft>They are no protection if this computer is lost: download one and keep it elsewhere. How many are kept is decided under Privacy.</Soft>
       <ul className={s.list} aria-label="Kept backups">{data.kept.map((k) => <li key={k.name} className={s.line}>{k.sealed ? <LockClosedRegular aria-label="With a password" /> : <ArchiveRegular aria-label="Without a password" />}
         <div className={s.about}><Text>{stamp(k.made)}, {ago(k.made)}</Text><Soft>{k.sealed ? 'With a password' : 'No password'}, {fileSize(k.size)}, {held(k)}</Soft></div>
-        <Button size="small" as="a" href={`/api/backup/kept/${encodeURIComponent(k.name)}`} download={k.name} icon={<ArrowDownloadRegular />} aria-label={`Download the backup of ${stamp(k.made)}`}>Download</Button>
+        <Button size="small" as="a" href={`/api/backup/kept/${seg(k.name)}`} download={k.name} icon={<ArrowDownloadRegular />} aria-label={`Download the backup of ${stamp(k.made)}`}>Download</Button>
         <Tooltip content={`Delete the backup of ${stamp(k.made)}`} relationship="label"><Button size="small" appearance="subtle" icon={<DeleteRegular />} disabled={!!busy} onClick={() => setDrop(k)} /></Tooltip></li>)}</ul></>}
     <Divider /><Text weight="semibold">Put a backup back</Text>
     {data?.problem && <MessageBar intent="error" layout="multiline"><MessageBarBody>The backup was not put back. {data.problem}</MessageBarBody></MessageBar>}
@@ -88,5 +88,5 @@ export function Backup() {
       onNo={() => void act(() => remove('backup/file')).then(again)} onYes={() => { setBusy('end'); void act(() => post('backup/restore')).then((ok) => { if (ok) off(); else { setBusy(''); again(); } }); }}>
       {!!found?.left_out.length && <><Text weight="semibold">What to know</Text><ul style={{ margin: '4px 0 0', paddingLeft: 20 }}>{found.left_out.map((x) => <li key={x}>{x}</li>)}</ul></>}</Ask>
     <Ask open={!!drop} danger title="Delete this backup?" text={drop ? `The backup of ${stamp(drop.made)} is deleted from this computer. This cannot be undone.` : ''} yes="Delete" onNo={() => setDrop(null)}
-      onYes={() => { const name = drop?.name ?? ''; setDrop(null); void work('delete', () => remove(`backup/kept/${encodeURIComponent(name)}`), 'Deleted.'); }} /></Section>;
+      onYes={() => { const name = drop?.name ?? ''; setDrop(null); void work('delete', () => remove(`backup/kept/${seg(name)}`), 'Deleted.'); }} /></Section>;
 }

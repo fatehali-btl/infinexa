@@ -2,7 +2,7 @@
 import { Button, Field, Input, makeStyles, Select, Switch, Text, tokens } from '@fluentui/react-components';
 import { BrainCircuitRegular } from '@fluentui/react-icons';
 import { useState } from 'react';
-import { post, put, remove } from '../api';
+import { post, put, remove, seg } from '../api';
 import { Section } from '../layout';
 import { Ask, Soft } from '../parts';
 import { useData, useStudio } from '../studio';
@@ -26,13 +26,13 @@ export function Remembered({ scope = 'personal', place = '', title, text, edit =
   const [days, setDays] = useState(0);
   const [change, setChange] = useState<Memory | null>(null);
   const [all, setAll] = useState(false);
-  const save = (m: Memory) => void act(() => put(`memory/${m.id}`, { name: m.name, value: m.value, scope, place, days: left(m) })).then(again);
+  const save = (m: Memory) => void act(() => put(`memory/${seg(m.id)}`, { name: m.name, value: m.value, scope, place, days: left(m) })).then(again);
   return <Section title={title} icon={BrainCircuitRegular} text={text}>
     {problem && <Soft>{problem}</Soft>}
     {data?.length === 0 && <Soft>Nothing yet.</Soft>}
     {data?.map((m) => <div key={m.id} className={s.line}><div className={s.wide}><Text weight="semibold">{m.name}</Text><br /><Soft>{m.value}{m.until ? `. Forgotten in ${left(m)} ${left(m) === 1 ? 'day' : 'days'}` : ''}</Soft></div>
-      {edit && <><Switch checked={m.enabled} aria-label={`Use ${m.name}`} onChange={(_, d) => void act(() => post(`memory/${m.id}/use?${where}`, { on: d.checked })).then(again)} />
-        <Button size="small" aria-label={`Change ${m.name}`} onClick={() => setChange(m)}>Change</Button><Button size="small" aria-label={`Forget ${m.name}`} onClick={() => void act(() => remove(`memory/${m.id}?${where}`)).then(again)}>Forget</Button></>}</div>)}
+      {edit && <><Switch checked={m.enabled} aria-label={`Use ${m.name}`} onChange={(_, d) => void act(() => post(`memory/${seg(m.id)}/use?${where}`, { on: d.checked })).then(again)} />
+        <Button size="small" aria-label={`Change ${m.name}`} onClick={() => setChange(m)}>Change</Button><Button size="small" aria-label={`Forget ${m.name}`} onClick={() => void act(() => remove(`memory/${seg(m.id)}?${where}`)).then(again)}>Forget</Button></>}</div>)}
     {edit && <form className={s.form} onSubmit={(e) => { e.preventDefault(); void act(() => post('memory', { name, value, scope, place, days })).then((ok) => { if (ok) { setName(''); setValue(''); } again(); }); }}>
       <Field label="Name"><Input value={name} maxLength={60} onChange={(_, d) => setName(d.value)} /></Field><Field label="Means" style={{ flex: '1 1 220px' }}><Input value={value} maxLength={300} onChange={(_, d) => setValue(d.value)} /></Field>
       <Field label="Keep it"><Select value={String(days)} onChange={(_, d) => setDays(Number(d.value))}>{TIMES.map(([n, t]) => <option key={n} value={n}>{t}</option>)}</Select></Field>

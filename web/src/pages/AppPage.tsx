@@ -3,7 +3,7 @@ import { Button, Card, Field, Input, makeStyles, Menu, MenuItem, MenuList, MenuP
 import { PRODUCT } from '../brand';
 import { ArrowRedoRegular, ArrowUndoRegular, HistoryRegular, CodeRegular, InfoRegular, KeyRegular, MoreHorizontalRegular, PlayRegular, SaveRegular, SparkleRegular, StopRegular, TextboxRegular } from '@fluentui/react-icons';
 import { lazy, Suspense, useEffect, useState } from 'react';
-import { get, patch, post, put } from '../api';
+import { get, patch, post, put, seg } from '../api';
 import { useCommand } from '../commands';
 import { about, AppState, ago, Ask, Loading, Soft, StateMark, Views } from '../parts';
 import { Columns, Page, Section, Split } from '../layout';
@@ -29,7 +29,7 @@ interface VersionInfo { version: number; created: number; author: string; note: 
 function Versions({ app, again }: { app: AppDetail; again: () => void }) {
   const s = useStyles();
   const { act, may } = useStudio();
-  const { data } = useData<VersionInfo[]>(`apps/${app.id}/versions`);
+  const { data } = useData<VersionInfo[]>(`apps/${seg(app.id)}/versions`);
   const [shown, setShown] = useState<{ version: number; lines: string[] } | null>(null);
   const [back, setBack] = useState<number | null>(null);
   return (
@@ -37,12 +37,12 @@ function Versions({ app, again }: { app: AppDetail; again: () => void }) {
       {data?.map((v) => (
         <div key={v.version}>
           <div className={s.row}><Text weight={v.version === app.version ? 'semibold' : 'regular'}>Version {v.version}{v.version === app.version ? ' (now)' : ''}</Text><Soft>{v.author}, {ago(v.created)}{v.note ? `: ${v.note}` : ''}</Soft>
-            {v.version !== app.version && <><Button size="small" onClick={() => void act(async () => setShown({ version: v.version, lines: await get<string[]>(`apps/${app.id}/compare?old=${v.version}&new=${app.version}`) }))}>Compare with now</Button>{may('edit') && <Button size="small" onClick={() => setBack(v.version)}>Restore</Button>}</>}
+            {v.version !== app.version && <><Button size="small" onClick={() => void act(async () => setShown({ version: v.version, lines: await get<string[]>(`apps/${seg(app.id)}/compare?old=${encodeURIComponent(v.version)}&new=${encodeURIComponent(app.version)}`) }))}>Compare with now</Button>{may('edit') && <Button size="small" onClick={() => setBack(v.version)}>Restore</Button>}</>}
           </div>
           {shown?.version === v.version && <ul style={{ margin: '6px 0' }}>{shown.lines.length ? shown.lines.map((l) => <li key={l}>{l}</li>) : <li>No difference</li>}</ul>}
         </div>
       ))}
-      <Ask open={back !== null} title={`Restore version ${back}?`} text="It becomes a new version. If its steps differ from what you approved, it needs approval again." yes="Restore" onNo={() => setBack(null)} onYes={() => { const n = back; setBack(null); void act(() => post(`apps/${app.id}/restore`, { version: n }), 'Restored.').then(again); }} />
+      <Ask open={back !== null} title={`Restore version ${back}?`} text="It becomes a new version. If its steps differ from what you approved, it needs approval again." yes="Restore" onNo={() => setBack(null)} onYes={() => { const n = back; setBack(null); void act(() => post(`apps/${seg(app.id)}/restore`, { version: n }), 'Restored.').then(again); }} />
     </Section>
   );
 }
@@ -105,8 +105,8 @@ function Technical({ app, at, onChange, run, again }: { app: AppDetail; at: Plac
 export default function AppPage({ id }: { id: string }) {
   const s = useStyles();
   const { act, go, may, pref, setDirty, query } = useStudio();
-  const { data: app, problem, again } = useData<AppDetail>(`apps/${id}`);
-  const { data: runs } = useData<RunCard[]>(`apps/${id}/runs`);
+  const { data: app, problem, again } = useData<AppDetail>(`apps/${seg(id)}`);
+  const { data: runs } = useData<RunCard[]>(`apps/${seg(id)}/runs`);
   const [base, setBase] = useState<AppDetail | null>(null);
   const history = useHistory<Place>();
   const [definition, values] = [history.now?.definition ?? null, history.now?.values ?? {}];
@@ -119,7 +119,7 @@ export default function AppPage({ id }: { id: string }) {
   const [tab, setTab] = useState('');
   const [picked, setPicked] = useState(query.get('run') ?? '');
   const latest = picked || runs?.[0]?.id || '';
-  const { data: run } = useData<Run>(latest ? `runs/${latest}` : null);
+  const { data: run } = useData<Run>(latest ? `runs/${seg(latest)}` : null);
   const [recover, setRecover] = useState(false);
   const changed = !!base && (JSON.stringify(definition) !== JSON.stringify(base.definition) || JSON.stringify(values) !== JSON.stringify(base.values));
   // Another version from elsewhere never overwrites what is being typed here.
@@ -133,19 +133,19 @@ export default function AppPage({ id }: { id: string }) {
   const narrow = useMedia(NARROW);
   const editing = may('edit') && !app?.archived;
   const save = () => void act(async () => {
-    const saved = await put<AppDetail>(`apps/${id}`, { definition, values });
+    const saved = await put<AppDetail>(`apps/${seg(id)}`, { definition, values });
     setBase(saved); history.reset({ definition: saved.definition, values: saved.values }); setDirty(`app:${id}`, false);
   }, 'Saved.').then(again);
   const running = run?.group === 'busy';
   const possible = !!app && !changed && !running && (app.state === 'ready' || app.state === 'on' || app.state === 'off') && may('run');
-  const begin = (retry = '') => void act(async () => { const made = await post<{ run: string }>(`apps/${id}/run${retry ? `?retry=${retry}` : ''}`); setPicked(made.run); const results = definition?.view.find((t) => t.blocks.some((b) => b.component === 'results')); if (results) setTab(results.title); });
+  const begin = (retry = '') => void act(async () => { const made = await post<{ run: string }>(`apps/${seg(id)}/run${retry ? `?retry=${encodeURIComponent(retry)}` : ''}`); setPicked(made.run); const results = definition?.view.find((t) => t.blocks.some((b) => b.component === 'results')); if (results) setTab(results.title); });
   // An empty text means that nothing is asked.
   const start = (retry = '') => { if (!retry && asks(run)) setRecover(true); else if (pref<boolean>('apps.confirm') || app?.preferences['apps.confirm'] === true) setAsking(retry || 'all'); else begin(retry); };
-  const rename = (wanted: string) => void act(() => patch(`apps/${id}`, { name: wanted }), 'Renamed.').then(again);
+  const rename = (wanted: string) => void act(() => patch(`apps/${seg(id)}`, { name: wanted }), 'Renamed.').then(again);
   useCommand('app.undo', editing && history.canUndo ? history.undo : null);
   useCommand('app.redo', editing && history.canRedo ? history.redo : null);
   useCommand('app.rename', app && editing && !changed ? () => setName(app.name) : null);
-  useCommand('app.duplicate', app && editing && !changed ? () => void act(async () => { go(`/apps/${(await post<AppDetail>(`apps/${id}/duplicate`)).id}`); }, 'Duplicated. The copy needs its own approval.') : null);
+  useCommand('app.duplicate', app && editing && !changed ? () => void act(async () => { go(`/apps/${seg((await post<AppDetail>(`apps/${seg(id)}/duplicate`)).id)}`); }, 'Duplicated. The copy needs its own approval.') : null);
   useCommand('app.save', changed && editing ? save : null);
   useCommand('app.run', possible ? () => start() : null);
   useCommand('app.view', () => setTechnical((x) => !x));
@@ -154,9 +154,9 @@ export default function AppPage({ id }: { id: string }) {
   const timed = app.workflow && app.workflow.trigger.kind !== 'manual';
   // An app that only keeps records has nothing to run.
   const runnable = definition.steps.length > 0;
-  const talk = () => void act(async () => { go(`/chat/${(await post<{ id: string }>(`chats?app_id=${id}`)).id}`); });
+  const talk = () => void act(async () => { go(`/chat/${seg((await post<{ id: string }>(`chats?app_id=${encodeURIComponent(id)}`)).id)}`); });
   const page = (
-    <Page layout={technical ? 'editor' : 'workspace'} back={app.project ? { label: 'Back to the project', go: () => go(`/projects/${app.project}?tab=apps`) } : { label: 'Back to My Apps', go: () => go('/apps') }} title={app.name} text={about(app)} more={narrow && (
+    <Page layout={technical ? 'editor' : 'workspace'} back={app.project ? { label: 'Back to the project', go: () => go(`/projects/${seg(app.project)}?tab=apps`) } : { label: 'Back to My Apps', go: () => go('/apps') }} title={app.name} text={about(app)} more={narrow && (
       <Menu>
         <MenuTrigger disableButtonEnhancement><Tooltip content="More for this app" relationship="label"><Button icon={<MoreHorizontalRegular />} /></Tooltip></MenuTrigger>
         <MenuPopover><MenuList>
@@ -171,10 +171,10 @@ export default function AppPage({ id }: { id: string }) {
       {editing && !narrow && (runnable || technical) && <><Tooltip content="Undo (Ctrl+Z)" relationship="label"><Button appearance="subtle" icon={<ArrowUndoRegular />} disabled={!history.canUndo} onClick={history.undo} /></Tooltip>
         <Tooltip content="Redo (Ctrl+Shift+Z)" relationship="label"><Button appearance="subtle" icon={<ArrowRedoRegular />} disabled={!history.canRedo} onClick={history.redo} /></Tooltip></>}
       {editing && (runnable || technical) && <Button icon={<SaveRegular />} disabled={!changed} onClick={save}>Save</Button>}
-      {runnable && (running && may('run') ? <Button icon={<StopRegular />} onClick={() => void act(() => post(`runs/${latest}/cancel`), 'It stops after the current step.')}>Stop</Button>
+      {runnable && (running && may('run') ? <Button icon={<StopRegular />} onClick={() => void act(() => post(`runs/${seg(latest)}/cancel`), 'It stops after the current step.')}>Stop</Button>
         : <Button appearance="primary" icon={<PlayRegular />} disabled={!possible} onClick={() => start()}>Run now</Button>)}
     </>} tools={<><AppState state={app.state} /><Soft>{app.text}</Soft>
-        {timed && may('run') && (app.state === 'on' || app.state === 'off') && <Switch checked={app.state === 'on'} label="Start by itself" onChange={(_, d) => void act(() => post(`apps/${id}/switch`, { on: d.checked })).then(again)} />}
+        {timed && may('run') && (app.state === 'on' || app.state === 'off') && <Switch checked={app.state === 'on'} label="Start by itself" onChange={(_, d) => void act(() => post(`apps/${seg(id)}/switch`, { on: d.checked })).then(again)} />}
         {app.workflow?.trigger.kind === 'hook' && may('approve') && (app.state === 'on' || app.state === 'off') && <Button size="small" icon={<KeyRegular />} onClick={() => setNewKey(true)}>Make a key for other programs</Button>}</>}>
       {changed && base && base.version !== app.version && <MessageBar intent="warning"><MessageBarBody>Version {app.version} was saved elsewhere while you were editing. Saving makes your state the newest version. The other one stays under Versions.</MessageBarBody></MessageBar>}
       {app.state === 'review' && !changed && <Review app={app} again={again} />}
@@ -192,7 +192,7 @@ export default function AppPage({ id }: { id: string }) {
       <Ask open={name !== null} title="Rename app" yes="Rename" blocked={!name?.trim()} onNo={() => setName(null)} onYes={() => { if (name) rename(name); setName(null); }}><Input value={name ?? ''} onChange={(_, d) => setName(d.value)} aria-label="Name" style={{ width: '100%' }} /></Ask>
       {recover && run && <Recover run={run.id} onClose={() => setRecover(false)} onStarted={(made) => { setRecover(false); setPicked(made); }} />}
       <Ask open={!!asking} title={`Run “${app.name}” now?`} text={app.text} yes="Run" onNo={() => setAsking('')} onYes={() => { const retry = asking === 'all' ? '' : asking; setAsking(''); begin(retry); }} />
-      <Ask open={newKey} title="Make a new key?" text="A program on this computer that has the key can start this app. An earlier key stops working." yes="Make a key" onNo={() => setNewKey(false)} onYes={() => { setNewKey(false); void act(async () => setKey(await post(`apps/${id}/key`))); }} />
+      <Ask open={newKey} title="Make a new key?" text="A program on this computer that has the key can start this app. An earlier key stops working." yes="Make a key" onNo={() => setNewKey(false)} onYes={() => { setNewKey(false); void act(async () => setKey(await post(`apps/${seg(id)}/key`))); }} />
       <Ask open={!!key} title="Key for other programs" yes="Copy the key" onNo={() => setKey(null)} onYes={() => { if (key) copy(key.key); setKey(null); }}>
         <Text block>The key is shown only now. Send a POST request to the address with the key in the header.</Text>
         <Field label="Address"><Input readOnly value={key?.address ?? ''} /></Field><Field label="Header"><Input readOnly value={key?.header ?? ''} /></Field><Field label="Key"><Input readOnly value={key?.key ?? ''} /></Field></Ask>

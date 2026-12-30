@@ -6,7 +6,7 @@ import {
 import { AlertOffRegular, AlertRegular, HistoryRegular, BotSparkleFilled, BotSparkleRegular, ArrowLeftRegular, ArrowRightRegular, BuildingRegular, CheckmarkRegular, DismissRegular, MoreHorizontalRegular, QuestionCircleFilled, QuestionCircleRegular, SearchRegular, SettingsFilled, SettingsRegular, ShieldRegular, SignOutRegular } from '@fluentui/react-icons';
 import { ASSISTANT, PRODUCT } from './brand';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
-import { post } from './api';
+import { post, seg } from './api';
 import { type Asked, AskedAbout } from './asked';
 import { type Command, COMMANDS, inText, keysOf, Running, shortcutOf, shown, useCommand } from './commands';
 import { Dark } from './dark';
@@ -139,7 +139,7 @@ function useNotices() {
     if (!state || !runs) return;
     const all = [
       ...state.notices.map((n) => ({ key: `n${n.id}`, name: n.name, text: n.text, bad: false, show: wanted !== 'none', run: n.run, open: false })),
-      ...runs.filter((r) => r.finished).map((r) => ({ key: r.id, name: r.name, text: r.state, bad: r.group === 'bad', show: wanted === 'all' || (wanted === 'problems' && r.group === 'bad'), run: r.id, open: path === `/apps/${r.app}` || path === `/activity/${r.id}` })),
+      ...runs.filter((r) => r.finished).map((r) => ({ key: r.id, name: r.name, text: r.state, bad: r.group === 'bad', show: wanted === 'all' || (wanted === 'problems' && r.group === 'bad'), run: r.id, open: path === `/apps/${seg(r.app)}` || path === `/activity/${seg(r.id)}` })),
     ];
     // What was there when the page opened is not news.
     const before = told.current;
@@ -148,7 +148,7 @@ function useNotices() {
     const fresh = all.filter((y) => y.show && !y.open && !before.has(y.key)).slice(0, 3);
     if (fresh.length && sound) tone();
     for (const x of fresh) {
-      tell(`${x.name}: ${x.text}`, x.bad ? 'error' : 'info', `/activity/${x.run}`);
+      tell(`${x.name}: ${x.text}`, x.bad ? 'error' : 'info', `/activity/${seg(x.run)}`);
       if (system && 'Notification' in window && Notification.permission === 'granted') new Notification(x.name, { body: x.text, icon: '/mark.png' });
     }
   }, [state, runs, wanted, system, sound, dnd, quiet, from, to, tell, path]);
@@ -219,7 +219,7 @@ function Frame() {
           <Menu>
             <MenuTrigger disableButtonEnhancement><Button className={s.space} appearance="subtle" icon={<BuildingRegular />} aria-label={`Workspace ${space}. Switch`}><span>{space}</span></Button></MenuTrigger>
             <MenuPopover><MenuList>
-              {me.workspaces.map((w) => <MenuItem key={w.id} icon={w.id === me.workspace ? <CheckmarkRegular /> : <span />} secondaryContent={w.role} onClick={() => { if (w.id !== me.workspace) void act(async () => { await post(`workspace/${w.id}`); await reload(); go('/'); }); }}>{w.name}</MenuItem>)}
+              {me.workspaces.map((w) => <MenuItem key={w.id} icon={w.id === me.workspace ? <CheckmarkRegular /> : <span />} secondaryContent={w.role} onClick={() => { if (w.id !== me.workspace) void act(async () => { await post(`workspace/${seg(w.id)}`); await reload(); go('/'); }); }}>{w.name}</MenuItem>)}
               <MenuDivider /><MenuItem onClick={() => go('/settings?group=People')}>People and workspaces</MenuItem>
             </MenuList></MenuPopover>
           </Menu>
@@ -228,7 +228,7 @@ function Frame() {
             <MenuPopover><MenuList>
               <MenuItem icon={dnd ? <CheckmarkRegular /> : <span />} onClick={() => void act(() => setPref('notifications.dnd', !dnd))}>Do not disturb</MenuItem>
               <MenuItem icon={<SettingsRegular />} onClick={() => go('/settings?group=Notifications')}>Settings for notifications</MenuItem><MenuDivider />
-              {state?.notices.length ? state.notices.slice(0, 8).map((n) => <MenuItem key={n.id} icon={<HistoryRegular />} secondaryContent={ago(n.at)} onClick={() => go(`/activity/${n.run}`)}>{`${n.name}: ${n.text}`.slice(0, 90)}</MenuItem>) : <MenuItem disabled icon={<span />}>No notifications yet</MenuItem>}
+              {state?.notices.length ? state.notices.slice(0, 8).map((n) => <MenuItem key={n.id} icon={<HistoryRegular />} secondaryContent={ago(n.at)} onClick={() => go(`/activity/${seg(n.run)}`)}>{`${n.name}: ${n.text}`.slice(0, 90)}</MenuItem>) : <MenuItem disabled icon={<span />}>No notifications yet</MenuItem>}
             </MenuList></MenuPopover>
           </Menu>
           <Menu>

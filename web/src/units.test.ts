@@ -10,6 +10,7 @@ import { begin, changed, redone, undone } from './view/history';
 import type { Message } from './types';
 import { blocks } from './view/blocks';
 import { before } from './view/order';
+import { seg } from './api';
 import { joined, nameOf, type Part, shown as visible } from './writing';
 
 describe('schedules', () => {
@@ -168,4 +169,27 @@ describe('the condition of a record that starts an app', () => {
   });
   it('leaves alone what is more than rules', () => { for (const text of ['a == 1 or b == 2', 'days(start, end) > 3', 'not done']) expect(rulesOf(text)).toBeNull(); });
   it('leaves out a rule that is not complete', () => { expect(conditionOf([{ field: 'days', how: '>', to: '' }, { field: 'days', how: '>', to: '2' }])).toBe('days > 2'); });
+});
+
+describe('a part of an address', () => {
+  const hostile = ['../quit#', '..', '.', '', '?x=1', 'a/b', 'a\\b', '%2e%2e', '%2e', 'a%00b', 'x#y', ' ', '\u2024\u2024', '\uff0e\uff0e', 'e\u0301'.repeat(5000)];
+  it.each(hostile)('keeps %j inside one part', (id) => {
+    const part = seg(id);
+    // What a browser makes of the address: the same host, below /api/apps, one more part and nothing else.
+    const made = new URL(`/api/apps/${part}/run?retry=${encodeURIComponent(id)}`, 'http://localhost');
+    expect(made.pathname.split('/')).toHaveLength(5);
+    expect(made.pathname.startsWith('/api/apps/')).toBe(true);
+    expect(made.pathname.endsWith('/run')).toBe(true);
+    expect(made.hash).toBe('');
+    expect(decodeURIComponent(part) === id || part === '-').toBe(true);
+  });
+  it('is the id itself when the program made it', () => {
+    expect(seg('0123456789abcdef0123456789abcdef')).toBe('0123456789abcdef0123456789abcdef');
+    expect(seg('owner')).toBe('owner');
+  });
+  it('turns a step up into a part that no record has', () => {
+    expect(seg('..')).toBe('-');
+    expect(seg('.')).toBe('-');
+    expect(seg(undefined)).toBe('-');
+  });
 });

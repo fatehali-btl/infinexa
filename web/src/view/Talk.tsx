@@ -5,7 +5,7 @@ import {
 } from '@fluentui/react-components';
 import { ArrowClockwiseRegular, AttachRegular, CheckmarkRegular, ChevronDownRegular, ChevronRightRegular, CopyRegular, DismissRegular, EditRegular, FolderRegular, OpenRegular, PinFilled, PinRegular, PlayRegular } from '@fluentui/react-icons';
 import { memo, type ReactNode, type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { post } from '../api';
+import { post, seg } from '../api';
 import { useCommand } from '../commands';
 import { ago, Ask, Soft, StateMark } from '../parts';
 import { useData, useStudio } from '../studio';
@@ -112,7 +112,7 @@ function Theirs({ m, live, last, busy, may, missing, acts }: { m: Message; live?
         {extra.broken && <MessageBar intent={extra.broken === 'stopped' ? 'info' : 'warning'} layout="multiline"><MessageBarBody>{REASONS[extra.broken]}{extra.why ? ` ${extra.why}` : ''}{m.text ? ' What had come is kept.' : ''}</MessageBarBody>{last && may && !busy && <MessageBarActions><Button size="small" onClick={acts.again}>Try again</Button></MessageBarActions>}</MessageBar>}
         {!!extra.changes?.length && <Card size="small"><Text weight="semibold">What changes</Text><ul style={{ margin: 0, paddingLeft: 18 }}>{extra.changes.map((c) => <li key={c}>{c}</li>)}</ul></Card>}
         {last && extra.questions && (missing > 0 ? <Card><Surface message={extra.questions} inputs={extra.app?.inputs} onEvent={(name, values) => { if (name === 'answer') acts.answers(values); }} /></Card> : <StateMark group="good" text="All details are there." />)}
-        {last && extra.existing?.map((a) => <MessageBar key={a.id} layout="multiline"><MessageBarBody>There is an app for this already: {a.name}. {a.text}</MessageBarBody><MessageBarActions><Button size="small" onClick={() => go(`/apps/${a.id}`)}>Open {a.name}</Button></MessageBarActions></MessageBar>)}
+        {last && extra.existing?.map((a) => <MessageBar key={a.id} layout="multiline"><MessageBarBody>There is an app for this already: {a.name}. {a.text}</MessageBarBody><MessageBarActions><Button size="small" onClick={() => go(`/apps/${seg(a.id)}`)}>Open {a.name}</Button></MessageBarActions></MessageBar>)}
         {!!extra.extensions?.length && <Card size="small"><Text>An extension can do this. Look at what it may do and install it, then ask again.</Text><div><Button size="small" onClick={() => go(`/extensions?show=${extra.extensions?.join(',')}`)}>Look at the extension</Button></div></Card>}
         {!!extra.known?.length && <Soft>It knew: {extra.known.map((k) => (k.source === 'The project' ? 'the project' : k.name || k.source)).join(', ')}</Soft>}
         <div className={s.tools}>
@@ -137,8 +137,8 @@ const Place = memo(function Place({ m, chat, last, busy, may, missing, acts }: {
 function InChat({ id, beside }: { id: string; beside: boolean }) {
   const s = useStyles();
   const { act, go, may, pref } = useStudio();
-  const { data: app, again } = useData<AppDetail>(`apps/${id}`);
-  const { data: run } = useData<Run>(app?.last ? `runs/${app.last.id}` : null);
+  const { data: app, again } = useData<AppDetail>(`apps/${seg(id)}`);
+  const { data: run } = useData<Run>(app?.last ? `runs/${seg(app.last.id)}` : null);
   const { data: waiting } = useData<{ questions: Decision[] }>(run && !run.finished ? 'approvals' : null);
   const [recover, setRecover] = useState(false);
   const [asking, setAsking] = useState(false);
@@ -148,18 +148,18 @@ function InChat({ id, beside }: { id: string; beside: boolean }) {
   const done = run?.steps.filter((x) => x.finished).length ?? 0;
   const now = run?.steps.find((x) => x.started && !x.finished);
   const asked = waiting?.questions.filter((q) => q.run === run?.id) ?? [];
-  const begin = () => void act(() => post(`apps/${id}/run`)).then(again);
-  const decide = (d: Decision, on: boolean) => void act(() => post(`decisions/${d.run}/${d.step}`, { on }), on ? 'Agreed. The run goes on.' : 'Declined. The step does not run.').then(again);
+  const begin = () => void act(() => post(`apps/${seg(id)}/run`)).then(again);
+  const decide = (d: Decision, on: boolean) => void act(() => post(`decisions/${seg(d.run)}/${seg(d.step)}`, { on }), on ? 'Agreed. The run goes on.' : 'Declined. The step does not run.').then(again);
   return (
     <Card aria-label={`State of ${app.name}`} size="small">
       <div className={s.row}><Text as="h2" size={300} weight="semibold" style={{ margin: 0, flex: 1, minWidth: 120 }}>{app.name}</Text>
         {app.workflow?.approved && may('run') && !!total && !(run && !run.finished) && <Button size="small" icon={<PlayRegular />} onClick={() => { if (asks(run)) setRecover(true); else if (pref<boolean>('apps.confirm') || app.preferences['apps.confirm'] === true) setAsking(true); else begin(); }}>Run now</Button>}
-        {!beside && <Button size="small" appearance="subtle" icon={<OpenRegular />} onClick={() => go(`/apps/${id}`)}>Open app</Button>}</div>
+        {!beside && <Button size="small" appearance="subtle" icon={<OpenRegular />} onClick={() => go(`/apps/${seg(id)}`)}>Open app</Button>}</div>
       {asked.map((d) => <div key={d.step} className={s.stack}><StateMark group="waiting" text="Waiting for your approval" /><Text style={{ whiteSpace: 'pre-wrap' }}>{d.text}</Text>
         {may('approve') && <div className={s.row}><Button size="small" appearance="primary" onClick={() => decide(d, true)}>Agree</Button><Button size="small" onClick={() => decide(d, false)}>Decline</Button></div>}</div>)}
       {run && !run.finished && !asked.length && <div role="status" className={s.stack}><StateMark group="busy" text={`Running step ${Math.min(done + 1, total)} of ${total}${now ? `: ${now.title}` : ''}`} /><ProgressBar value={total ? done / total : undefined} aria-label="Progress of the run" /></div>}
       {run?.finished ? <div className={s.stack}><StateMark group={run.group} text={`The last run, ${ago(run.finished)}: ${run.state}`} />{run.explanation && <Text>{run.explanation}</Text>}
-        <div><Button size="small" onClick={() => go(`/activity/${run.id}`)}>Look at the report</Button></div></div> : null}
+        <div><Button size="small" onClick={() => go(`/activity/${seg(run.id)}`)}>Look at the report</Button></div></div> : null}
       {!run && <Soft>{app.text}</Soft>}
       <Ask open={asking} title={`Run “${app.name}” now?`} text={app.text} yes="Run" onNo={() => setAsking(false)} onYes={() => { setAsking(false); begin(); }} />
       {recover && run && <Recover run={run.id} onClose={() => setRecover(false)} onStarted={() => { setRecover(false); void again(); }} />}
@@ -222,7 +222,7 @@ export function useTalk(where: string, chat: Chat | null, again: () => void, tex
     hand.current = { busy: true, stop: false, to: '' };
     try {
       const to = await work();
-      if (hand.current.stop && to) await post(`chats/${to}/stop`);
+      if (hand.current.stop && to) await post(`chats/${seg(to)}/stop`);
       hand.current.to = to ?? '';
       return to;
     } finally { hand.current.busy = false; }
@@ -244,18 +244,18 @@ export function useTalk(where: string, chat: Chat | null, again: () => void, tex
     const from = messages.findLastIndex((m) => m.role === 'user') + 1;
     if (!id || busy || !from) return;
     onTheWay(id, { text: '', files: [], hides: names.slice(from), seen: names });
-    void act(() => handed(async () => { await post(`chats/${id}/again`); return id; })).then((ok) => { if (!ok || from === names.length) onTheWay(id, null); again(); });
+    void act(() => handed(async () => { await post(`chats/${seg(id)}/again`); return id; })).then((ok) => { if (!ok || from === names.length) onTheWay(id, null); again(); });
   };
   const stop = () => {
     // The server has no answer yet that could be stopped. It is stopped as soon as there is one.
     if (hand.current.busy) { hand.current.stop = true; return; }
     // A chat that is new has its answer a moment before the page has its address.
     const to = id || hand.current.to;
-    if (to) void act(async () => { await post(`chats/${to}/stop`); ended(to, number); }).then(again);
+    if (to) void act(async () => { await post(`chats/${seg(to)}/stop`); ended(to, number); }).then(again);
   };
   const edit = (m: Message) => { setReplace(m); text.set(m.text); text.box.current?.focus(); };
-  const pin = (m: Message) => void act(() => post(`chats/${id}/messages/${m.id}/pin`, { on: !m.extra.pinned })).then(again);
-  const answers = (values: Values) => void act(() => post(`chats/${id}/answers`, { values })).then(again);
+  const pin = (m: Message) => void act(() => post(`chats/${seg(id)}/messages/${seg(m.id)}/pin`, { on: !m.extra.pinned })).then(again);
+  const answers = (values: Values) => void act(() => post(`chats/${seg(id)}/answers`, { values })).then(again);
   const copy = useCopy();
   const answered = messages.findLast((m) => m.role !== 'user' && m.text);
   useCommand('chat.stop', busy ? stop : null);

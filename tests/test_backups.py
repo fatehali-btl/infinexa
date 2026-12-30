@@ -290,10 +290,13 @@ def test_a_backup_of_an_earlier_version_is_converted(tmp_path, monkeypatch):
         m.setattr(backups, '_COUNTED', {n: sql for n, sql in backups._COUNTED.items() if n != 'files'})
         Database(old / FILE).audit('Made by the version before')
         with closing(sqlite3.connect(old / FILE)) as c:
-            c.execute("insert into workflows(id,name,owner,version,created) values('w','x','local',1,1)")
-            c.execute("insert into versions values('w',1,'{}','b',1,'x')")
-            c.execute("insert into runs(id,workflow,version,owner,reason,start_key,state,started) values('r','w',1,'local','x','k','Running',1)")
-            c.execute("insert into run_steps(run,step,n,state) values('r','a',0,'Running')")
+            c.execute("insert into workflows(id,name,owner,version,created) values('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa','x','local',1,1)")
+            c.execute("insert into versions values('aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',1,'{}','b',1,'x')")
+            c.execute(
+                'insert into runs(id,workflow,version,owner,reason,start_key,state,started) values(?,?,1,?,?,?,?,1)',
+                ('b' * 32, 'a' * 32, 'local', 'x', 'k', 'Running'),
+            )
+            c.execute("insert into run_steps(run,step,n,state) values('bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb','a',0,'Running')")
             c.commit()
         backups.make(old, tmp_path / 'old.zip')
     root = server(tmp_path / 'new').services.root

@@ -3,6 +3,7 @@
 import time
 from collections.abc import Callable
 from typing import Any
+from urllib.parse import quote
 
 import httpx
 
@@ -11,6 +12,14 @@ from infinexa.engine.port import EngineUnavailable, OutcomeUnknown
 TIMEOUT = httpx.Timeout(20, connect=4)
 # Seconds within which n8n puts a published trigger in place. Measured: 0.2 to 0.5.
 SETTLE = 10
+
+
+def _part(ident: object) -> str:
+    """One part of an address. What n8n gave, or a backup brought, never changes where the request goes."""
+    text = str(ident)
+    if text in ('', '.', '..'):
+        raise ValueError('This id is not one that n8n gives.')
+    return quote(text, safe='')
 
 
 class N8nError(ValueError):
@@ -67,18 +76,18 @@ class N8nClient:
         return self.api('POST', '/workflows', json=body, once=once)
 
     def update_workflow(self, ident: str, body: dict) -> dict:
-        return self.api('PUT', f'/workflows/{ident}', json=body)
+        return self.api('PUT', f'/workflows/{_part(ident)}', json=body)
 
     def publish(self, ident: str) -> None:
         """n8n answers before the triggers are in place. That takes a moment longer."""
-        self.api('POST', f'/workflows/{ident}/publish')
+        self.api('POST', f'/workflows/{_part(ident)}/publish')
 
     def unpublish(self, ident: str) -> None:
-        self.api('POST', f'/workflows/{ident}/unpublish')
+        self.api('POST', f'/workflows/{_part(ident)}/unpublish')
 
     def delete_workflow(self, ident: str) -> None:
         # 409 means that the workflow is still being unpublished.
-        _patiently(lambda: self.api('DELETE', f'/workflows/{ident}'), 409)
+        _patiently(lambda: self.api('DELETE', f'/workflows/{_part(ident)}'), 409)
 
     # Credentials. n8n keeps the values. They cannot be read back.
 
@@ -89,18 +98,18 @@ class N8nClient:
         return self.api('GET', '/credentials', params={'limit': 100})['data']
 
     def delete_credential(self, ident: str) -> None:
-        self.api('DELETE', f'/credentials/{ident}')
+        self.api('DELETE', f'/credentials/{_part(ident)}')
 
     # Executions.
 
     def execution(self, ident: str, data: bool = False) -> dict:
-        return self.api('GET', f'/executions/{ident}', params={'includeData': str(data).lower()})
+        return self.api('GET', f'/executions/{_part(ident)}', params={'includeData': str(data).lower()})
 
     def executions(self, workflow: str, limit: int = 20) -> list[dict]:
         return self.api('GET', '/executions', params={'workflowId': workflow, 'limit': limit})['data']
 
     def stop(self, ident: str) -> None:
-        self.api('POST', f'/executions/{ident}/stop')
+        self.api('POST', f'/executions/{_part(ident)}/stop')
 
     def webhook(self, path: str, header: str, token: str, body: dict) -> dict:
         """Start a workflow. An error after the connection stood may still mean that it started."""

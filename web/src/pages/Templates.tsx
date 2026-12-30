@@ -1,6 +1,6 @@
 import { Button, Card, Text } from '@fluentui/react-components';
 import { Fragment, useState } from 'react';
-import { post, remove } from '../api';
+import { post, remove, seg } from '../api';
 import { Ask, Empty, Icon, Loading } from '../parts';
 import { Columns, Find, Heading, Page } from '../layout';
 import { useData, useStudio } from '../studio';
@@ -22,9 +22,9 @@ export default function Templates() {
       {[...new Set(fits.map((t) => t.category))].sort((a, b) => a.localeCompare(b)).map((group) => <Fragment key={group}><Heading>{group}</Heading>
         <Columns of="cards">{fits.filter((t) => t.category === group).map((t) => (
           <Card key={t.id} className={s.card}><div className={s.head}><Icon name={t.icon} /><Text className={s.name} weight="semibold">{t.name}</Text></div><Text size={200} style={{ flex: 1 }}>{t.description}</Text>
-            {may('edit') && <div><Button size="small" aria-label={`Use ${t.name}`} onClick={() => void act(async () => { go(`/apps/${(await post<AppDetail>('apps', { definition: t.definition, values: t.values, note: 'From a template', project: t.project ?? '' })).id}`); })}>Use</Button>{t.own && <Button size="small" appearance="subtle" aria-label={`Delete ${t.name}`} onClick={() => setGone(t)}>Delete</Button>}</div>}</Card>
+            {may('edit') && <div><Button size="small" aria-label={`Use ${t.name}`} onClick={() => void act(async () => { go(`/apps/${seg((await post<AppDetail>('apps', { definition: t.definition, values: t.values, note: 'From a template', project: t.project ?? '' })).id)}`); })}>Use</Button>{t.own && <Button size="small" appearance="subtle" aria-label={`Delete ${t.name}`} onClick={() => setGone(t)}>Delete</Button>}</div>}</Card>
         ))}</Columns></Fragment>)}
-      <Ask open={!!gone} danger title={`Delete the template “${gone?.name}”?`} text="Apps that were made from it stay as they are." yes="Delete" onNo={() => setGone(null)} onYes={() => { const t = gone; setGone(null); if (t) void act(() => remove(`templates/${t.id}`), 'Deleted.').then(again); }} />
+      <Ask open={!!gone} danger title={`Delete the template “${gone?.name}”?`} text="Apps that were made from it stay as they are." yes="Delete" onNo={() => setGone(null)} onYes={() => { const t = gone; setGone(null); if (t) void act(() => remove(`templates/${seg(t.id)}`), 'Deleted.').then(again); }} />
     </Page>
   );
 }

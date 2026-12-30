@@ -5,7 +5,7 @@ import {
 } from '@fluentui/react-components';
 import { AddRegular, ArrowDownloadRegular, ArrowUploadRegular, AttachRegular, BotSparkleFilled, BotSparkleRegular, DeleteRegular, EditRegular, HistoryRegular, MoreHorizontalRegular } from '@fluentui/react-icons';
 import { useRef, useState } from 'react';
-import { call, post, put } from '../api';
+import { call, post, put, seg } from '../api';
 import { useAsked } from '../asked';
 import { ASSISTANT } from '../brand';
 import { ago, Ask, Loading, Soft } from '../parts';
@@ -59,8 +59,8 @@ function Form({ app, entity, row, options, people, onClose }: { app: string; ent
     // What was not touched is not sent, so that the server can fill in what the person may only have as their own.
     const given = Object.fromEntries(Object.entries(values).filter(([k, v]) => (row ? v !== (row.values[k] ?? (typeof v === 'boolean' ? false : '')) : v !== '')));
     try {
-      if (row) await put(`apps/${encodeURIComponent(app)}/data/${encodeURIComponent(entity.name)}/${encodeURIComponent(row.id)}`, { values: given, revision: row.revision });
-      else await post(`apps/${app}/data/${entity.name}`, { values: given });
+      if (row) await put(`apps/${seg(app)}/data/${seg(entity.name)}/${seg(row.id)}`, { values: given, revision: row.revision });
+      else await post(`apps/${seg(app)}/data/${seg(entity.name)}`, { values: given });
       onClose(true);
     } catch (e) { setProblem(e instanceof Error ? e.message : 'This did not work.'); setBusy(false); }
   };
@@ -83,7 +83,7 @@ function Form({ app, entity, row, options, people, onClose }: { app: string; ent
 }
 
 function History({ app, row, onClose }: { app: string; row: DataRow; onClose: () => void }) {
-  const { data } = useData<{ at: number; by: string; action: string; changes: Record<string, unknown> }[]>(`apps/${encodeURIComponent(app)}/records/${encodeURIComponent(row.id)}/history`);
+  const { data } = useData<{ at: number; by: string; action: string; changes: Record<string, unknown> }[]>(`apps/${seg(app)}/records/${seg(row.id)}/history`);
   return (
     <Ask open title="History" yes="Close" onNo={onClose} onYes={onClose}>
       {!data ? <Loading /> : <ul>{data.map((h, n) => <li key={n}>{h.by}: {h.action}, {ago(h.at)}{Object.keys(h.changes).length > 0 && h.action !== 'created' ? ` (${Object.keys(h.changes).join(', ')})` : ''}</li>)}</ul>}
@@ -106,7 +106,7 @@ function Records({ app, entity, people, archived, changed }: { app: string; enti
   const [wrong, setWrong] = useState<string[]>([]);
   const picker = useRef<HTMLInputElement>(null);
   const query = new URLSearchParams({ q: find, sort: sort.by, desc: String(sort.desc), ...(state ? { 'f.status': state } : {}) });
-  const { data: fresh, problem, again } = useData<DataRows>(`apps/${app}/data/${entity.name}?${query.toString()}`);
+  const { data: fresh, problem, again } = useData<DataRows>(`apps/${seg(app)}/data/${seg(entity.name)}?${query.toString()}`);
   // What was there stays until the answer comes. Otherwise the focus would fall out of the table when somebody sorts it.
   const [last, setLast] = useState<DataRows | null>(null);
   if (fresh && fresh !== last) setLast(fresh);
@@ -121,7 +121,7 @@ function Records({ app, entity, people, archived, changed }: { app: string; enti
   const text = (r: DataRow, f: DataField) => (f.kind === 'date' ? day(r.texts[f.name] ?? '') : r.texts[f.name]);
   // A title that is made of values has its dates like the values below it.
   const title = (r: DataRow) => (r.texts[entity.title] || entity.label).replace(/\d{4}-\d\d-\d\d/g, day);
-  const moves = (r: DataRow) => !archived && r.moves.map((m) => <Button key={m.name} size="small" onClick={() => void act(() => post(`apps/${encodeURIComponent(app)}/data/${encodeURIComponent(entity.name)}/${encodeURIComponent(r.id)}/move`, { move: m.name, revision: r.revision }), `${m.label}: done.`).then(after)}>{m.label}</Button>);
+  const moves = (r: DataRow) => !archived && r.moves.map((m) => <Button key={m.name} size="small" onClick={() => void act(() => post(`apps/${seg(app)}/data/${seg(entity.name)}/${seg(r.id)}/move`, { move: m.name, revision: r.revision }), `${m.label}: done.`).then(after)}>{m.label}</Button>);
   const others = (r: DataRow) => [
     ...(!archived && r.edit ? [{ name: 'Change', icon: <EditRegular />, go: () => setForm({ row: r }) }] : []),
     ...(may('edit') ? [{ name: `Ask ${ASSISTANT} about this`, icon: asked?.id === r.id ? <BotSparkleFilled /> : <BotSparkleRegular />, on: asked?.id === r.id, go: () => ask(asked?.id === r.id ? null : { app, id: r.id, title: `${entity.label} “${r.texts[entity.title] || 'no name'}”` }) }] : []),
@@ -130,7 +130,7 @@ function Records({ app, entity, people, archived, changed }: { app: string; enti
     ...(!archived && r.delete ? [{ name: 'Delete', icon: <DeleteRegular />, go: () => setGone(r) }] : []),
   ];
   const load = (file: File) => void act(async () => {
-    const answer = await call<{ added: number; problems: string[] }>('POST', `apps/${app}/import/${entity.name}`, file);
+    const answer = await call<{ added: number; problems: string[] }>('POST', `apps/${seg(app)}/import/${seg(entity.name)}`, file);
     setWrong(answer.problems);
     if (!answer.problems.length) { tell(`${answer.added} added.`, 'success'); after(); }
   });
@@ -145,8 +145,8 @@ function Records({ app, entity, people, archived, changed }: { app: string; enti
         <span style={{ flex: 1 }} />
         {entity.can.create && !archived && <><input ref={picker} type="file" hidden accept=".csv,.xlsx" onChange={(e) => { const f = e.target.files?.[0]; if (f) load(f); e.target.value = ''; }} />
           <Button size="small" icon={<ArrowUploadRegular />} onClick={() => picker.current?.click()}>Import</Button></>}
-        <Button size="small" as="a" icon={<ArrowDownloadRegular />} href={`/api/apps/${app}/export/${entity.name}?kind=csv`} download>CSV</Button>
-        <Button size="small" as="a" icon={<ArrowDownloadRegular />} href={`/api/apps/${app}/export/${entity.name}?kind=xlsx`} download>Excel</Button>
+        <Button size="small" as="a" icon={<ArrowDownloadRegular />} href={`/api/apps/${seg(app)}/export/${seg(entity.name)}?kind=csv`} download>CSV</Button>
+        <Button size="small" as="a" icon={<ArrowDownloadRegular />} href={`/api/apps/${seg(app)}/export/${seg(entity.name)}?kind=xlsx`} download>Excel</Button>
       </div>
       {wrong.length > 0 && <MessageBar intent="error" layout="multiline"><MessageBarBody>Nothing was added. {wrong.map((w) => <div key={w}>{w}</div>)}</MessageBarBody></MessageBar>}
       {problem && <MessageBar intent="error"><MessageBarBody>{problem}</MessageBarBody></MessageBar>}
@@ -177,13 +177,13 @@ function Records({ app, entity, people, archived, changed }: { app: string; enti
       {past && <History app={app} row={past} onClose={() => setPast(null)} />}
       {filesOf && <RecordFiles key={filesOf.id} open={filesOpen} app={app} entity={entity.name} record={filesOf.id} title={title(filesOf)} archived={archived} onChanged={after} onClose={() => setFilesOpen(false)} />}
       <Ask open={!!gone} danger title={`Delete this ${entity.label.toLowerCase()}?`} text={gone ? `${Object.values(gone.texts).filter(Boolean).slice(0, 3).join(', ')}${gone.files ? `. ${gone.files === 1 ? 'Its file is' : `Its ${gone.files} files are`} deleted with it.` : ''}` : ''} yes="Delete" onNo={() => setGone(null)}
-        onYes={() => { const r = gone; setGone(null); if (r) void act(() => post(`apps/${encodeURIComponent(app)}/data/${encodeURIComponent(entity.name)}/${encodeURIComponent(r.id)}/remove`, { revision: r.revision }), 'Deleted.').then((ok) => { if (ok && asked?.id === r.id) ask(null); after(); }); }} />
+        onYes={() => { const r = gone; setGone(null); if (r) void act(() => post(`apps/${seg(app)}/data/${seg(entity.name)}/${seg(r.id)}/remove`, { revision: r.revision }), 'Deleted.').then((ok) => { if (ok && asked?.id === r.id) ask(null); after(); }); }} />
     </div>
   );
 }
 
 function Balance({ app, name, label }: { app: string; name: string; label: string }) {
-  const { data } = useData<{ columns: string[]; direction: string; rows: { keys: string[]; start: number; used: number; left: number }[] }>(`apps/${app}/balances/${name}`);
+  const { data } = useData<{ columns: string[]; direction: string; rows: { keys: string[]; start: number; used: number; left: number }[] }>(`apps/${seg(app)}/balances/${seg(name)}`);
   if (!data) return <Loading />;
   return (
     <Card>
@@ -199,7 +199,7 @@ function Balance({ app, name, label }: { app: string; name: string; label: strin
 
 function Report({ app, name }: { app: string; name: string }) {
   const s = useStyles();
-  const { data, problem } = useData<{ columns: string[]; measure: string; rows: { keys: string[]; value: number }[] }>(`apps/${app}/reports/${name}`);
+  const { data, problem } = useData<{ columns: string[]; measure: string; rows: { keys: string[]; value: number }[] }>(`apps/${seg(app)}/reports/${seg(name)}`);
   if (problem) return <MessageBar intent="error"><MessageBarBody>{problem}</MessageBarBody></MessageBar>;
   if (!data) return <Loading />;
   const most = Math.max(...data.rows.map((r) => Math.abs(r.value)), 1);
@@ -219,7 +219,7 @@ function Report({ app, name }: { app: string; name: string }) {
 function Access({ app, roles }: { app: string; roles: DataInfo['roles'] }) {
   const s = useStyles();
   const { act } = useStudio();
-  const { data, again } = useData<{ id: string; name: string; role: string; app_roles: string[] }[]>(`apps/${app}/members`);
+  const { data, again } = useData<{ id: string; name: string; role: string; app_roles: string[] }[]>(`apps/${seg(app)}/members`);
   if (!data) return <Loading />;
   return (
     <Card>
@@ -228,7 +228,7 @@ function Access({ app, roles }: { app: string; roles: DataInfo['roles'] }) {
         <div key={m.id} className={s.row} role="group" aria-label={`Roles of ${m.name}`}>
           <Text style={{ minWidth: 160 }}>{m.name}</Text>
           {roles.map((r) => <Checkbox key={r.name} label={r.label} checked={m.app_roles.includes(r.name)}
-            onChange={(_, d) => void act(async () => { await put(`apps/${app}/members/${m.id}`, { roles: d.checked ? [...m.app_roles, r.name] : m.app_roles.filter((x) => x !== r.name) }); }).then(again)} />)}
+            onChange={(_, d) => void act(async () => { await put(`apps/${seg(app)}/members/${seg(m.id)}`, { roles: d.checked ? [...m.app_roles, r.name] : m.app_roles.filter((x) => x !== r.name) }); }).then(again)} />)}
         </div>
       ))}
     </Card>
@@ -237,7 +237,7 @@ function Access({ app, roles }: { app: string; roles: DataInfo['roles'] }) {
 
 export default function DataView({ app, archived }: { app: string; archived: boolean }) {
   const s = useStyles();
-  const { data, problem, again } = useData<DataInfo>(`apps/${app}/data`);
+  const { data, problem, again } = useData<DataInfo>(`apps/${seg(app)}/data`);
   const [chosen, setChosen] = useState('');
   const [report, setReport] = useState('');
   if (problem) return <MessageBar intent="error"><MessageBarBody>{problem}</MessageBarBody></MessageBar>;

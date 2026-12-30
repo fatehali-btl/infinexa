@@ -3,7 +3,7 @@ import {
   Button, Checkbox, Dialog, DialogActions, DialogBody, DialogContent, DialogSurface, DialogTitle, MessageBar, MessageBarBody, Spinner, Text,
 } from '@fluentui/react-components';
 import { useState } from 'react';
-import { post } from '../api';
+import { post, seg } from '../api';
 import { Soft, StateMark } from '../parts';
 import { useData, useStudio } from '../studio';
 import type { Fate, GoingOn, Group } from '../types';
@@ -18,12 +18,12 @@ export const asks = (run: { repeats: string[]; finished: number | null } | null 
 
 export function Recover({ run, onClose, onStarted }: { run: string; onClose: () => void; onStarted: (run: string) => void }) {
   const { act, go, may } = useStudio();
-  const { data: x, problem, again } = useData<GoingOn>(`runs/${run}/going-on`);
+  const { data: x, problem, again } = useData<GoingOn>(`runs/${seg(run)}/going-on`);
   const [open, setOpen] = useState<boolean | null>(null);
   const [whole, setWhole] = useState(false);
   const [sure, setSure] = useState(false);
   const [busy, setBusy] = useState(false);
-  const start = (query: string) => { if (!x) return; setBusy(true); void act(async () => { onStarted((await post<{ run: string }>(`apps/${x.app}/run?${query}`)).run); }).finally(() => { setBusy(false); void again(); }); };
+  const start = (query: string) => { if (!x) return; setBusy(true); void act(async () => { onStarted((await post<{ run: string }>(`apps/${seg(x.app)}/run?${query}`)).run); }).finally(() => { setBusy(false); void again(); }); };
   const number = (...fates: Fate[]) => x?.steps.filter((s) => fates.includes(s.fate)).length ?? 0;
   const ready = !!x && x.possible && x.useful && x.approved;
   const list = open ?? (!!x && !x.possible);
@@ -62,9 +62,9 @@ export function Recover({ run, onClose, onStarted }: { run: string; onClose: () 
               <Button appearance="primary" disabled={busy || !may('run') || (!!x?.repeats.length && !sure)} onClick={() => start('again=true')}>Start a completely new run</Button>
             </> : <>
               <Button onClick={onClose}>Cancel</Button>
-              {x && !x.approved ? <Button appearance="primary" onClick={() => { onClose(); go(`/apps/${x.app}`); }}>Review the app</Button> : <>
+              {x && !x.approved ? <Button appearance="primary" onClick={() => { onClose(); go(`/apps/${seg(x.app)}`); }}>Review the app</Button> : <>
                 <Button disabled={!x || !may('run')} onClick={() => setWhole(true)}>Start a completely new run</Button>
-                <Button appearance="primary" disabled={busy || !ready || !may('run')} onClick={() => { if (x) start(`retry=${x.run}&plan=${x.token}`); }}>Continue safely</Button>
+                <Button appearance="primary" disabled={busy || !ready || !may('run')} onClick={() => { if (x) start(`retry=${encodeURIComponent(x.run)}&plan=${encodeURIComponent(x.token)}`); }}>Continue safely</Button>
               </>}
             </>}
           </DialogActions>

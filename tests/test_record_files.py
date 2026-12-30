@@ -308,6 +308,6 @@ def test_a_backup_cannot_bring_a_file_that_is_not_allowed(office, tmp_path, sql)
     place = tmp_path / 'empty'
     place.mkdir()
     Server(place)
-    with pytest.raises(backups.BadBackup, match=r'file of a record|not complete|record that is not'):
+    with pytest.raises(backups.BadBackup, match=r'file of a record|not complete|record that is not|entry that is not'):
         backups.check(place, target)
     assert backups.waiting(place) is None

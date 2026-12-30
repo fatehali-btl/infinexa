@@ -1,5 +1,6 @@
 /** What the assistant would get with the next message of a chat, so that a person can look before sending. */
 import { Dialog, DialogBody, DialogContent, DialogSurface, DialogTitle, DialogActions, Button, Text } from '@fluentui/react-components';
+import { seg } from '../api';
 import { useState } from 'react';
 import { Loading, Soft } from '../parts';
 import { useData } from '../studio';
@@ -8,7 +9,7 @@ import { Remembered } from './Remembered';
 interface Known { provider: string; leaves: boolean; project: string; parts: { source: string; name: string; text: string }[]; left_out: string[]; letters: number; memory: boolean }
 export function Shared({ chat, text, screen = {}, onClose }: { chat: string; text: string; /** What is open beside the chat now. Without it that of the last message counts. */ screen?: Record<string, string>; onClose: () => void }) {
   const [asked] = useState(text);
-  const { data, problem } = useData<Known>(`chats/${chat}/context?${new URLSearchParams({ ...screen, q: asked.slice(0, 1500) }).toString()}`);
+  const { data, problem } = useData<Known>(`chats/${seg(chat)}/context?${new URLSearchParams({ ...screen, q: asked.slice(0, 1500) }).toString()}`);
   const sources = [...new Set(data?.parts.map((p) => p.source))];
   return (
     <Dialog open onOpenChange={(_, d) => { if (!d.open) onClose(); }}><DialogSurface><DialogBody>

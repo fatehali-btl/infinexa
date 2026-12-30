@@ -6,7 +6,7 @@ import {
   AddRegular, ArchiveRegular, ArrowDownRegular, ArrowRepeatAllRegular, AttachRegular, ChatRegular, ClockRegular, DeleteRegular, DismissRegular, EyeRegular, FolderAddRegular, FolderRegular, MoreHorizontalRegular, PanelLeftRegular, PanelRightRegular, PinFilled, PinRegular, RenameRegular, SendRegular, StopRegular, WarningRegular,
 } from '@fluentui/react-icons';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
-import { get, patch, post, put, remove } from '../api';
+import { get, patch, post, put, remove, seg } from '../api';
 import { useCommand } from '../commands';
 import { Ask, Icon, Loading, Prompt, Soft, StateMark, Views } from '../parts';
 import { useKept } from '../kept';
@@ -92,11 +92,11 @@ function List({ id, title, open, app }: { id: string; title: string; open: boole
   const [marked, setMarked] = useState('');
   const named = data?.find((c) => c.id === (marked || id));
   useCommand('app.rename', named ? () => { setName(named.title); setRename(named); } : null);
-  const mark = (c: ChatCard, body: object) => void act(() => patch(`chats/${c.id}`, body)).then(again);
+  const mark = (c: ChatCard, body: object) => void act(() => patch(`chats/${seg(c.id)}`, body)).then(again);
   if (!open && !pref<boolean>('chat.list')) return null;
   const row = (c: ChatCard) => (
     <div key={c.id} className={s.item}>
-      <SideItem icon={c.pinned ? PinFilled : ChatRegular} text={c.title} more={c.project ? <Soft>{projects?.find((p) => p.id === c.project)?.name}</Soft> : undefined} title={c.title} on={c.id === id} onClick={() => go(`/chat/${c.id}`)} onFocus={() => setMarked(c.id)} />
+      <SideItem icon={c.pinned ? PinFilled : ChatRegular} text={c.title} more={c.project ? <Soft>{projects?.find((p) => p.id === c.project)?.name}</Soft> : undefined} title={c.title} on={c.id === id} onClick={() => go(`/chat/${seg(c.id)}`)} onFocus={() => setMarked(c.id)} />
       <Menu><MenuTrigger disableButtonEnhancement><Button size="small" appearance="subtle" icon={<MoreHorizontalRegular />} aria-label={`More for ${c.title}`} /></MenuTrigger>
         <MenuPopover><MenuList>
           <MenuItem icon={<PinRegular />} onClick={() => mark(c, { pinned: !c.pinned })}>{c.pinned ? 'Unpin' : 'Pin'}</MenuItem>
@@ -119,7 +119,7 @@ function List({ id, title, open, app }: { id: string; title: string; open: boole
       {!!data && chats.length === 0 && <div className={s.group}><Soft>{find ? 'No chat fits.' : archived ? 'Nothing is archived.' : 'No chats yet.'}</Soft></div>}
     </Sidebar>
       <Ask open={!!rename} title="Rename chat" yes="Rename" blocked={!name.trim()} onNo={() => setRename(null)} onYes={() => { if (rename) mark(rename, { name }); setRename(null); }}><Input value={name} onChange={(_, d) => setName(d.value)} aria-label="Name" style={{ width: '100%' }} /></Ask>
-      <Ask open={!!gone} danger title="Delete this chat?" text="Its messages are deleted for good. Apps that you saved stay." yes="Delete" onNo={() => setGone(null)} onYes={() => { const c = gone; setGone(null); if (c) void act(() => remove(`chats/${c.id}`)).then((ok) => { again(); if (ok && c.id === id) go('/chat'); }); }} />
+      <Ask open={!!gone} danger title="Delete this chat?" text="Its messages are deleted for good. Apps that you saved stay." yes="Delete" onNo={() => setGone(null)} onYes={() => { const c = gone; setGone(null); if (c) void act(() => remove(`chats/${seg(c.id)}`)).then((ok) => { again(); if (ok && c.id === id) go('/chat'); }); }} />
     </div>
   );
 }
@@ -136,15 +136,15 @@ function DraftPanel({ id, chat, again, shown, over, onHide }: { id: string; chat
   const [steps, setSteps] = useState<DraftSteps | null>(null);
   // A new answer of the assistant brings new values. What the person typed goes to the server first, so nothing is lost.
   if (draft && JSON.stringify(draft) !== JSON.stringify(known)) { setKnown(draft); setValues(draft.values); }
-  const { data: runs } = useData<RunCard[]>(draft?.saved ? `apps/${draft.saved}/runs` : null);
-  const { data: run } = useData<Run>(runs?.[0] ? `runs/${runs[0].id}` : null);
+  const { data: runs } = useData<RunCard[]>(draft?.saved ? `apps/${seg(draft.saved)}/runs` : null);
+  const { data: run } = useData<Run>(runs?.[0] ? `runs/${seg(runs[0].id)}` : null);
   const definition = draft?.definition as Definition;
   const changed = JSON.stringify(values) !== JSON.stringify(known?.values);
   useEffect(() => {
     let current = true;
     const timer = setTimeout(() => {
       post<DraftSteps>('draft', { definition, values }).then((d) => { if (current) setSteps(d); }, (e: Error) => { if (current) setSteps({ workflow: null, gaps: [], problems: [e.message], lines: [] }); });
-      if (changed) void post(`chats/${id}/answers`, { values }).catch(() => undefined);
+      if (changed) void post(`chats/${seg(id)}/answers`, { values }).catch(() => undefined);
     }, 350);
     return () => { current = false; clearTimeout(timer); };
   }, [definition, values, changed, id]);
@@ -152,10 +152,10 @@ function DraftPanel({ id, chat, again, shown, over, onHide }: { id: string; chat
   if (!draft) return null;
   const save = () => void act(async () => {
     const body = { definition, values, conversation: id };
-    const saved = draft.saved ? await put<AppDetail>(`apps/${draft.saved}`, body) : await post<AppDetail>('apps', body);
+    const saved = draft.saved ? await put<AppDetail>(`apps/${seg(draft.saved)}`, body) : await post<AppDetail>('apps', body);
     setDirty('draft', false);
     tell(draft.saved ? `Version ${saved.version} is saved.` : 'Saved as an app.', 'success');
-    if (draft.saved) again(); else go(`/apps/${saved.id}`);
+    if (draft.saved) again(); else go(`/apps/${seg(saved.id)}`);
   });
   const missing = steps?.gaps ?? [];
   return (
@@ -169,7 +169,7 @@ function DraftPanel({ id, chat, again, shown, over, onHide }: { id: string; chat
       <div className={s.row}>
         <Button size="small" appearance="primary" disabled={!!draft.saved && !draft.pending && !changed} onClick={save}>{draft.saved ? 'Apply changes' : 'Save as App'}</Button>
         <Views technical={technical} onChange={setTechnical} />
-        {draft.saved && <Button size="small" onClick={() => go(`/apps/${draft.saved}`)}>Open app</Button>}
+        {draft.saved && <Button size="small" onClick={() => go(`/apps/${seg(draft.saved)}`)}>Open app</Button>}
       </div>
       {missing.length > 0 && <MessageBar intent="info"><MessageBarBody>Still missing: {[...new Set(missing.map((g) => (g.column ? `${g.label}` : g.label)))].slice(0, 4).join(', ')}. You can save it and fill this in later.</MessageBarBody></MessageBar>}
       {steps?.problems.map((p) => <MessageBar key={p} intent="warning"><MessageBarBody>{p}</MessageBarBody></MessageBar>)}
@@ -177,7 +177,7 @@ function DraftPanel({ id, chat, again, shown, over, onHide }: { id: string; chat
         ? steps?.workflow ? <><Suspense fallback={<Spinner />}><FlowPicture steps={steps.workflow.steps} run={null} when={steps.when ?? ''} /></Suspense>{steps.lines.map((l) => <div key={l.id}><Text weight="semibold">{l.title}</Text><br /><Soft>{l.settings}</Soft></div>)}</> : <Soft>The steps appear here as soon as nothing is missing.</Soft>
         : <>
           {definition.data && <DataPlan model={definition.data} />}
-          {definition.steps.length > 0 && <AppView definition={definition} values={values} onValues={setValues} app={draft.saved} run={run} runs={runs ?? []} gaps={missing} onOpenRun={(r) => go(`/activity/${r}`)} tab={tab} onTab={setTab} />}
+          {definition.steps.length > 0 && <AppView definition={definition} values={values} onValues={setValues} app={draft.saved} run={run} runs={runs ?? []} gaps={missing} onOpenRun={(r) => go(`/activity/${seg(r)}`)} tab={tab} onTab={setTab} />}
         </>}
     </section></div>
   );
@@ -188,7 +188,7 @@ function Models() {
   const s = useStyles();
   const { act, may, go } = useStudio();
   const { data, again } = useData<{ providers: { name: string; title: string; ready: boolean; text: string; paid: boolean; agreed: boolean; streams: boolean }[]; provider: string; model: string }>('models');
-  const { data: models } = useData<string[]>(data ? `models/${data.provider}` : null);
+  const { data: models } = useData<string[]>(data ? `models/${seg(data.provider)}` : null);
   if (!data) return <Spinner size="extra-tiny" aria-label="Checking the assistant" title="Checking the assistant" />;
   const choose = (body: object) => void act(() => put('models', body)).then(again);
   const chosen = data.providers.find((p) => p.name === data.provider);
@@ -208,10 +208,10 @@ const WIDTHS: Record<string, string> = { normal: '760px', wide: '1080px', full: 
 export default function Chat({ id }: { id: string }) {
   const s = useStyles();
   const { go, act, query, pref, setPref, may } = useStudio();
-  const { data, problem, again } = useData<ChatData>(id ? `chats/${id}` : null);
+  const { data, problem, again } = useData<ChatData>(id ? `chats/${seg(id)}` : null);
   const wanted = id ? '' : query.get('project') ?? '';
   const { data: projects } = useData<ProjectCard[]>('projects');
-  const { data: related } = useData<ChatCard[]>(id && data ? `chats/${id}/related` : null);
+  const { data: related } = useData<ChatCard[]>(id && data ? `chats/${seg(id)}/related` : null);
   const project = id ? data?.project ?? '' : wanted;
   const [looking, setLooking] = useState(false);
   const [move, setMove] = useState<string | null>(null);
@@ -235,12 +235,12 @@ export default function Chat({ id }: { id: string }) {
     setFiles([]);
     toEnd();
     const chat = await talk.say(said, with_, async (replace) => {
-      const to = id || (await post<{ id: string }>(`chats${wanted ? `?project=${wanted}` : ''}`)).id;
-      await post(`chats/${to}/messages`, { text: said, files: with_, replace });
+      const to = id || (await post<{ id: string }>(`chats${wanted ? `?project=${encodeURIComponent(wanted)}` : ''}`)).id;
+      await post(`chats/${seg(to)}/messages`, { text: said, files: with_, replace });
       return to;
     });
     if (chat === undefined) setFiles(with_);
-    else if (!id) { moved(place, chat); go(`/chat/${chat}`); }
+    else if (!id) { moved(place, chat); go(`/chat/${seg(chat)}`); }
   };
   const latest = useRef(send);
   useEffect(() => { latest.current = send; });
@@ -275,9 +275,9 @@ export default function Chat({ id }: { id: string }) {
       <List id={id} title={data?.title ?? ''} open={open} app={!!data?.draft} />
       <div className={s.middle}>
         <div className={s.bar}><Button size="small" appearance="subtle" icon={<PanelLeftRegular />} aria-expanded={open || list} onClick={showList}>Chats</Button>{data ? <h1 className={s.title}>{data.title}</h1> : <span className={s.title} />}
-          {!!projects?.length && <Select size="small" className={s.project} aria-label="Project" title={projects.find((p) => p.id === project)?.name ?? 'No project'} value={project} disabled={!may('edit')} onChange={(_, d) => { if (id) setMove(d.value); else go(d.value ? `/chat?project=${d.value}` : '/chat'); }}><option value="">No project</option>{projects.filter((p) => !p.archived || p.id === project).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select>}
+          {!!projects?.length && <Select size="small" className={s.project} aria-label="Project" title={projects.find((p) => p.id === project)?.name ?? 'No project'} value={project} disabled={!may('edit')} onChange={(_, d) => { if (id) setMove(d.value); else go(d.value ? `/chat?project=${encodeURIComponent(d.value)}` : '/chat'); }}><option value="">No project</option>{projects.filter((p) => !p.archived || p.id === project).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select>}
           {id && data && <Tooltip content="What the assistant knows here" relationship="label"><Button size="small" appearance="subtle" icon={<EyeRegular />} onClick={() => setLooking(true)} /></Tooltip>}{data?.draft && <Button size="small" appearance="subtle" icon={<PanelRightRegular />} aria-pressed={details} onClick={showDetails}>Draft</Button>}</div>
-        {!!related?.length && <div className={s.related} role="region" aria-label="Related chats"><Soft>Related chats</Soft>{related.map((c) => <Button key={c.id} size="small" appearance="subtle" onClick={() => go(`/chat/${c.id}`)}>{c.title}</Button>)}</div>}
+        {!!related?.length && <div className={s.related} role="region" aria-label="Related chats"><Soft>Related chats</Soft>{related.map((c) => <Button key={c.id} size="small" appearance="subtle" onClick={() => go(`/chat/${seg(c.id)}`)}>{c.title}</Button>)}</div>}
         <div className={mergeClasses(s.room, fresh && s.fresh)}>
         <div className={mergeClasses(s.scroll, fresh && s.still)} ref={scroll} onScroll={onScroll}>
           <div className={s.column} style={column} ref={inner}>
@@ -317,7 +317,7 @@ export default function Chat({ id }: { id: string }) {
         </div>
       </div>
       {looking && <Shared chat={id} text={text} onClose={() => setLooking(false)} />}
-      <Ask open={move !== null} title={move ? `Put this chat into “${projects?.find((p) => p.id === move)?.name}”?` : 'Take this chat out of its project?'} text="What was said so far goes with it, and the assistant uses it there. An app that you saved stays where it is." yes={move ? 'Put it there' : 'Take it out'} onNo={() => setMove(null)} onYes={() => { const to = move; setMove(null); void act(() => patch(`chats/${id}`, { project: to })).then(again); }} />
+      <Ask open={move !== null} title={move ? `Put this chat into “${projects?.find((p) => p.id === move)?.name}”?` : 'Take this chat out of its project?'} text="What was said so far goes with it, and the assistant uses it there. An app that you saved stays where it is." yes={move ? 'Put it there' : 'Take it out'} onNo={() => setMove(null)} onYes={() => { const to = move; setMove(null); void act(() => patch(`chats/${seg(id)}`, { project: to })).then(again); }} />
       {data?.draft && <DraftPanel key={id} id={id} chat={data} again={again} shown={details} over={over} onHide={showDetails} />}
     </div>
   );

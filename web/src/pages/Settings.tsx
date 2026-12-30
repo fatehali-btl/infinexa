@@ -114,7 +114,7 @@ export default function Settings() {
   const commands = COMMANDS.some((c) => fits(`${c.title} ${c.words ?? ''} ${c.group} ${shortcutOf(c, me.shortcuts)}`));
   const here = me.schema.filter((p) => p.group === group);
   const own = here.filter((p) => me.preferences[p.key]?.from === 'user');
-  const open = (g: string) => { setTyped({ from: '', text: '' }); go(`/settings?group=${g}`); };
+  const open = (g: string) => { setTyped({ from: '', text: '' }); go(`/settings?group=${encodeURIComponent(g)}`); };
   const item = (g: string) => <SideItem key={g} icon={GROUPS[g]?.[0] ?? OptionsRegular} text={g} on={!words.length && g === group} onClick={() => open(g)} />;
   const side = phone && group && !words.length ? null : (
     <Sidebar title="Settings" label="Settings" tools={<Find main value={find} onFind={(text) => setTyped({ from: asked, text })} label="Find in Settings" style={{ width: '100%' }} />}

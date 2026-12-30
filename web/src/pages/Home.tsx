@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { AppState, ago, Icon, Prompt, Soft, StateMark } from '../parts';
 import { Columns, Heading, Page, Section } from '../layout';
 import { useData, useStudio } from '../studio';
-import { post } from '../api';
+import { post, seg } from '../api';
 import type { AppCard, Idea, RunCard } from '../types';
 
 export const useCards = makeStyles({
@@ -19,7 +19,7 @@ export default function Home() {
   const s = useCards();
   const { me, go, state, may, act, pref } = useStudio();
   const { data: ideas, again } = useData<Idea[]>(pref<boolean>('automation.suggestions') && may('edit') ? 'suggestions' : null);
-  const reply = (i: Idea, answer: string) => act(() => post(`suggestions/${encodeURIComponent(i.key)}`, { state: answer })).then((ok) => { again(); return ok; });
+  const reply = (i: Idea, answer: string) => act(() => post(`suggestions/${seg(i.key)}`, { state: answer })).then((ok) => { again(); return ok; });
   const [text, setText] = useState('');
   const apps = useData<AppCard[]>('apps').data ?? [];
   const runs = useData<RunCard[]>('runs').data ?? [];
@@ -36,7 +36,7 @@ export default function Home() {
       {runs.length === 0 && <Soft>Nothing has run yet.</Soft>}
       {runs.length > 0 && <div>{runs.slice(0, 8).map((r) => (
         <div key={r.id} className={s.run}>
-          <Button className={s.name} style={{ justifyContent: 'flex-start', textAlign: 'left', padding: 0, minWidth: 0 }} appearance="transparent" onClick={() => go(`/activity/${r.id}`)}>{r.name}</Button><StateMark group={r.group} text={r.state} /><Soft>{ago(r.started)}</Soft>
+          <Button className={s.name} style={{ justifyContent: 'flex-start', textAlign: 'left', padding: 0, minWidth: 0 }} appearance="transparent" onClick={() => go(`/activity/${seg(r.id)}`)}>{r.name}</Button><StateMark group={r.group} text={r.state} /><Soft>{ago(r.started)}</Soft>
         </div>
       ))}</div>}
     </Section>
@@ -54,14 +54,14 @@ export default function Home() {
       {ideas?.map((i) => (
         <Card key={i.key} aria-label={`Suggestion for ${i.name}`}><Text weight="semibold">{i.name}: {i.title}</Text><Soft>{i.why} Nothing changes before you review and approve it.</Soft>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <Button size="small" appearance="primary" onClick={() => void act(async () => { const chat = (await post<{ id: string }>(`chats?app_id=${i.app}`)).id; await post(`chats/${chat}/messages`, { text: i.ask }); await post(`suggestions/${encodeURIComponent(i.key)}`, { state: 'accepted' }); go(`/chat/${chat}`); })}>Look at the change</Button>
+            <Button size="small" appearance="primary" onClick={() => void act(async () => { const chat = (await post<{ id: string }>(`chats?app_id=${encodeURIComponent(i.app)}`)).id; await post(`chats/${seg(chat)}/messages`, { text: i.ask }); await post(`suggestions/${seg(i.key)}`, { state: 'accepted' }); go(`/chat/${seg(chat)}`); })}>Look at the change</Button>
             <Button size="small" onClick={() => void reply(i, 'snoozed')}>In a week</Button><Button size="small" appearance="subtle" onClick={() => void reply(i, 'dismissed')}>No, thank you</Button>
           </div></Card>
       ))}
       {shown.length > 0 && <Heading>Your apps</Heading>}
       <Columns of="cards">
         {shown.map((a) => (
-          <Card key={a.id} className={s.card} onClick={() => go(`/apps/${a.id}`)}>
+          <Card key={a.id} className={s.card} onClick={() => go(`/apps/${seg(a.id)}`)}>
             <div className={s.head}><Icon name={a.icon} /><Text className={s.name} weight="semibold">{a.name}</Text></div>
             <div><AppState state={a.state} /></div><Soft>{a.last ? `${a.last.state}, ${ago(a.last.started)}` : a.text}</Soft>
           </Card>

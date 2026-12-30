@@ -2,7 +2,7 @@
 import { Button, makeStyles, MessageBar, MessageBarActions, MessageBarBody, Text, Textarea, tokens, Tooltip } from '@fluentui/react-components';
 import { AddRegular, ArrowDownRegular, DismissRegular, EyeRegular, OpenRegular, SendRegular, StopRegular } from '@fluentui/react-icons';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { post } from '../api';
+import { post, seg } from '../api';
 import { useAsked } from '../asked';
 import { ASSISTANT } from '../brand';
 import { useKept } from '../kept';
@@ -31,9 +31,9 @@ function useScreen() {
   const [, first = '', id = ''] = path.split('/');
   const page = PLACES.find((p) => p.to === `/${first}`)?.name ?? (first === 'settings' ? 'Settings' : first === 'help' ? 'Help' : 'Home');
   const run = first === 'activity' ? id : '';
-  const { data: found } = useData<{ app: string }>(run ? `runs/${run}` : null);
+  const { data: found } = useData<{ app: string }>(run ? `runs/${seg(run)}` : null);
   const app = first === 'apps' ? id : found?.app ?? '';
-  const { data: card } = useData<{ project: string; name: string }>(app ? `apps/${app}` : null);
+  const { data: card } = useData<{ project: string; name: string }>(app ? `apps/${seg(app)}` : null);
   return { page, run, app, project: first === 'projects' ? id : card?.project ?? '', name: card?.name ?? '', record: first === 'apps' && asked?.app === id ? asked : null, known: (!run || !!found) && (!app || !!card) };
 }
 
@@ -49,7 +49,7 @@ export default function Assistant({ onClose }: { onClose: () => void }) {
   // Until it is known what is open, no chat is shown: it could be the one of another project.
   const id = screen.known ? chats[place] ?? sessionStorage.getItem(place) ?? '' : '';
   const keep = useCallback((chat: string) => { if (chat) sessionStorage.setItem(place, chat); else sessionStorage.removeItem(place); setChats((all) => ({ ...all, [place]: chat })); }, [place]);
-  const { data, problem, again } = useData<Chat>(id ? `chats/${id}` : null);
+  const { data, problem, again } = useData<Chat>(id ? `chats/${seg(id)}` : null);
   const [text, setText] = useKept(place);
   const [looking, setLooking] = useState(false);
   const box = useRef<HTMLTextAreaElement>(null);
@@ -66,8 +66,8 @@ export default function Assistant({ onClose }: { onClose: () => void }) {
     if (!said.trim() || busy) return;
     toEnd();
     const to = await talk.say(said, [], async (replace) => {
-      const made = (!gone && id) || (await post<{ id: string }>(`chats${screen.project ? `?project=${screen.project}` : ''}`)).id;
-      await post(`chats/${made}/messages`, { text: said, replace, screen: open });
+      const made = (!gone && id) || (await post<{ id: string }>(`chats${screen.project ? `?project=${encodeURIComponent(screen.project)}` : ''}`)).id;
+      await post(`chats/${seg(made)}/messages`, { text: said, replace, screen: open });
       return made;
     });
     if (to && to !== id) { moved(where, to); keep(to); }
@@ -79,14 +79,14 @@ export default function Assistant({ onClose }: { onClose: () => void }) {
     <aside className={s.panel} aria-label={ASSISTANT}>
       <div className={s.head}><h2 className={s.title}>{ASSISTANT}</h2>
         {id && !gone && <><Tooltip content="What it knows here" relationship="label"><Button size="small" appearance="subtle" icon={<EyeRegular />} onClick={() => setLooking(true)} /></Tooltip>
-          <Tooltip content="Open in Chat" relationship="label"><Button size="small" appearance="subtle" icon={<OpenRegular />} onClick={() => go(`/chat/${id}`)} /></Tooltip>
+          <Tooltip content="Open in Chat" relationship="label"><Button size="small" appearance="subtle" icon={<OpenRegular />} onClick={() => go(`/chat/${seg(id)}`)} /></Tooltip>
           <Tooltip content="Start anew" relationship="label"><Button size="small" appearance="subtle" icon={<AddRegular />} disabled={busy} onClick={() => { keep(''); talk.cancel(); }} /></Tooltip></>}
         <Tooltip content="Close" relationship="label"><Button size="small" appearance="subtle" icon={<DismissRegular />} onClick={onClose} /></Tooltip></div>
       <div className={s.talk} ref={scroll} onScroll={onScroll}><div className={s.inner} ref={inner}>
         {(!id || gone) && !talk.waiting && <><Text>Ask about {about}, or say what should happen by itself.</Text>{examples.map((e) => <div key={e}><Button size="small" disabled={!may('edit') || !screen.known} onClick={() => void send(e)}>{e}</Button></div>)}</>}
         <Talk talk={talk} chat={chat} again={again} onSay={(t) => void send(t)}>
         {trouble && !busy && <MessageBar intent="error" layout="multiline"><MessageBarBody>{trouble.replace(/^consent:/, '')}</MessageBarBody></MessageBar>}
-        {data?.draft && !busy && <MessageBar layout="multiline"><MessageBarBody>{data.draft.saved ? 'The change is ready to look at.' : 'A draft of the app is ready to look at.'} Nothing is saved or runs yet.</MessageBarBody><MessageBarActions><Button size="small" onClick={() => go(`/chat/${id}`)}>Look at it</Button></MessageBarActions></MessageBar>}
+        {data?.draft && !busy && <MessageBar layout="multiline"><MessageBarBody>{data.draft.saved ? 'The change is ready to look at.' : 'A draft of the app is ready to look at.'} Nothing is saved or runs yet.</MessageBarBody><MessageBarActions><Button size="small" onClick={() => go(`/chat/${seg(id)}`)}>Look at it</Button></MessageBarActions></MessageBar>}
         </Talk>
       </div></div>
       {!end && <div className={s.down}><Button size="small" shape="circular" icon={<ArrowDownRegular />} aria-label="Go to the newest message" onClick={toEnd} /></div>}

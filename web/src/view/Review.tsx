@@ -1,7 +1,7 @@
 /** Exactly what an approval allows. The same card everywhere, so that no page can ask for less. */
 import { Badge, Button, Card, MessageBar, MessageBarBody, Text, tokens } from '@fluentui/react-components';
 import { useState } from 'react';
-import { post } from '../api';
+import { post, seg } from '../api';
 import { Soft, StateMark } from '../parts';
 import { useStudio } from '../studio';
 import type { AppDetail } from '../types';
@@ -13,7 +13,7 @@ export function Preview({ id }: { id: string }) {
   const [busy, setBusy] = useState(false);
   return (
     <>
-      <div><Button size="small" disabled={busy} onClick={() => { setBusy(true); void act(async () => setTried(await post<Tried>(`apps/${id}/preview`))).then(() => setBusy(false)); }}>{busy ? 'Checking…' : 'Preview without changes'}</Button></div>
+      <div><Button size="small" disabled={busy} onClick={() => { setBusy(true); void act(async () => setTried(await post<Tried>(`apps/${seg(id)}/preview`))).then(() => setBusy(false)); }}>{busy ? 'Checking…' : 'Preview without changes'}</Button></div>
       {tried && (
         <Card appearance="outline" aria-label="Preview">
           <StateMark group={tried.good ? 'good' : 'warning'} text={tried.good ? 'Every step can run. Nothing was changed.' : 'Some steps would not run as they are. Nothing was changed.'} />
@@ -36,8 +36,8 @@ export function Review({ app, again }: { app: AppDetail; again: () => void }) {
       {review.problems.map((p) => <MessageBar key={p.text} intent="error"><MessageBarBody>{p.text}</MessageBarBody></MessageBar>)}
       {may('approve') ? (
         <div style={{ display: 'flex', gap: 8 }}>
-          <Button appearance="primary" disabled={review.problems.length > 0} onClick={() => void act(() => post(`apps/${app.id}/approve`, { version: app.version }), 'Approved.').then(again)}>Approve</Button>
-          <Button onClick={() => void act(() => post(`apps/${app.id}/reject`), 'Not approved. It does not run.').then(again)}>Do not approve</Button>
+          <Button appearance="primary" disabled={review.problems.length > 0} onClick={() => void act(() => post(`apps/${seg(app.id)}/approve`, { version: app.version }), 'Approved.').then(again)}>Approve</Button>
+          <Button onClick={() => void act(() => post(`apps/${seg(app.id)}/reject`), 'Not approved. It does not run.').then(again)}>Do not approve</Button>
         </div>
       ) : <Soft>A reviewer or an owner of this workspace approves it.</Soft>}
       {may('run') && <Preview id={app.id} />}

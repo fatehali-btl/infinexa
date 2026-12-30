@@ -254,6 +254,11 @@ class Runs:
         rows = self._database.read(_RUN + ' where r.repeats=?', run)
         return _run(rows[0]) if rows else None
 
+    def without_files(self, run: str) -> bool:
+        """Whether a backup brought this run without the files that it made: they are not known on this computer."""
+        rows = self._database.read("select value from settings where name='runs_without_files'")
+        return bool(rows) and run in json.loads(rows[0][0])
+
     def started_after(self, run: Run) -> bool:
         return bool(self._database.read('select 1 from runs where workflow=? and started>? limit 1', run.workflow, run.started))
 

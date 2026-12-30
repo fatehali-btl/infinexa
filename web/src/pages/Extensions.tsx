@@ -2,7 +2,7 @@ import { Badge, Button, Card, Dialog, DialogActions, DialogBody, DialogContent, 
 import { PRODUCT } from '../brand';
 import { ArrowUploadRegular, PlugConnectedRegular } from '@fluentui/react-icons';
 import { lazy, Suspense, useRef, useState } from 'react';
-import { post, put, Refused, remove } from '../api';
+import { post, put, Refused, remove, seg } from '../api';
 import { Ask, Empty, Icon, Loading, Soft } from '../parts';
 import { Columns, Find, Page } from '../layout';
 import { useData, useStudio } from '../studio';
@@ -18,7 +18,7 @@ function Options({ x, again }: { x: Installed; again: () => void }) {
   const { act } = useStudio();
   const [values, setValues] = useState<Record<string, string>>({});
   return (
-    <form style={{ display: 'grid', gap: 10 }} onSubmit={(e) => { e.preventDefault(); void act(() => put(`extensions/${x.id}/settings`, { values }), 'Saved.').then((ok) => { if (ok) setValues({}); again(); }); }}>
+    <form style={{ display: 'grid', gap: 10 }} onSubmit={(e) => { e.preventDefault(); void act(() => put(`extensions/${seg(x.id)}/settings`, { values }), 'Saved.').then((ok) => { if (ok) setValues({}); again(); }); }}>
       {x.settings.map((f) => (
         <Field key={f.name} label={f.label} required={f.required} hint={f.help || undefined}>
           <Input type={f.kind === 'secret' ? 'password' : 'text'} autoComplete="off" value={values[f.name] ?? f.value} placeholder={f.kind === 'secret' && f.set ? 'Saved. Type to replace it.' : ''} onChange={(_, d) => setValues({ ...values, [f.name]: d.value })} />
@@ -78,7 +78,7 @@ export default function Extensions() {
     }
   };
   const fits = (x: Known) => `${x.name} ${x.description} ${x.capabilities.map((c) => c.title).join(' ')}`.toLowerCase().includes(find.toLowerCase());
-  const included = (id: string) => (agreed: string[] | null) => post(`extensions/${id}/install`, { agreed });
+  const included = (id: string) => (agreed: string[] | null) => post(`extensions/${seg(id)}/install`, { agreed });
   const available = data.available.filter(fits).sort((a, b) => Number(show.includes(b.id)) - Number(show.includes(a.id)));
   return (
     <Page title="Extensions" text="New abilities for the assistant and your apps. An extension only describes what it does. It contains no program code."
@@ -91,8 +91,8 @@ export default function Extensions() {
       {tab === 'installed' && (data.installed.filter(fits).length === 0 ? <Empty text={find ? 'No installed extension fits.' : 'No extension is installed.'}><Button onClick={() => setTab('available')}>Look at what is available</Button></Empty> : <Columns>{data.installed.filter(fits).map((x) => (
         <Card key={x.id} aria-label={x.name}>
           <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}><Icon name="files" /><div style={{ flex: '1 1 220px' }}><Text weight="semibold">{x.name}</Text><br /><Soft>{x.publisher}, version {x.version}{x.used ? ', used by an app' : ''}</Soft></div>
-            <Switch checked={x.enabled} disabled={!manage} aria-label={`${x.name} is on`} label={x.enabled ? 'On' : 'Off'} onChange={(_, d) => void act(() => post(`extensions/${x.id}/switch`, { on: d.checked })).then(again)} />
-            {manage && <>{x.previous && <Button size="small" onClick={() => void act(() => post(`extensions/${x.id}/rollback`), 'The earlier version is back.').then(again)}>Back to {x.previous}</Button>}
+            <Switch checked={x.enabled} disabled={!manage} aria-label={`${x.name} is on`} label={x.enabled ? 'On' : 'Off'} onChange={(_, d) => void act(() => post(`extensions/${seg(x.id)}/switch`, { on: d.checked })).then(again)} />
+            {manage && <>{x.previous && <Button size="small" onClick={() => void act(() => post(`extensions/${seg(x.id)}/rollback`), 'The earlier version is back.').then(again)}>Back to {x.previous}</Button>}
               {x.included && <Button size="small" onClick={() => void install(included(x.id))}>Update</Button>}<Button size="small" onClick={() => setGone(x)}>Remove</Button></>}
           </div>
           <Text size={200}>{x.description}</Text>{x.problem && <MessageBar intent="warning"><MessageBarBody>{x.problem}</MessageBarBody></MessageBar>}
@@ -108,7 +108,7 @@ export default function Extensions() {
       <Ask open={!!ask} title={`Allow ${ask?.name} ${ask?.version}?`} yes="Allow and install" onNo={() => setAsk(null)} onYes={() => { const a = ask; setAsk(null); if (a) void act(() => a.go(a.permissions), 'Installed.').then((ok) => { again(); if (ok) setTab('installed'); }); }}>
         <Text>{ask?.ours ? `It comes with ${PRODUCT}.` : `It says it is from ${ask?.publisher}. Nobody has verified this name, so install only what you got from somebody you trust.`} It asks for:</Text><ul>{ask?.permissions.map((p) => <li key={p}>{p}</li>)}</ul><Soft>An app that uses it still needs your approval.</Soft>
       </Ask>
-      <Ask open={!!gone} danger title={`Remove ${gone?.name}?`} text={gone?.used ? 'Apps use it. They stay, but cannot run until it is installed again.' : 'Its settings are deleted.'} yes="Remove" onNo={() => setGone(null)} onYes={() => { const x = gone; setGone(null); if (x) void act(() => remove(`extensions/${x.id}`), 'Removed.').then(again); }} />
+      <Ask open={!!gone} danger title={`Remove ${gone?.name}?`} text={gone?.used ? 'Apps use it. They stay, but cannot run until it is installed again.' : 'Its settings are deleted.'} yes="Remove" onNo={() => setGone(null)} onYes={() => { const x = gone; setGone(null); if (x) void act(() => remove(`extensions/${seg(x.id)}`), 'Removed.').then(again); }} />
     </Page>
   );
 }
