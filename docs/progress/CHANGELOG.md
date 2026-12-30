@@ -2,6 +2,7 @@
 
 ## 0.6, being made
 
+- A workflow of n8n with a step that may take very long for many rows no longer fails at once with “The connection was aborted” (BUG-100). One that was published before: switch it off and on once.
 - **One look in the manner of Microsoft Teams.** On a phone, records are cards with a menu and can be sorted, and the head of an app has a menu “…”. Tables sort with the keyboard. A notice waits while you point at it, and an error stays until you close it.
 - **One sentence is enough in a project.** "Reverse merge all my repositories every morning at 9." takes the repositories of the project and their branches: those that you entered, or the ones that are open now. The answer says which. It asks only for what neither the project nor Git knows.
 - **A project shows what starts next**, stays beside its apps, marks a folder that is gone, and can decide for its apps in which view they open, whether a run is asked about first, and the time limit of new steps.

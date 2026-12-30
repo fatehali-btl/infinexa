@@ -393,3 +393,14 @@ def test_rows_in_a_workflow_of_n8n(agent, services, tmp_path):
     assert states(agent, run)['each'] is Status.FAILED
     assert 'Nothing was done' in agent.executor.runs.step(run, 'each').detail
     assert agent.executor.runs.rows(run, 'each').get('each', []) == [], 'no row is checked when there are too many of them'
+
+
+def test_the_longest_wait_for_many_rows_is_one_that_n8n_can_keep(agent, tmp_path):
+    """14400 seconds for each of 500 rows are more milliseconds than a timer of Node holds. n8n must still wait for the answer."""
+    for name in ('a', 'b'):
+        (tmp_path / f'{name}.txt').write_text(name)
+    finding = Step(id='find', capability='files.find', params={'folder': str(tmp_path), 'scope': 'This folder', 'pattern': '*.txt', 'minimumMB': 0})
+    each = script(tmp_path, 'import time\ntime.sleep(2)  # [[row.name]]', 'each', after=('find',), over='find', most=500, timeout=14400)
+    run = start(agent, Workflow(name='Long rows', owner=Owner.N8N, steps=(finding, each)))
+    result = finished(agent.executor, run, 90)
+    assert result.state is RunState.COMPLETED, (result, agent.executor.runs.steps(run))

@@ -258,3 +258,7 @@ Not verified: a step of n8n itself for each row (refused by design); going on wi
 ## TASK-310: related chats
 
 2026-12-29. Found by the words of what the person asked, without AI, and only among the chats the person may see (`app/related.py`, `domain/related.py`). `tests/test_related.py`: shared words decide and the most come first; another person's chat is never named; a chat in a private project is named only while the person is a member, and a refusal for a chat that is not visible. The browser test `chat.spec.ts` offers the related chat and opens it. Pictures of the strip in light and dark (`interactions/chat-related-*`), taken by `gallery.py chat`, which is now one of its tests.
+
+## BUG-100: a time limit that n8n can keep
+
+A step for 500 rows with 14400 s each gave n8n a time limit of 7,200,030,000 ms. Before the fix the unit test failed with that number, and on a real n8n 2.49.9 the run ended with “The connection was aborted” after its log said `TimeoutOverflowWarning … Timeout duration was set to 1`, while in one run the step on this computer still went on. With the limit of 2^31-1 ms the unit tests of the engines (12) and the two live tests of rows passed, without a new warning. The full `task.py check` then passed: 1143 Python, 100 browser and 19 live n8n tests. A run before had one browser test fail (BUG-129). No package check.

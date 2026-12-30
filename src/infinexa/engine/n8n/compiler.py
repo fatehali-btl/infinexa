@@ -16,6 +16,8 @@ from infinexa.domain.workflow import ScheduleTrigger, Step, Workflow
 BEGIN = 'Begin'
 # Seconds that n8n waits beyond the time limit of a step, so that the agent reports the end itself.
 MARGIN = 30
+# The most milliseconds that a timer of Node holds, about 24 days. n8n ends a request with a longer time limit at once.
+LONGEST_WAIT = 2**31 - 1
 
 
 @dataclass(frozen=True)
@@ -60,7 +62,7 @@ def compile_workflow(ident: str, version: int, workflow: Workflow, target: Targe
             'sendBody': True,
             'specifyBody': 'json',
             'jsonBody': body,
-            'options': {'timeout': seconds * 1000},
+            'options': {'timeout': min(seconds * 1000, LONGEST_WAIT)},
         }
         add(name, 'n8n-nodes-base.httpRequest', 4.2, parameters, at, credentials=_header(target.gateway_credential, f'{target.called} gateway'))
 

@@ -9,6 +9,7 @@ from infinexa.domain.engines import LIMITS, Limits, text
 from infinexa.domain.validation import problems
 from infinexa.domain.workflow import Owner, Step, Workflow
 from infinexa.engine.n8n.adapter import N8nEngine
+from infinexa.engine.n8n.compiler import Target, compile_workflow
 from infinexa.kernel.vault import MemoryVault
 
 
@@ -55,6 +56,17 @@ def test_a_step_of_n8n_runs_for_each_row_only_where_the_table_says():
     )
     flow = Workflow(name='W', steps=(found(), web))
     assert refused(flow, Owner.N8N, 'cannot run for each row') == (not LIMITS[Owner.N8N].each_row_service)
+
+
+def test_no_wait_is_longer_than_a_timer_of_node():
+    # The longest step for the most rows. Node fires a timer above 2^31-1 milliseconds after 1 millisecond.
+    find = Step(id='find', capability='files.find', params={'folder': 'C:\\Users\\Public\\Example', 'scope': 'This folder', 'minimumMB': 0})
+    flow = Workflow(name='W', owner=Owner.N8N, steps=(find, notify('c', after=('find',), over='find', most=500, timeout=14400, text='[[row.name]]')))
+    assert not problems(flow, check_resources=False)
+    body = compile_workflow('w', 1, flow, Target('http://127.0.0.1:1', 'g', 'w', 'p', {}))
+    waits = {n['name']: n['parameters']['options']['timeout'] for n in body['nodes'] if n['name'] in ('find', 'c')}
+    assert waits['c'] == 2**31 - 1
+    assert waits['find'] == 630_000
 
 
 def test_n8n_refuses_to_go_on_from_a_run_as_the_table_says():
