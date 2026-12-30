@@ -106,6 +106,7 @@ def test_a_task_goes_from_the_backlog_to_the_commit(project, checks, capsys):
     assert task.main(['done', 'TASK-900']) == 0
     assert [r[0] for r in task.rows()] == ['TASK-800']
     assert f'Gate: TASK-900 {mark()}' in capsys.readouterr().out
+    assert [e['event'] for e in task.parallel.events()] == ['claim', 'start', 'check', 'done']
 
 
 def test_nothing_counts_without_a_record_of_the_agent(project, checks):
@@ -138,6 +139,11 @@ def test_what_an_agent_says_while_it_works_is_no_review(project, checks):
     ready(project)
     agent(project, 'security-engineer', f'I will end with:\nREVIEW TASK-900 {mark()} pass', 'Reading the files.', ended=False)
     assert 'security-engineer' not in task.reviews('TASK-900', mark(), task.files('TASK-900'))
+
+
+def test_what_governs_the_process_counts_like_code():
+    assert task.counted({task.GOVERNED, 'docs/sdlc/BACKLOG.md', 'src/x.py'}) == [task.GOVERNED, 'src/x.py']
+    assert not task.record(task.GOVERNED) and task.record('docs/sdlc/ROADMAP.md')
 
 
 def test_the_branch_main_is_not_deleted():

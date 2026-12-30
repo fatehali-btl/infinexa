@@ -15,7 +15,7 @@ Independent tasks are built side by side, so that nothing waits without need, an
 
 ## Mandatory
 
-- One lead is the orchestrator. It works in the main checkout, chooses tasks, starts a session for each, and watches `python scripts/parallel.py board`. It writes no code of a task that another session holds.
+- One lead is the orchestrator. It works in the main checkout, chooses tasks, starts a session for each, and watches `python scripts/parallel.py board`; `report` tells how long finished tasks took. It writes no code of a task that another session holds.
 - A task is built in a worktree of its own, made by `python scripts/parallel.py new <ID>`, on a branch of its own, by a session that began in that folder. Then `task.py start <ID> <paths it will change>`.
 - Two tasks never work on the same files, the same schema, the same public contract, the same design tokens or the same build settings. The paths given at `start` keep them apart; `task.py ready` lists what is free, and what waits (“After TASK-…”) is not taken.
 - Each worktree has its own gate, review marks, test data, ports, profiles, pictures and logs (`.work`, `dist`). The dependencies (`.venv`, `web/node_modules`, `.runtime`) are shared by links, and a task never installs or changes them. A task that needs another dependency runs alone.
@@ -27,6 +27,8 @@ Independent tasks are built side by side, so that nothing waits without need, an
 - A session that the orchestrator started is archived when its work is committed and pushed, no task, review or background process depends on it, its decisions are in the documents or backlog, and no uncommitted work or evidence is lost. Archiving can be undone; a session is never deleted. Never the owner's own sessions, unrelated ones, the orchestrator or one still in work. Ask the owner unless they agreed to it for these sessions. Measured on 2026-12-29, archiving one idle session released about 0.3 GB.
 - A session that ends in the middle keeps its worktree. A new session in that folder goes on with `task.py state`. `parallel.py release` frees a task only when its work is given up, and `remove` only when it is on main.
 - The number of tasks at once follows `parallel.py board` (memory and processors), three at most. Fewer when the computer is slow.
+
+- The scripts note events and durations in `.git/infinexa/events.jsonl`: numbers and names from a fixed list only, never a text, path or secret. No AI is asked to watch ([engineering requirements](../sdlc/ENGINEERING_REQUIREMENTS.md)).
 
 ## Recommended
 

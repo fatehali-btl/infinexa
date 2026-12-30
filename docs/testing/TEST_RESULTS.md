@@ -27,6 +27,9 @@ Windows 11 (10.0.26300), 24 cores, 32 GB, Python 3.12.10, Node 24.15, Edge, n8n 
 
 ## Other checks
 
+TASK-388 (2026-12-30): `check.py all` passed with 1155 Python and 100 browser tests (tests 456 s, browser 673 s, the first recorded durations). Code, functional and security reviews by their agents; all three refused the
+first state and passed the repair. `parallel.py board` was run on the real tasks. The comparison of wall time in `report` is tried on test data only, since no task has been integrated with records yet.
+
 BUG-120: the reported Pylance errors in `test_mcp.py` and `test_n8n_live.py` were reproduced with pyright (33 errors); after repair, the routine pyright check includes both files and reports none. The targeted MCP and extension run passed 34 tests; architecture passed 22. Independent `code-reviewer` and `functional-qa` agents, both using their sonnet role model through the subscription, passed the review. QA independently reproduced the baseline and passed 31 MCP/live n8n tests and 21 extension tests. No assertions were removed. No package or interactive checks ran for this test-fixture repair.
 
 | Check | Result |

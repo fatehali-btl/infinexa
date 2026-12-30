@@ -27,6 +27,7 @@ import json
 import re
 import subprocess
 import sys
+import time
 from collections.abc import Callable, Iterable
 from functools import partial
 from os.path import normcase
@@ -44,6 +45,8 @@ ROW = re.compile(r'\| ((?:TASK|BUG)-\d{3,}) \| (\w+) \| (P[0-4]) \| ([^|]+?) \| 
 NOTES = ROOT / '.work/team/gate.json'
 # They tell about the work and are written after the checks. done looks at them once more.
 RECORDS = ('docs/progress/', 'docs/testing/', 'docs/sdlc/')
+# Lies among the records, and says what the development process may do by itself. So it counts like code.
+GOVERNED = 'docs/sdlc/ENGINEERING_REQUIREMENTS.md'
 # Files that need more than the usual tests: docs/testing/REGRESSION_MATRIX.md.
 LIVE = ('src/infinexa/engine/n8n/', 'src/infinexa/agent/server.py', 'src/infinexa/domain/capabilities.py')
 PACKAGE = ('packaging/', 'requirements/', 'src/infinexa/kernel/', 'src/infinexa/agent/process.py', 'src/infinexa/agent/guard.py', 'scripts/package.py')
@@ -219,9 +222,13 @@ def since() -> str:
     raise ValueError('Git cannot say what was changed.')
 
 
+def record(name: str) -> bool:
+    return name.startswith(RECORDS) and name != GOVERNED
+
+
 def counted(names: set[str]) -> list[str]:
     """Records are looked at only when a task changed nothing else. The backlog changes with every task."""
-    return sorted(n for n in names if not n.startswith(RECORDS)) or sorted(names - {'docs/sdlc/BACKLOG.md'})
+    return sorted(n for n in names if not record(n)) or sorted(names - {'docs/sdlc/BACKLOG.md'})
 
 
 def lying() -> dict[str, str]:
@@ -329,7 +336,9 @@ def check() -> bool:
     names, on = files(task), base()
     seen = mark_of(task, names, on_disk)
     runs, blocked = modes(names)
+    begun = time.monotonic()
     good = all(subprocess.run([sys.executable, 'scripts/check.py', *mode], cwd=ROOT).returncode == 0 for mode in runs)
+    parallel.note(task, 'check', passed=good, seconds=round(time.monotonic() - begun, 1))
     if mark_of(task, files(task), on_disk) != seen:
         raise ValueError('Files changed while the checks ran, so the result counts for nothing. Run them again.')
     keep('checks', {'mark': seen, 'passed': good, 'blocked': blocked, 'on': on})
@@ -362,6 +371,7 @@ def done(task: str, accept: bool) -> str:
     who = ', '.join(f'{role} ({agent})' for role, (_, agent) in sorted(reviews(task, seen, names).items()))
     mark(task, '')
     keep('done', seen)
+    parallel.note(task, 'done', files=len(names), main=parallel.in_main())
     # A worktree holds its task until it is on main. The main checkout commits and pushes at once.
     if parallel.in_main():
         parallel.release(task)
@@ -379,7 +389,7 @@ def pushed(base: str, commit: str = 'HEAD', known: str = '') -> str:
     except subprocess.CalledProcessError:
         return f'Git does not know {base} here, so nobody can say what is new. Fetch first.'
     names = counted({*changed})
-    if not names or names[0].startswith(RECORDS):
+    if all(map(record, names)):
         return ''
     told = re.findall(r'^Gate: (\S+) (\w{16})$', ''.join(rules.git('log', '--format=%B', f'{base}..{commit}')), re.M)
     if told and mark_of(told[0][0], names, partial(in_commit, commit)) == told[0][1] and known in ('', told[0][1]):
@@ -427,6 +437,7 @@ def main(args: list[str]) -> int:
                 if not paths and not parallel.claims()[task]['paths']:
                     print('No paths were given, so no file is kept from other tasks.')
                 mark(task, 'In work')
+                parallel.note(task, 'start')
                 # What the task itself left when it was put aside is still its own. Tasks that are finished are forgotten.
                 keep('before', {r[0]: kept('before').get(r[0], {}) for r in rows() if r[0] in kept('before')} | {task: kept('before').get(task, lying())})
             case ['block', task, *reason] if reason:
@@ -434,6 +445,7 @@ def main(args: list[str]) -> int:
                 if held and held['where'] != str(ROOT) and parallel.live(held):
                     raise ValueError(f'{task} is held by {held["where"]}. Block it there.')
                 mark(task, f'Blocked: {cell(" ".join(reason))}')
+                parallel.note(task, 'block')
                 # A worktree keeps it until the line is on main, or the reason would never arrive there.
                 if parallel.in_main():
                     parallel.release(task)

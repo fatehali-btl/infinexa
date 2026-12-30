@@ -10,6 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'scripts'))
 import parallel
 import rules
 import task
+import usage
 
 HEAD = '| Task | Kind | P | What | Accepted when | State |\n|---|---|---|---|---|---|\n'
 NEXT = 'The next free: TASK-010 and BUG-005 <!-- next -->\n'
@@ -170,6 +171,8 @@ def world(tmp_path, monkeypatch):
 
     enter(main)
     monkeypatch.setattr(parallel, 'capacity', lambda: 3)
+    # The board reads what Claude Code wrote down, and a test never reads that of this computer.
+    monkeypatch.setattr(usage, 'sessions', lambda *_: [])
 
     def begin(ident):
         enter(main)
@@ -206,6 +209,13 @@ def test_what_another_task_pushed_is_not_part_of_this_one(world):
     enter(one)
     assert task.files('TASK-001') == ['a.txt']
     assert task.mark_of('TASK-001', task.files('TASK-001'), task.on_disk) == seen
+
+
+def test_what_happens_to_a_task_is_noted_up_to_main(world):
+    _, _, begin, _ = world
+    finish(begin('TASK-001'), 'TASK-001', {'a.txt': 'a'})
+    parallel.integrate('TASK-001')
+    assert [(e['task'], e['event']) for e in parallel.events()] == [('TASK-001', 'claim'), ('TASK-001', 'integrate')]
 
 
 def test_checks_that_failed_after_main_moved_run_again_and_nothing_is_pushed(world):

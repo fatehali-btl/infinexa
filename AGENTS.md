@@ -75,6 +75,7 @@ Independent tasks run at the same time, each in a worktree and session of its ow
 |---|---|
 | `work` | The owner says to work: task after task, as a team, until told to stop |
 | `create-task` | Anything new, to change or to repair, from whomever it comes |
+| `discuss-idea` | The owner brings a new thought or a doubt, also while other work runs |
 | `fix-fault` | A BUG, a failed check, something unexpected |
 | `tidy` | After a finished task, and when the project grows |
 | `ui-review` | Only when a developer types it, with new pictures |

@@ -38,6 +38,19 @@ A stage says what belongs together. Which task is next, the [backlog](BACKLOG.md
 | 5 | Platform: parts of the interface | Put chat, builder and apps into React, Angular, Vue and .NET applications | TASK-359 to 362 |
 | 6 | For everybody | Get packages from public places | TASK-351, 363 |
 
+## How it is developed
+
+[Engineering requirements](ENGINEERING_REQUIREMENTS.md): the process observes itself and improves. It goes on beside the product.
+
+| Milestone | Tasks |
+|---|---|
+| A Baseline and observability | TASK-387 |
+| B Engineering memory | TASK-393 |
+| C Automatic improvement | TASK-394 |
+| D Adaptive orchestration | TASK-385, 386, 395 |
+| E Governance and validation | TASK-396 |
+| F Reusability: the developer kit, first after A | TASK-405, 397, 406, 403 |
+
 ## Versions
 
 | Step | Content | Needs |

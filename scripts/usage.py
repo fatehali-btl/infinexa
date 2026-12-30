@@ -13,6 +13,7 @@ import subprocess
 import sys
 from collections import Counter
 from dataclasses import dataclass
+from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -52,6 +53,18 @@ class Agent:
     answers: list[tuple[str, str]]
     first: str
     last: str
+    # Only the IDs of tasks that it was first told of, and the marks that it was asked about, also later. Nothing else of what it was told is kept.
+    about: frozenset[str] = frozenset()
+    # Seconds at work. A pause of more than ten minutes, such as waiting for the next question, does not count.
+    busy: float = 0.0
+
+
+def _told(content: object) -> str:
+    """The words to an agent, without what its own tools gave back."""
+    if isinstance(content, str):
+        return content
+    parts = content if isinstance(content, list) else []
+    return ' '.join(str(p.get('text', '')) for p in parts if isinstance(p, dict) and p.get('type') == 'text')
 
 
 def read(path: Path) -> Agent:
@@ -62,13 +75,24 @@ def read(path: Path) -> Agent:
     role = str(about.get('agentType', ''))
     one = Agent(path.stem.removeprefix('agent-'), role if (ROOT / f'.claude/agents/{role}.md').is_file() else '', '', path, set(), [], '', '')
     one.title = f'{role}: {about.get("description", "")}'.strip(': ')[:60]
-    for line in path.read_text(encoding='utf-8').splitlines():
+    before = None
+    # An agent that is at work may have written half a character.
+    for line in path.read_text(encoding='utf-8', errors='replace').splitlines():
         try:
             entry = json.loads(line)
         except ValueError:
             continue
         at, message = str(entry.get('timestamp', '')), entry.get('message')
         one.first, one.last = one.first or at, at or one.last
+        with contextlib.suppress(ValueError, TypeError):
+            now = datetime.fromisoformat(at)
+            if before and (gap := (now - before).total_seconds()) <= 600:
+                one.busy += max(0.0, gap)
+            before = now
+        if entry.get('type') == 'user' and isinstance(message, dict) and (told := _told(message.get('content'))):
+            # Which tasks it is for is said at the start. A later question brings a new mark.
+            found = re.findall(r'\b(?:TASK-\d{3,}|BUG-\d{3,}|[0-9a-f]{16})\b', told)
+            one.about |= {x for x in found if not one.about or '-' not in x}
         if entry.get('type') != 'assistant' or not isinstance(message, dict):
             continue
         for part in message.get('content') or []:
@@ -83,9 +107,13 @@ def read(path: Path) -> Agent:
     return one
 
 
-def agents(session: Path | None = None) -> list[Agent]:
-    """Of one session, or of all of this project."""
-    return [read(a) for s in ([session] if session else sessions()) for a in sorted((s.with_suffix('') / 'subagents').glob('agent-*.jsonl'))]
+def agents(session: Path | None = None, also: tuple[Path, ...] = ()) -> list[Agent]:
+    """Of one session, or of all of this project. also: folders, such as other worktrees, whose sessions count too."""
+    return [
+        read(a)
+        for s in ([session] if session else sessions(also) if also else sessions())
+        for a in sorted((s.with_suffix('') / 'subagents').glob('agent-*.jsonl'))
+    ]
 
 
 def together(all_of_them: list[Agent]) -> int:
@@ -99,10 +127,10 @@ def meant(role: str) -> str:
     return found[1] if found else ''
 
 
-def sessions() -> list[Path]:
+def sessions(also: tuple[Path, ...] = ()) -> list[Path]:
     """Claude Code names the folder after the one that the session began in, which can be the one above."""
     base = Path(os.environ.get('CLAUDE_CONFIG_DIR') or Path.home() / '.claude') / 'projects'
-    folders = [ROOT, ROOT.parent]
+    folders = [ROOT, ROOT.parent, *also]
     with contextlib.suppress(OSError, subprocess.CalledProcessError):
         # A session that began in the main checkout and works in a worktree writes under the name of the main one.
         main = subprocess.run(['git', 'rev-parse', '--git-common-dir'], cwd=ROOT, capture_output=True, text=True, check=True).stdout.strip()

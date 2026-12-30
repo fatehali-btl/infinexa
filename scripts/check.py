@@ -24,6 +24,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import dev_n8n
+import metrics
 import parallel
 import quiet
 
@@ -57,7 +58,9 @@ def run(name: str, command: list[str], where: Path = ROOT) -> bool:
         code = subprocess.run(command, cwd=where, env=env, stdout=out, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, check=False).returncode
     text = (OUT / f'{name}.txt').read_text(encoding='utf-8', errors='replace')
     lines = [x for x in text.splitlines() if x.strip() and 'NO_COLOR' not in x and 'trace-warnings' not in x]
-    print(f'{"ok    " if code == 0 else "FAILED"} {name:14} {time.monotonic() - begun:5.1f} s  {lines[-1].strip("= ")[:110] if lines else ""}', flush=True)
+    seconds = time.monotonic() - begun
+    parallel.note(parallel.mine(), 'part', name=name, seconds=round(seconds, 1), passed=code == 0, free_gb=metrics.free_gb())
+    print(f'{"ok    " if code == 0 else "FAILED"} {name:14} {seconds:5.1f} s  {lines[-1].strip("= ")[:110] if lines else ""}', flush=True)
     if code:
         print('\n'.join(lines[-60:]), flush=True)
     return code == 0

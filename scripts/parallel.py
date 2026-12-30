@@ -1,13 +1,16 @@
 """Several tasks at the same time, each in a worktree of its own: python scripts/parallel.py <command>
 
 new <ID>          a branch and a worktree beside the project, in <project>-Worktrees/<ID>, with the dependencies linked
-board             who has which task, in which worktree, and how far it is
+board             who has which task, how far it is, its reviews, times and what the computer has free
+report            how long tasks took, side by side and one after the other, from what was recorded
 release <ID>      free a task whose session is gone for good. Its worktree and files stay
 remove <ID>       take a worktree away once its work is on main
 integrate <ID>    in the worktree of the task: bring it onto main, check again if main moved, and push
 
 What all worktrees share lies in the folder of Git that they have in common: who has which task, the next free numbers and the
 locks. Each worktree has its own files, gate, review marks, test data and pictures, so no task can pass on another one's evidence.
+
+The scripts note there what happened to a task and how long it took: names, numbers and times only, never a text, path or value.
 """
 
 import contextlib
@@ -35,6 +38,13 @@ THROWAWAY = {'.work', '.venv', '.runtime', 'node_modules', 'build', 'dist', '__p
 MOST = 3
 # Full checks take turns (the lock “heavy”), so a task mostly waits for a model. This is what one needs besides.
 GB_EACH, CPUS_EACH, GB_FREE_DISK = 1.5, 4, 5
+# All that a record can hold: these events, these numbers, and these names of checks and locks. Anything else is left out.
+EVENTS = {'claim', 'start', 'part', 'wait', 'check', 'done', 'integrate', 'block', 'release'}
+NUMBERS = {'seconds', 'passed', 'free_gb', 'files', 'main'}
+NAMES = {
+    'style', 'format', 'types', 'rules', 'team', 'tasks', 'catalogue', 'web types', 'web style', 'web units', 'web build', 'unit', 'integration',
+    'tests', 'browser', 'live n8n', 'build', 'install', 'window', 'lifecycle', 'speed', 'heavy', 'state',
+}  # fmt: skip
 
 
 class Claim(TypedDict):
@@ -88,14 +98,18 @@ else:
 def locked(name: str, wait: bool = True) -> Iterator[None]:
     """One at a time, across all worktrees. The lock belongs to the process, so a session that ends in the middle holds nothing."""
     with (shared() / f'{name}.lock').open('a+b') as handle:
-        told = False
+        told, begun = False, time.monotonic()
         while not _take(handle):
             if not wait:
                 raise ValueError(f'Another worktree runs “{name}” now.')
-            if not told:
+            # Records are written by many at once, and none of them is worth a word or a long wait.
+            if not told and name != 'events':
                 print(f'Waiting: another worktree runs “{name}” now.', flush=True)
                 told = True
-            time.sleep(2)
+            time.sleep(0.05 if name == 'events' else 2)
+        # A moment is not waiting: the board takes a lock that briefly to see whether it is free.
+        if told and (seconds := time.monotonic() - begun) > 3:
+            note(mine(), 'wait', name=name, seconds=round(seconds, 1))
         try:
             yield
         finally:
@@ -132,6 +146,44 @@ def _save(name: str, value: dict) -> None:
 
 def claims() -> dict[str, Claim]:
     return _load('claims')
+
+
+def mine() -> str:
+    """The task that this worktree holds, or ''."""
+    with contextlib.suppress(Exception):
+        return next((task for task, one in claims().items() if one['where'] == str(rules.ROOT)), '')
+    return ''
+
+
+def note(task: str, event: str, **facts: float | str) -> None:
+    """What happened to a task and when, for the board and the report. Only what EVENTS, NUMBERS and NAMES list gets in, so that a record
+    holds no text, path or secret. A record that cannot be written never stops the work."""
+    if event not in EVENTS or not re.fullmatch(r'(TASK|BUG)-\d{3,}', task):
+        return
+    kept = {k: v for k, v in facts.items() if (k in NUMBERS and isinstance(v, int | float)) or (k == 'name' and v in NAMES)}
+    with contextlib.suppress(Exception), locked('events'), (shared() / 'events.jsonl').open('a+b') as out:
+        line = json.dumps({'at': round(time.time(), 1), 'task': task, 'event': event, **kept}) + '\n'
+        # A line that a crash cut off must not swallow this one too.
+        if out.seek(0, os.SEEK_END):
+            out.seek(-1, os.SEEK_END)
+            line = line if out.read(1) == b'\n' else '\n' + line
+        out.write(line.encode())
+
+
+def events() -> list[dict]:
+    try:
+        lines = (shared() / 'events.jsonl').read_text(encoding='utf-8', errors='replace').splitlines()
+    except FileNotFoundError:
+        return []
+    found = []
+    for line in lines:
+        # A line that was cut off by a crash, or that something else wrote, is left out.
+        with contextlib.suppress(ValueError, TypeError, KeyError):
+            one = json.loads(line)
+            numbers = (one['at'], one.get('seconds', 0), one.get('free_gb', 0))
+            if isinstance(one['task'], str) and isinstance(one['event'], str) and all(isinstance(n, int | float) for n in numbers):
+                found.append(one)
+    return found
 
 
 def live(claim: Claim) -> bool:
@@ -176,8 +228,12 @@ def claim(task: str, paths: list[str], where: str = '', most: int = 0) -> None:
         for other, one in now.items():
             if other != task and one['where'] != here and live(one) and (both := overlap(wanted, one['paths'])):
                 raise ValueError(f'{other} works on {", ".join(both)} already ({one["where"]}). Take another task, or wait for it.')
-        now[task] = {'where': here, 'paths': wanted, 'at': time.time()}
+        same = bool(held) and held['where'] == here
+        # The time is that of the first claim, or nothing could say how long a task took.
+        now[task] = {'where': here, 'paths': wanted, 'at': held['at'] if held and same else time.time()}
         _save('claims', now)
+    if not same:
+        note(task, 'claim')
 
 
 def release(task: str, anywhere: bool = False) -> None:
@@ -398,6 +454,7 @@ def integrate(task: str) -> str:
         return _publish_blocked(task, line)
     if _done(git('status', '--porcelain', '--untracked-files=normal')):
         raise ValueError('Commit first. Integration only takes what is committed.')
+    begun = time.monotonic()
     with locked('integrate'):
         _done(git('fetch', 'origin', 'main'))
         main = _done(git('rev-parse', 'origin/main'))
@@ -420,7 +477,10 @@ def integrate(task: str) -> str:
             modes, blocked = gate.modes(_done(git('diff', '--name-only', f'{main}...HEAD')).split())
             if unseen := set(blocked) - set(last.get('blocked', [])):
                 raise ValueError(f'Blocked and not verified on what is on main now: {", ".join(unseen)}. Nothing was pushed.')
-            if not all(subprocess.run([sys.executable, 'scripts/check.py', *m], cwd=rules.ROOT).returncode == 0 for m in modes):
+            checking = time.monotonic()
+            good = all(subprocess.run([sys.executable, 'scripts/check.py', *m], cwd=rules.ROOT).returncode == 0 for m in modes)
+            note(task, 'check', passed=good, seconds=round(time.monotonic() - checking, 1))
+            if not good:
                 gate.reopen(task, main)
                 raise ValueError(
                     f'The checks fail together with what is on main now. {task} is in work again, its changes are not committed. '
@@ -432,21 +492,19 @@ def integrate(task: str) -> str:
             raise ValueError('Somebody committed here while the checks ran. Integrate again. Nothing was pushed.')
         # What was looked at is what goes, not whatever HEAD is by now.
         _done(git('push', 'origin', f'{sha}:main'))
+    note(task, 'integrate', seconds=round(time.monotonic() - begun, 1))
     release(task)
     return f'{task} is on main. In the main checkout: git pull --ff-only, then python scripts/parallel.py remove {task}'
 
 
 def board() -> str:
-    lines = [f'Room for {capacity()} tasks at the same time.']
-    for task, one in sorted(claims().items()):
-        where = Path(one['where'])
-        state = _state(task, where) if live(one) else 'worktree is gone, the task is free'
-        hours = (time.time() - one['at']) / 3600
-        lines.append(f'{task:10} {state:34} {hours:5.1f} h  {where}' + (f'  [{", ".join(one["paths"])}]' if one['paths'] else ''))
-    return '\n'.join(lines) if len(lines) > 1 else lines[0] + ' None is taken.'
+    import metrics  # It imports this module.
+
+    return metrics.board()
 
 
-def _state(task: str, where: Path) -> str:
+def stage(task: str, where: Path) -> str:
+    """How far the task of a worktree is."""
     if not (where / '.git').exists():
         return 'not a worktree any more'
     try:
@@ -461,7 +519,7 @@ def _state(task: str, where: Path) -> str:
         return 'gated, ready to integrate'
     if (notes.get('checks') or {}).get('passed'):
         return 'checks passed, waiting for done'
-    changed = len(_done(git('status', '--porcelain', at=where)).splitlines())
+    changed = len(_done(git('--no-optional-locks', 'status', '--porcelain', at=where)).splitlines())
     return f'in development, {changed} files' if changed else 'taken, nothing changed'
 
 
@@ -474,8 +532,13 @@ def main(args: list[str]) -> int:
                 print(new(task))
             case ['board']:
                 print(board())
+            case ['report']:
+                import metrics
+
+                print(metrics.report())
             case ['release', task]:
                 release(task, anywhere=True)
+                note(task, 'release')
                 print(f'{task} is free. Its worktree stays.')
             case ['remove', task]:
                 print(remove(task))
