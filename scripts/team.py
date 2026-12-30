@@ -12,6 +12,7 @@ python scripts/team.py guard                      asked by Claude Code before a 
 The guard keeps an honest agent within its task. It reads commands and is no sandbox: what an agent changed is looked at afterwards anyway.
 """
 
+import ast
 import io
 import itertools
 import json
@@ -22,7 +23,13 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
-import rules
+try:
+    import rules
+except BaseException as error:
+    if sys.argv[1:2] == ['guard']:
+        print(f'The guard could not start ({type(error).__name__}).', file=sys.stderr)
+        raise SystemExit(2) from None
+    raise
 
 ROOT = rules.ROOT
 TEAM = ROOT / 'docs' / 'team'
@@ -52,6 +59,13 @@ SECURITY = (
     'src/infinexa/app/conversation.py', 'src/infinexa/agent/executor.py', 'src/infinexa/agent/operations/**', 'src/infinexa/domain/roles.py',
 )  # fmt: skip
 VISIBLE = ('web/src/**',)
+# What decides what may be committed and what an agent may do. Three roles look at it, whoever wrote it (ADR-019).
+GATE = (
+    'kit/**', 'devkit.toml', 'scripts/hooks/**', '.claude/settings.json', 'scripts/team.py', 'scripts/task.py', 'scripts/parallel.py', 'scripts/rules.py',
+    'scripts/usage.py', 'scripts/check.py', 'scripts/quiet.py',
+)  # fmt: skip
+# What tells agents how to behave. A change needs the recorded yes of the owner (scripts/task.py yes).
+INSTRUCTIONS = ('AGENTS.md', 'CLAUDE.md', '.claude/agents/**', '.claude/skills/**', '.claude/settings.json', 'docs/team/roles/**')
 # What runs, stores, draws or streams. scripts/task.py measures it before the commit.
 SPEED = (
     'src/infinexa/agent/executor.py', 'src/infinexa/engine/**', 'src/infinexa/persistence/**', 'src/infinexa/scheduling/**', 'src/infinexa/ai/**', 'src/infinexa/server/**',
@@ -117,19 +131,43 @@ def owner(roles: list[Role], file: str) -> Role | None:
     return max(fitting, key=lambda f: f[0])[1] if fitting else None
 
 
-def reviewers(files: Iterable[str]) -> dict[str, str]:
-    """Who has to look at a change, and why."""
+def tables_at(source: str) -> dict[str, tuple[str, ...]]:
+    """The tables SECURITY, VISIBLE, SPEED and GATE as a version of this file says them. What is not there is empty."""
+    return {name: tuple(sorted(strings(source, name))) for name in ('SECURITY', 'VISIBLE', 'SPEED', 'GATE')}
+
+
+def strings(source: str, name: str) -> set[str]:
+    """Every text that the module-level name is given in a source. A broken source says nothing."""
+    try:
+        tree = ast.parse(source)
+    except (SyntaxError, ValueError):
+        return set()
+    found: set[str] = set()
+    for node in tree.body:
+        targets = node.targets if isinstance(node, ast.Assign) else [node.target] if isinstance(node, ast.AnnAssign) else []
+        if (node_value := getattr(node, 'value', None)) and any(isinstance(t, ast.Name) and t.id == name for t in targets):
+            found |= {n.value for n in ast.walk(node_value) if isinstance(n, ast.Constant) and isinstance(n.value, str)}
+    return found
+
+
+def reviewers(files: Iterable[str], tables: dict[str, tuple[str, ...]] | None = None) -> dict[str, str]:
+    """Who has to look at a change, and why. tables are those of an earlier version of this file: the gate before judges a change of the gate."""
     files = list(files)
+    security, visible, speed, gate = (
+        tables[n] if tables is not None else t for n, t in (('SECURITY', SECURITY), ('VISIBLE', VISIBLE), ('SPEED', SPEED), ('GATE', GATE))
+    )
     fits = lambda globs: next((f for f in files if any(rules.pattern(g).fullmatch(f) for g in globs)), '')  # noqa: E731
     found = {}
     if any(CODE.match(f) for f in files):
         found['code-reviewer'] = 'code was changed'
         found['functional-qa'] = 'what it does was changed'
-    if one := fits(SECURITY):
+    if one := fits(gate):
+        found |= dict.fromkeys(('code-reviewer', 'functional-qa', 'security-engineer'), f'{one} decides what may be committed')
+    if one := fits(security):
         found['security-engineer'] = one
-    if one := fits(VISIBLE):
+    if one := fits(visible):
         found['visual-qa'] = one
-    if one := fits(SPEED):
+    if one := fits(speed):
         found['performance-engineer'] = f'{one}, when it adds work that grows with the data'
     return found
 
@@ -624,7 +662,7 @@ def guard(name: str = '') -> int:
                 return 0
         role = next(r for r in load() if r.name == name)
         why = refused(role, str(call['tool_name']), dict(call['tool_input']))
-    except (Exception, SystemExit) as error:  # noqa: BLE001
+    except BaseException as error:  # noqa: BLE001 - also an interrupt: whatever goes wrong refuses
         why = f'The guard could not read this call ({type(error).__name__}).'
     if why:
         print(why, file=sys.stderr)

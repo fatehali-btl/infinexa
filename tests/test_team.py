@@ -2,6 +2,7 @@
 
 import io
 import json
+import subprocess
 import sys
 from pathlib import Path
 
@@ -281,3 +282,36 @@ def test_an_agent_only_looks_at_the_parallel_work(roles):
     assert not said('python scripts/parallel.py board')
     for command in ('python scripts/parallel.py new TASK-001', 'python scripts/parallel.py integrate TASK-001', 'python scripts/parallel.py release TASK-001'):
         assert said(command) == 'Only the lead takes, frees and integrates tasks.'
+
+
+def test_the_gate_and_the_kit_are_looked_at_by_three_roles(roles):
+    for file in ('kit/engine.py', 'devkit.toml', 'scripts/hooks/pre-push', '.claude/settings.json', 'scripts/team.py', 'scripts/task.py'):
+        assert set(team.reviewers([file])) == {'code-reviewer', 'functional-qa', 'security-engineer'}, file
+
+
+def test_the_tables_of_an_earlier_version_are_read_without_running_it():
+    old = team.tables_at("SECURITY = ('a',)\nGATE: tuple = ('b', 'c')\nSPEED = tuple(['d'])\nraise SystemExit\n")
+    assert old['SECURITY'] == ('a',) and old['GATE'] == ('b', 'c') and old['SPEED'] == ('d',) and old['VISIBLE'] == ()
+    assert team.tables_at('def broken(:') == dict.fromkeys(('SECURITY', 'VISIBLE', 'SPEED', 'GATE'), ())
+    assert 'security-engineer' in team.reviewers(['src/x.py'], {'SECURITY': ('src/**',), 'VISIBLE': (), 'SPEED': (), 'GATE': ()})
+
+
+def test_an_agent_cannot_record_the_yes_of_the_owner(roles):
+    assert team.shell(roles['code-reviewer'], '.venv/Scripts/python.exe scripts/task.py yes TASK-1 x y')
+
+
+def test_the_guard_closes_when_it_cannot_start_or_is_interrupted(roles, monkeypatch, tmp_path):
+    scripts = Path(team.__file__).parent
+    (tmp_path / 'team.py').write_text((scripts / 'team.py').read_text(encoding='utf-8'), encoding='utf-8')
+    (tmp_path / 'rules.py').write_text('raise ImportError("the kit is missing")\n', encoding='utf-8')
+    run = lambda *args: subprocess.run([sys.executable, str(tmp_path / 'team.py'), *args], input='{}', capture_output=True, text=True, check=False)  # noqa: E731
+    assert run('guard').returncode == 2
+    assert run('guard', 'code-reviewer').returncode == 2
+    assert run('check').returncode != 2, 'only the guard speaks the language of the hook'
+
+    def interrupted():
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(sys, 'stdin', io.StringIO('{"agent_type": "code-reviewer"}'))
+    monkeypatch.setattr(team, 'load', interrupted)
+    assert team.guard('code-reviewer') == 2

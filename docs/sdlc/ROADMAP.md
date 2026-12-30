@@ -49,7 +49,7 @@ A stage says what belongs together. Which task is next, the [backlog](BACKLOG.md
 | C Automatic improvement | TASK-394 |
 | D Adaptive orchestration | TASK-385, 386, 395 |
 | E Governance and validation | TASK-396 |
-| F Reusability: the developer kit, first after A | TASK-408, 397, 406, 403 (border decided in ADR-019) |
+| F Reusability: the developer kit, first after A | TASK-397, 406, 403 (border decided in ADR-019; the protections of the gate are in) |
 
 ## Versions
 

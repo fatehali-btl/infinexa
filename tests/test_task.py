@@ -364,3 +364,143 @@ def test_a_broken_line_of_the_backlog_is_found(project):
     with (project / 'docs/sdlc/BACKLOG.md').open('a', encoding='utf-8') as file:
         file.write('| BUG-001 | too short |\n| TASK-900 | change | P2 | Twice | y | Open |\n')
     assert len(task.verify()) == 2
+
+
+TEAM_OLD = "SECURITY = ('src/a/**', 'src/b.py')\nVISIBLE = ('web/**',)\nSPEED = ()\nGATE = ('scripts/task.py',)\n_PROGRAMS = {'gh': 'no'}\n"
+TASK_OLD = "RECORDS = ('docs/progress/',)\nLIVE = ('a/',)\nPACKAGE = ('b/',)\nGOVERNED = 'x.md'\n"
+
+
+def gate(project, team=TEAM_OLD, tasks=TASK_OLD):
+    """The gate as it was at the merge base, committed, and then the change under review."""
+    for name, text in (('scripts/team.py', team), ('scripts/task.py', tasks)):
+        change(project, text, name)
+    git(project, 'add', '.')
+    git(project, 'commit', '-qm', 'gate')
+
+
+def looked(project):
+    task.main(['start', 'TASK-900'])
+    return lambda: [agent(project, role, f'REVIEW TASK-900 {mark()} pass') for role in ('code-reviewer', 'functional-qa', 'security-engineer')]
+
+
+def test_a_change_of_the_gate_needs_three_roles_and_no_yes_when_it_only_grows(project, checks):
+    gate(project)
+    review = looked(project)
+    change(project, TEAM_OLD.replace("'src/b.py')", "'src/b.py', 'src/c.py')"), 'scripts/team.py')
+    task.main(['check'])
+    review()
+    assert task.missing('TASK-900') == []
+    assert set(task.team.reviewers(['scripts/task.py', 'kit/x.py', 'devkit.toml', 'scripts/hooks/pre-push', '.claude/settings.json'])) >= {
+        'code-reviewer',
+        'functional-qa',
+        'security-engineer',
+    }
+
+
+@pytest.mark.parametrize(
+    ('name', 'old', 'new', 'key'),
+    [
+        ('scripts/team.py', "'src/a/**', 'src/b.py'", "'src/a/**'", 'removed:scripts/team.py:SECURITY:src/b.py'),
+        ('scripts/team.py', "GATE = ('scripts/task.py',)", 'GATE = ()', 'removed:scripts/team.py:GATE:scripts/task.py'),
+        ('scripts/team.py', "{'gh': 'no'}", '{}', 'removed:scripts/team.py:_PROGRAMS:gh'),
+        ('scripts/task.py', "('docs/progress/',)", "('docs/progress/', 'src/')", 'added:scripts/task.py:RECORDS:src/'),
+        ('scripts/task.py', "LIVE = ('a/',)", 'LIVE = ()', 'removed:scripts/task.py:LIVE:a/'),
+    ],
+)
+def test_a_weakened_gate_is_refused_until_the_owner_says_yes(project, checks, name, old, new, key):
+    gate(project)
+    review = looked(project)
+    now = TEAM_OLD if name.endswith('team.py') else TASK_OLD
+    change(project, now.replace(old, new), name)
+    task.main(['check'])
+    review()
+    assert any(key in m for m in task.missing('TASK-900'))
+    assert task.main(['yes', 'TASK-900', key]) == 2, 'the reason is part of it'
+    assert task.main(['yes', 'TASK-900', key, 'Owner agreed in chat']) == 0
+    assert not any(key in m for m in task.missing('TASK-900'))
+    assert task.owner_said('TASK-901') == {}, 'a yes counts for one task'
+
+
+def test_a_change_of_what_tells_agents_how_to_behave_needs_the_yes_too(project, checks):
+    change(project, 'Rules\n', 'AGENTS.md')
+    git(project, 'add', '.')
+    git(project, 'commit', '-qm', 'rules')
+    task.main(['start', 'TASK-900'])
+    change(project, 'Fewer rules\n', 'AGENTS.md')
+    assert any('instruction:AGENTS.md' in m for m in task.missing('TASK-900'))
+
+
+def test_the_reviewers_of_a_change_come_from_the_merge_base_as_well(project, checks, monkeypatch):
+    gate(project)
+    task.main(['start', 'TASK-900'])
+    # The version in work no longer names the gate, but the one before it does.
+    monkeypatch.setattr(task.team, 'GATE', ())
+    change(project, TASK_OLD + '# x\n', 'scripts/task.py')
+    task.main(['check'])
+    for role in ('code-reviewer', 'functional-qa'):
+        agent(project, role, f'REVIEW TASK-900 {mark()} pass')
+    assert 'security-engineer has not looked at it' in task.missing('TASK-900')
+
+
+def test_a_wide_records_cannot_hide_a_file_of_the_gate(project, checks):
+    gate(project)
+    task.main(['start', 'TASK-900'])
+    change(project, TASK_OLD.replace("('docs/progress/',)", "('scripts/', 'docs/progress/')"), 'scripts/task.py')
+    change(project, 'a = 3\n')
+    assert 'scripts/task.py' in task.files('TASK-900')
+    assert any('added:scripts/task.py:RECORDS:scripts/' in m for m in task.missing('TASK-900'))
+
+
+def test_the_tables_that_judge_come_from_the_merge_base_too(project, checks):
+    gate(project, tasks=TASK_OLD + "PROTECT = {'scripts/team.py': ('SECURITY',)}\nEXEMPT = {}\n")
+    task.main(['start', 'TASK-900'])
+    change(project, TEAM_OLD.replace("'src/a/**', 'src/b.py'", "'src/a/**'"), 'scripts/team.py')
+    change(project, TASK_OLD + 'PROTECT = {}\nEXEMPT = {}\n', 'scripts/task.py')
+    assert any('removed:scripts/team.py:SECURITY:src/b.py' in m for m in task.missing('TASK-900'))
+
+
+def test_a_longer_list_of_what_agents_may_do_needs_the_yes(project, checks):
+    gate(project, tasks=TASK_OLD + "PROTECT = {}\nEXEMPT = {'scripts/team.py': ('_READS_GIT',)}\n", team=TEAM_OLD + "_READS_GIT = frozenset(['status'])\n")
+    task.main(['start', 'TASK-900'])
+    change(project, TEAM_OLD + "_READS_GIT = frozenset(['status', 'push'])\n", 'scripts/team.py')
+    assert any('added:scripts/team.py:_READS_GIT:push' in m for m in task.missing('TASK-900'))
+
+
+@pytest.fixture
+def wide(monkeypatch):
+    """The new version of the gate: RECORDS covers the scripts, and neither GATE nor INSTRUCTIONS names anything."""
+    monkeypatch.setattr(task, 'RECORDS', ('scripts/', 'docs/progress/'))
+    monkeypatch.setattr(task.team, 'GATE', ())
+    monkeypatch.setattr(task.team, 'INSTRUCTIONS', ())
+
+
+@pytest.mark.parametrize('held_by', ['the fixed floor', 'the merge base'])
+def test_a_wide_records_and_a_short_gate_together_hide_nothing(project, checks, wide, monkeypatch, held_by):
+    # Each of the two alone has to be enough: the base names no gate in the first case, and FLOOR is empty in the second.
+    gate(project, team=TEAM_OLD.replace("GATE = ('scripts/task.py',)", 'GATE = ()') if held_by == 'the fixed floor' else TEAM_OLD)
+    if held_by == 'the merge base':
+        monkeypatch.setattr(task, 'FLOOR', ())
+    task.main(['start', 'TASK-900'])
+    change(project, TASK_OLD + '# x\n', 'scripts/task.py')
+    assert task.files('TASK-900') == ['scripts/task.py']
+
+
+def test_without_either_of_them_the_gate_would_be_hidden(project, checks, wide, monkeypatch):
+    gate(project, team=TEAM_OLD.replace("GATE = ('scripts/task.py',)", 'GATE = ()'))
+    monkeypatch.setattr(task, 'FLOOR', ())
+    task.main(['start', 'TASK-900'])
+    change(project, TASK_OLD + '# x\n', 'scripts/task.py')
+    change(project, 'a = 3\n')
+    assert task.files('TASK-900') == ['src/infinexa/app/data.py'], 'this is what the two protect against'
+
+
+@pytest.mark.parametrize('held_by', ['the fixed floor', 'the merge base'])
+def test_what_was_pushed_counts_the_gate_whatever_the_new_tables_say(project, wide, monkeypatch, held_by):
+    gate(project, team=TEAM_OLD.replace("GATE = ('scripts/task.py',)", 'GATE = ()') if held_by == 'the fixed floor' else TEAM_OLD)
+    if held_by == 'the merge base':
+        monkeypatch.setattr(task, 'FLOOR', ())
+    first = ''.join(task.rules.git('rev-parse', 'HEAD')).strip()
+    change(project, TASK_OLD + '# x\n', 'scripts/task.py')
+    git(project, 'add', '.')
+    git(project, 'commit', '-qm', 'script only')
+    assert task.pushed(first).startswith('These commits did not pass the gate')

@@ -10,6 +10,7 @@ python scripts/task.py state                   what the task in work still needs
 python scripts/task.py check                   run all checks on the change as it is now
 python scripts/task.py done <ID> [--blocked]   take it out of the backlog, when checks and reviews passed. Then commit.
                                                --blocked accepts that a needed check could not run. The commit says so
+python scripts/task.py yes <ID> <what> <reason> the owner's yes for one weakening that `state` names. Only the lead writes it, never an agent
 python scripts/task.py pushed <commit>         fail when code since then did not pass the gate. Asked by GitHub
 python scripts/task.py hook                    the same for what is about to be pushed to main. Asked by Git
 python scripts/task.py verify                  fail when a line of the backlog is wrong. Part of scripts/check.py
@@ -21,6 +22,7 @@ A review is read from what Claude Code wrote down about the agent, so nobody can
 and its last word about the mark is a line of its own: “REVIEW <ID> <mark> pass”. This keeps an honest lead from mistakes. It is no protection against a forged record.
 """
 
+import ast
 import hashlib
 import io
 import json
@@ -45,10 +47,20 @@ ROW = re.compile(r'\| ((?:TASK|BUG)-\d{3,}) \| (\w+) \| (P[0-4]) \| ([^|]+?) \| 
 NOTES = ROOT / '.work/team/gate.json'
 # They tell about the work and are written after the checks. done looks at them once more.
 RECORDS = ('docs/progress/', 'docs/testing/', 'docs/sdlc/')
+# These two scripts are the gate. They never count as records, whatever a table says.
+FLOOR = ('scripts/team.py', 'scripts/task.py')
 # Lies among the records, and says what the development process may do by itself. So it counts like code.
 GOVERNED = 'docs/sdlc/ENGINEERING_REQUIREMENTS.md'
 # Files that need more than the usual tests: docs/testing/REGRESSION_MATRIX.md.
 LIVE = ('src/infinexa/engine/n8n/', 'src/infinexa/agent/server.py', 'src/infinexa/domain/capabilities.py')
+# The gate before judges the gate. These tables of the gate may only grow, and these exceptions only shrink, against the merge base.
+# Anything else needs the recorded yes of the owner (ADR-019).
+PROTECT = {
+    'scripts/team.py': ('SECURITY', 'VISIBLE', 'SPEED', 'GATE', 'INSTRUCTIONS', '_NEEDS_QUIET', '_PROGRAMS', '_WRITERS'),
+    'scripts/task.py': ('LIVE', 'PACKAGE', 'GOVERNED', 'PROTECT', 'EXEMPT'),
+}
+# What agents may do, and what is looked past: a longer list weakens the guard.
+EXEMPT = {'scripts/task.py': ('RECORDS',), 'scripts/team.py': ('_READS_GIT', '_BOTH_GIT', '_BEFORE', '_WITH_VALUE')}
 PACKAGE = ('packaging/', 'requirements/', 'src/infinexa/kernel/', 'src/infinexa/agent/process.py', 'src/infinexa/agent/guard.py', 'scripts/package.py')
 
 
@@ -222,13 +234,22 @@ def since() -> str:
     raise ValueError('Git cannot say what was changed.')
 
 
-def record(name: str) -> bool:
-    return name.startswith(RECORDS) and name != GOVERNED
+def guarded(before: str) -> set[str]:
+    """Files that never count as records: the gate and the instructions, as they are now and as they were at the merge base, and the two scripts
+    of the gate whatever any table says. So no table can first be shortened to make a file one."""
+    old = (in_commit(before, 'scripts/team.py') or b'').decode('utf-8', 'replace')
+    return {*FLOOR, *team.GATE, *team.INSTRUCTIONS, *team.strings(old, 'GATE'), *team.strings(old, 'INSTRUCTIONS')}
 
 
-def counted(names: set[str]) -> list[str]:
+def record(name: str, never: set[str] | None = None) -> bool:
+    """A file that only tells about the work, however wide RECORDS gets."""
+    return name.startswith(RECORDS) and name != GOVERNED and not any(rules.pattern(g).fullmatch(name) for g in (guarded(base()) if never is None else never))
+
+
+def counted(names: set[str], before: str = '') -> list[str]:
     """Records are looked at only when a task changed nothing else. The backlog changes with every task."""
-    return sorted(n for n in names if not record(n)) or sorted(names - {'docs/sdlc/BACKLOG.md'})
+    never = guarded(before or base())
+    return sorted(n for n in names if not record(n, never)) or sorted(names - {'docs/sdlc/BACKLOG.md'})
 
 
 def lying() -> dict[str, str]:
@@ -345,6 +366,52 @@ def check() -> bool:
     return good
 
 
+def literal(source: str, name: str) -> dict:
+    """A table of tables, as an earlier version of a file says it. Nothing is run."""
+    try:
+        for node in ast.parse(source).body:
+            if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == name for t in node.targets):
+                return ast.literal_eval(node.value)
+    except (SyntaxError, ValueError):
+        pass
+    return {}
+
+
+def weakened(names: list[str], before: str) -> list[str]:
+    """What the change takes from the gate, as the key of the owner's yes. The tables that judge are those of the merge base and of now together,
+    so a change cannot first remove what would have caught it."""
+    found = []
+    old_task = (in_commit(before, 'scripts/task.py') or b'').decode('utf-8', 'replace')
+    old_team = (in_commit(before, 'scripts/team.py') or b'').decode('utf-8', 'replace')
+    instructions = {*team.INSTRUCTIONS, *team.strings(old_team, 'INSTRUCTIONS')}
+    for name in names:
+        if any(rules.pattern(g).fullmatch(name) for g in instructions):
+            found.append(f'instruction:{name}')
+    for now_table, was_table, grows in ((PROTECT, literal(old_task, 'PROTECT'), True), (EXEMPT, literal(old_task, 'EXEMPT'), False)):
+        for name in {*now_table, *was_table}:
+            if name not in names or (old := in_commit(before, name)) is None:
+                continue
+            new = (ROOT / name).read_text(encoding='utf-8') if (ROOT / name).is_file() else ''
+            for t in sorted({*now_table.get(name, ()), *was_table.get(name, ())}):
+                then, now = team.strings(old.decode('utf-8', 'replace'), t), team.strings(new, t)
+                found += [f'{"removed" if grows else "added"}:{name}:{t}:{v}' for v in sorted(then - now if grows else now - then)]
+    return found
+
+
+def owner_said(task: str) -> dict[str, str]:
+    return parallel._load('owner-yes').get(task, {})
+
+
+def yes(task: str, what: str, reason: str) -> str:
+    if task not in [r[0] for r in rows()]:
+        raise ValueError(f'{task} is not in the backlog.')
+    if not reason.strip():
+        raise ValueError('The yes of the owner is kept with its reason.')
+    now = parallel._load('owner-yes')
+    parallel._save('owner-yes', now | {task: {**now.get(task, {}), what: cell(reason)}})
+    return f'The owner said yes to {what} for {task}.'
+
+
 def missing(task: str, accept: bool = False) -> list[str]:
     names = files(task)
     if not names:
@@ -352,8 +419,17 @@ def missing(task: str, accept: bool = False) -> list[str]:
     seen = mark_of(task, names, on_disk)
     said, now = reviews(task, seen, names), checked(seen)
     found = [f'{role} refused it ({agent})' for role, (result, agent) in said.items() if result == 'fail']
+    # The reviewers of the gate come from the merge base too, so a change cannot first remove who looks at it.
+    needed = team.reviewers(names)
+    if (old := in_commit(base(), 'scripts/team.py')) is not None:
+        needed |= {r: why for r, why in team.reviewers(names, team.tables_at(old.decode('utf-8', 'replace'))).items() if r not in needed}
     # What work costs that grows with the data is measured. The performance engineer is asked when the numbers are not enough.
-    found += [f'{r} has not looked at it' for r in (team.reviewers(names) or ['code-reviewer']) if r != 'performance-engineer' and r not in said]
+    found += [f'{r} has not looked at it' for r in (needed or ['code-reviewer']) if r != 'performance-engineer' and r not in said]
+    found += [
+        f'needs the yes of the owner, who records it: python scripts/task.py yes {task} "{w}" <reason>'
+        for w in weakened(names, base())
+        if w not in owner_said(task)
+    ]
     if not now['passed']:
         found.append('the checks have not passed: python scripts/task.py check')
     if not accept:
@@ -388,8 +464,9 @@ def pushed(base: str, commit: str = 'HEAD', known: str = '') -> str:
         changed = rules.git('diff', '--name-only', '--no-renames', '-z', base, commit)
     except subprocess.CalledProcessError:
         return f'Git does not know {base} here, so nobody can say what is new. Fetch first.'
-    names = counted({*changed})
-    if all(map(record, names)):
+    names = counted({*changed}, base)
+    never = guarded(base)
+    if all(record(n, never) for n in names):
         return ''
     told = re.findall(r'^Gate: (\S+) (\w{16})$', ''.join(rules.git('log', '--format=%B', f'{base}..{commit}')), re.M)
     if told and mark_of(told[0][0], names, partial(in_commit, commit)) == told[0][1] and known in ('', told[0][1]):
@@ -472,6 +549,8 @@ def main(args: list[str]) -> int:
                 return 0 if check() else 1
             case ['done', task, *more] if more in ([], ['--blocked']):
                 print(done(task, bool(more)))
+            case ['yes', task, what, *reason] if reason:
+                print(yes(task, what, ' '.join(reason)))
             case ['pushed', base]:
                 if why := pushed(base):
                     raise ValueError(why)
