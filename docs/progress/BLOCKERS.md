@@ -9,5 +9,6 @@
 | BLOCK-5 | Rust | Own desktop window with Tauri (TASK-201) | Install Rust, or stay with the window of the browser |
 | BLOCK-6 | A second computer, PostgreSQL | Several devices and central server (TASK-203, 204) | Name a computer and a database for tests |
 | BLOCK-7 | Publisher, website and support address of Infinexa | These details in `brand.json` | The owner names them, if there are any |
+| BLOCK-8 | The owner's yes to a download: Ollama and a small model, for the live check of a local model. Infinexa names file, source and size first | TASK-414: real proof that a local model can answer and make apps | Say yes when it asks, or say no and the task stays open |
 
 Nothing blocks the local part.
