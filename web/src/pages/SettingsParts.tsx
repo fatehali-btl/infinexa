@@ -12,6 +12,7 @@ import { ago, Ask, Loading, Soft, StateMark } from '../parts';
 import { ordered } from '../places';
 import { useData, useStudio } from '../studio';
 import { Remembered } from '../view/Remembered';
+import { LocalModel } from '../local/LocalModel';
 
 const useStyles = makeStyles({
   line: { display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap', minHeight: '44px', padding: '4px 0', boxSizing: 'border-box', '& > svg': { fontSize: tokens.fontSizeBase500, flexShrink: 0 }, ':not(:first-child)': { borderTop: `1px solid ${tokens.colorNeutralStroke2}` } },
@@ -72,6 +73,7 @@ export function Assistant() {
     <Section key={p.name} title={p.title} icon={BotRegular} actions={p.name === data.provider ? <Badge appearance="tint" color="brand">In use</Badge> : <Button disabled={!manage} aria-label={`Use ${p.title}`} onClick={() => (p.paid && !p.agreed ? setCost(p) : choose({ provider: p.name }))}>Use</Button>}>
       <StateMark group={p.ready ? 'good' : 'neutral'} text={p.text} />
       {p.name === data.provider && !!models?.length && <Field label="Model"><Select value={data.model} disabled={!manage} onChange={(_, d) => choose({ provider: p.name, model: d.value })}><option value="">Standard</option>{models.map((m) => <option key={m}>{m}</option>)}</Select></Field>}
+      {p.name === 'ollama' && <LocalModel />}
       {p.needs_key && manage && <form style={{ display: 'flex', gap: 8, alignItems: 'end', flexWrap: 'wrap' }} onSubmit={(e) => { e.preventDefault(); choose({ provider: data.provider === p.name || p.agreed ? p.name : data.provider, model: data.provider === p.name ? data.model : '', key: key[p.name] ?? '' }); setKey({}); }}>
         {p.agreed || data.provider === p.name ? <><Field label="API key"><Input type="password" autoComplete="off" value={key[p.name] ?? ''} onChange={(_, d) => setKey({ [p.name]: d.value })} /></Field><Button type="submit" disabled={!key[p.name]}>Save key</Button></> : <Soft>Choose Use to agree to its costs. Then you can enter a key.</Soft>}</form>}
     </Section>

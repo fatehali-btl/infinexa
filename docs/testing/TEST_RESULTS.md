@@ -27,6 +27,8 @@ Windows 11 (10.0.26300), 24 cores, 32 GB, Python 3.12.10, Node 24.15, Edge, n8n 
 
 ## Other checks
 
+TASK-411 (2026-12-30): Settings names the four states of Ollama (not installed, installed but not running, running without a model, ready) with plain steps, the official addresses and the size of each model. Tested with a simulated Ollama in `test_ollama_setup.py` (6 tests: each state, sizes, cloud models hidden, a non-local address, the route) and with the made-up answers of `localmodel.spec.ts` (4 states, light and dark, accessibility, Check again). Pictures: `.work/screenshots/interactions/local-model-*`. Simulated only; no real Ollama was installed or started, nothing was downloaded.
+
 TASK-388 (2026-12-30): `check.py all` passed with 1155 Python and 100 browser tests (tests 456 s, browser 673 s, the first recorded durations). Code, functional and security reviews by their agents; all three refused the
 first state and passed the repair. `parallel.py board` was run on the real tasks. The comparison of wall time in `report` is tried on test data only, since no task has been integrated with records yet.
 

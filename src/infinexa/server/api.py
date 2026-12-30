@@ -30,7 +30,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.types import Receive, Scope, Send
 
 from infinexa import __version__, brand
-from infinexa.ai.providers import Billing, ConsentNeeded, ProviderError
+from infinexa.ai.providers import Billing, ConsentNeeded, Ollama, ProviderError
 from infinexa.app import suggestions
 from infinexa.app.agent_client import AgentGone
 from infinexa.app.answers import Live
@@ -1095,6 +1095,23 @@ def create(host: Host) -> FastAPI:
                           'agreed': p.name in services.settings.get('paid_agreed'), 'streams': p.streams, 'needs_key': bool(p.key_name)})  # fmt: skip
         chosen = services.assistant.provider
         return {'providers': found, 'provider': chosen.name, 'model': services.settings.get('model')}
+
+    @app.get('/api/local-model')
+    def local_model(who: Member = view) -> dict:
+        """Where this person stands with a model on this computer (Ollama). Looking changes nothing and downloads nothing."""
+        found = services.assistant.providers.get('ollama')
+        if not isinstance(found, Ollama):
+            raise ValueError('This provider is not available.')
+        seen = found.setup()
+        return {
+            'state': seen.state,
+            'title': seen.title,
+            'steps': seen.steps,
+            'models': [{'name': n, 'size': b} for n, b in seen.models],
+            'download': seen.download,
+            'library': seen.library,
+            'problem': seen.problem,
+        }
 
     @app.get('/api/models/{name}')
     def models_of(name: str, who: Member = view) -> list[str]:

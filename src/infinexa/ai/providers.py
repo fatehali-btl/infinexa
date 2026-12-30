@@ -5,6 +5,7 @@ answers only after the user agreed to that.
 """
 
 import json
+import os
 import re
 import tempfile
 import threading
@@ -359,14 +360,69 @@ def tokens_of(*texts: str) -> int:
     return sum(max(len(t.encode()) // 3, len(t) // 4) + sum(c.isdigit() for c in t) + 8 for t in texts)
 
 
+OLLAMA_DOWNLOAD = 'https://ollama.com/download'
+OLLAMA_LIBRARY = 'https://ollama.com/library'
+
+
+def ollama_program() -> str:
+    """Where the program of Ollama is on this computer, or ''. Its own installer puts it in the folder of the user, outside the search path."""
+    if found := installed('ollama'):
+        return found
+    if base := os.environ.get('LOCALAPPDATA'):
+        own = Path(base, 'Programs', 'Ollama', 'ollama.exe')
+        if own.is_file():
+            return str(own)
+    return ''
+
+
+@dataclass(frozen=True)
+class LocalSetup:
+    """Where a person stands with Ollama, in four states: missing (not installed), stopped (installed, not running), empty (running, no model), ready."""
+
+    state: str
+    title: str
+    steps: list[str]
+    models: list[tuple[str, int]]  # Name and size in bytes of each model that is here.
+    download: str
+    library: str
+    problem: str = ''
+
+
+_STEPS = {
+    'missing': [
+        'Download Ollama from its own website. It is free and runs on this computer only.',
+        'Install it, then open it once.',
+        'Come back here and choose Check again.',
+    ],
+    'stopped': [
+        'Open Ollama from the Start menu. A small llama appears beside the clock when it runs.',
+        'If you start it from a terminal instead, type: ollama serve',
+        'Come back here and choose Check again.',
+    ],
+    'empty': [
+        'Choose a model in the Ollama library. A small one is enough to start, and it needs no graphics card. Its page says how big the download is.',
+        'Download it in the Ollama window, or type in a terminal: ollama pull and the name of the model.',
+        'Come back here and choose Check again.',
+    ],
+    'ready': ['Choose Use for Ollama, then pick a model.'],
+}
+_TITLES = {
+    'missing': 'Ollama is not installed',
+    'stopped': 'Ollama is installed but not running',
+    'empty': 'Ollama is running, but it has no model yet',
+    'ready': 'Ollama is ready',
+}
+
+
 class Ollama(_Http):
     """Models that run on this computer."""
 
     name, title, key_name = 'ollama', 'Ollama', ''
     billing = Billing.LOCAL
 
-    def __init__(self, address: Callable[[], str], largest: Callable[[], int] = lambda: OLLAMA_WINDOW):
+    def __init__(self, address: Callable[[], str], largest: Callable[[], int] = lambda: OLLAMA_WINDOW, program: Callable[[], str] = ollama_program):
         self._address = address
+        self._program = program
         # The most that this person lets a request use, in tokens. A larger window needs more memory.
         self._largest = largest
         self._limits: dict[tuple[str, str], int] = {}
@@ -422,16 +478,35 @@ class Ollama(_Http):
             return Ready(False, str(error))
         return Ready(True, f'{len(found)} models') if found else Ready(False, 'Download a model in Ollama first.')
 
-    def models(self) -> list[str]:
-        found: list[str] = []
+    def _tags(self) -> list[tuple[str, int]]:
+        """Name and size in bytes of each model that is here."""
+        found: list[tuple[str, int]] = []
         with self._errors():
             import httpx
 
             answer = httpx.get(self._place() + '/api/tags', timeout=5, trust_env=False, verify=certificates())
             answer.raise_for_status()
-            # Models whose name ends in cloud run on servers of Ollama and may cost money.
-            found += [m['name'] for m in answer.json()['models'] if not m['name'].endswith('cloud')]
+            for m in answer.json()['models']:
+                # Models whose name ends in cloud run on servers of Ollama and may cost money.
+                if not m['name'].endswith('cloud'):
+                    size = m.get('size')
+                    found.append((m['name'], size if isinstance(size, int) and not isinstance(size, bool) and size > 0 else 0))
         return sorted(found)
+
+    def models(self) -> list[str]:
+        return [name for name, _ in self._tags()]
+
+    def setup(self) -> LocalSetup:
+        """Which of the four states holds, with the plain next steps. It looks and downloads nothing."""
+        problem = ''
+        try:
+            found = self._tags()
+            state = 'ready' if found else 'empty'
+        except (ProviderError, ValueError, KeyError, TypeError, AttributeError) as error:
+            found, problem = [], str(error)
+            state = 'stopped' if self._program() else 'missing'
+        # What a person can do about a program that is there, or one that is not.
+        return LocalSetup(state, _TITLES[state], _STEPS[state], found, OLLAMA_DOWNLOAD, OLLAMA_LIBRARY, problem if state in ('missing', 'stopped') else '')
 
     def stream(self, system: str, turns: list[Turn], model: str, stop: Stop) -> Iterator[str]:
         if not model:
