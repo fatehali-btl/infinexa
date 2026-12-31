@@ -27,6 +27,8 @@ Windows 11 (10.0.26300), 24 cores, 32 GB, Python 3.12.10, Node 24.15, Edge, n8n 
 
 ## Other checks
 
+TASK-386 and TASK-387 (2026-12-31, one bundle): `check.py all` passed with 1660 Python and 110 browser tests in 452 s (tests 417, browser 441); before the change on main 393 s with 1615 tests, and 404 s with the earlier `check.py` on the same 1660 tests. Not faster, and nothing skipped: [CHECK_SPEED](CHECK_SPEED.md). The memory of each kind and the limits are in [RESOURCE_BUDGET](RESOURCE_BUDGET.md); 45 new tests in `test_budget.py` and `test_check_jobs.py`. Code, functional and security reviews passed at the fifth state; the first four were refused for larger limits, a record written by `unit`, a forged record, and a reserve that made the check slower.
+
 TASK-411 (2026-12-30): Settings names the four states of Ollama (not installed, installed but not running, running without a model, ready) with plain steps, the official addresses and the size of each model. Tested with a simulated Ollama in `test_ollama_setup.py` (6 tests: each state, sizes, cloud models hidden, a non-local address, the route) and with the made-up answers of `localmodel.spec.ts` (4 states, light and dark, accessibility, Check again). Pictures: `.work/screenshots/interactions/local-model-*`. Simulated only; no real Ollama was installed or started, nothing was downloaded.
 
 TASK-388 (2026-12-30): `check.py all` passed with 1155 Python and 100 browser tests (tests 456 s, browser 673 s, the first recorded durations). Code, functional and security reviews by their agents; all three refused the

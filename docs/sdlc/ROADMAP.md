@@ -44,10 +44,10 @@ A stage says what belongs together. Which task is next, the [backlog](BACKLOG.md
 
 | Milestone | Tasks |
 |---|---|
-| A Baseline and observability | TASK-387 |
+| A Baseline and observability | TASK-451 |
 | B Engineering memory | TASK-393 |
 | C Automatic improvement | TASK-394 |
-| D Adaptive orchestration | TASK-386, 395 |
+| D Adaptive orchestration | TASK-395 |
 | E Governance and validation | TASK-396 |
 | F Reusability: the developer kit, first after A | TASK-397, 406, 403 (border decided in ADR-019; the protections of the gate are in) |
 

@@ -28,6 +28,7 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import IO, TypedDict
 
+import budget
 import rules
 
 # Too large to install again for each task. A task never installs into them; tools keep small caches there.
@@ -35,9 +36,8 @@ LINKS = ('.venv', 'web/node_modules', '.runtime')
 BACKLOG = 'docs/sdlc/BACKLOG.md'
 # What Git ignores and a run makes again. Anything else that is ignored may exist only in the worktree.
 THROWAWAY = {'.work', '.venv', '.runtime', 'node_modules', 'build', 'dist', '__pycache__', '.pytest_cache', '.ruff_cache', '.coverage', 'screenshots'}
-MOST = 3
-# Full checks take turns (the lock “heavy”), so a task mostly waits for a model. This is what one needs besides.
-GB_EACH, CPUS_EACH, GB_FREE_DISK = 1.5, 4, 5
+# Full checks take turns (the lock “heavy”), so a task mostly waits for a model. The memory of each kind is in scripts/budget.py.
+GB_FREE_DISK = 5
 # All that a record can hold: these events, these numbers, and these names of checks and locks. Anything else is left out.
 EVENTS = {'claim', 'start', 'part', 'wait', 'check', 'done', 'integrate', 'block', 'release'}
 NUMBERS = {'seconds', 'passed', 'free_gb', 'files', 'main', 'bundle'}
@@ -265,14 +265,39 @@ def number(kind: str, at_least: int) -> int:
     return found
 
 
+def holding(gb: float) -> None:
+    """Said by the check that holds the lock heavy: the memory that its workers may take. 0 when it ends."""
+    # A record that cannot be written never ends a check.
+    with contextlib.suppress(OSError, ValueError):
+        _save('check', {'gb': gb})
+
+
+def checking() -> float:
+    """What a running full check holds. A lock that nobody holds means that a left record is stale and counts for nothing."""
+    try:
+        with locked('heavy', wait=False):
+            return 0.0
+    except ValueError:
+        # Whatever else stands in the file (damaged, forged, left by an older version) counts for nothing.
+        try:
+            found = _load('check')
+            value = found.get('gb', 0) if isinstance(found, dict) else 0
+        except (ValueError, RecursionError):
+            return 0.0
+        # The range test is exact for any integer and false for NaN and infinity, so no conversion can fail.
+        ok = isinstance(value, int | float) and not isinstance(value, bool) and 0 <= value <= budget.MOST_CHECK_GB
+        return float(value) if ok else 0.0
+
+
 def capacity() -> int:
-    """How many tasks this computer can work on at the same time without getting in the way of the person who works at it."""
-    most = min(MOST, max(1, (os.cpu_count() or 4) // CPUS_EACH))
+    """How many tasks this computer can work on at the same time without getting in the way of the person who works at it. The memory of a
+    running check is the room of the tests and counts as free here, so that a task develops while a full check runs."""
+    free = 99.0
     if sys.platform == 'win32':
         import win32api
 
-        most = min(most, max(1, int(win32api.GlobalMemoryStatusEx()['AvailPhys'] / 2**30 / GB_EACH)))
-    return most
+        free = win32api.GlobalMemoryStatusEx()['AvailPhys'] / 2**30
+    return budget.development_capacity(free, os.cpu_count() or 4, checking())
 
 
 def git(*args: str, at: Path | None = None, env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
