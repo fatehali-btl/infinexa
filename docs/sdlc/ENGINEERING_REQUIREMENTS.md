@@ -45,7 +45,7 @@ clean, check runner, generic skills and the rule format. It does not wait for th
 | Content | Rules of the product, roles, backlog | Each project |
 
 Measured by script on 2026-12-30 ([ADR-019](../decisions/ADR-019-developer-kit.md)): the ten engine scripts hold 2,759 lines with 47 mentions of the product and 205 fixed paths, 185 of them in five files; 31 of 49 rule files name the product. Infinexa is its first user, an empty outside
-project proves it, and nothing is published. It becomes *Forge* in [ADR-022](../decisions/ADR-022-ecosystem-foundation.md) (logical name only).
+project proves it, and nothing is published. It becomes the minimum core of *Forge* ([ADR-022](../decisions/ADR-022-ecosystem-foundation.md), [ADR-023](../decisions/ADR-023-forge-intelligence-platform.md); logical name only).
 
 ## Governance
 
@@ -122,7 +122,15 @@ contracts, and the direction of dependencies is enforced. It extends milestones 
 | REQ-417 | Reuse is asked before building: the radar and the direction check name what exists; the first capability is extracted behind a contract and used by two consumers | New | None | Radar, check at start, extraction | TASK-352, 402, 441, 448 |
 | REQ-418 | The checks run by themselves in the lifecycle: creation, start, review, done, integration, release, handover; rules chosen also by content; stalled work noticed | Partly | Hooks of `task.py`, `parallel.py`, skills | Integration, content selection, recovery | TASK-395, 398, 447 |
 | REQ-419 | Governance stays whole: a weakened gate is refused, the owner's yes is never written by an agent or a mechanism | Partly | Gate, mark, protections, and tests of weakening, of text from logs and pages, and of separate evidence (REQ-405) | Removing a check inside `modes()` or `scripts/check.py` needs no yes | TASK-450 |
-| REQ-420 | Foundation acceptance: criteria G1 to G20 and scenarios A to J run as one repeatable check, with the kind of evidence stated | New | None | The check and its report | TASK-449 |
+| REQ-420 | Foundation acceptance: criteria G1 to G20, scenarios A to J and the directive's scenarios 1 to 15 run as one repeatable check, with the kind of evidence stated; Partial, Blocked and Planned stay marked ([matrix](FOUNDATION_TRACEABILITY.md)) | New | None | The check and its report | TASK-449 |
+| REQ-421 | Product engineering profile: one versioned file per product that inherits common rules and roles by version, may strengthen and never weaken the floor; precedence, conflicts and migration defined; `devkit.toml` is its settings part ([ADR-023](../decisions/ADR-023-forge-intelligence-platform.md)) | New | ADR-019 floors | Format, loader, migration, onboarding of new and existing projects | TASK-455, 456 |
+| REQ-422 | Intelligence has its own public contract (observations in, proposals and lessons out, scoped store, promotion, rollback) and a second consumer other than Forge; knowledge keeps provenance and can be corrected, expire and be deleted | New | None | Contract and sample consumer | TASK-457, 445 |
+| REQ-423 | A change to the factory is judged by a trusted earlier version of its controls, so it cannot validate itself with what it changed | Partly | The gate reads its tables from the merge base | Kit, `check.py` and learning under the same baseline | TASK-458, 450 |
+| REQ-424 | Packages upgrade and roll back with one consumer on the previous version; installation is proved from built artifacts with no editable install, absolute path or private import | New | None | Versions, migration, clean-environment proof | TASK-459, 403 |
+| REQ-425 | Two products run in parallel in the resource budget with separate gate state, task numbers, evidence, permissions and knowledge | Partly | Worktrees, claims and budget for one product | A second product | TASK-460, 454 |
+| REQ-426 | Repository readiness, local only: the 15-point dossier, licence and dependency inventory, a dry run of a history copy and its rollback; nothing external is created, published or renamed, and any external repository is private and needs the owner's yes | New | None | Dossiers and dry run | TASK-461 |
+| REQ-427 | Technology behaviour comes from adapters or profile entries, never from the engine; another stack needs an adapter only | New | None | Adapter format and a second stack | TASK-462 |
+| REQ-428 | Enforcement is executable and covers logic, not only tables: the checks themselves are protected, boundaries test names and circles, and the traceability matrix cannot claim more than its evidence | Partly | `tests/test_task.py`, `test_architecture.py` | Protected `modes()`, boundary logic, traceability check | TASK-450, 444, 399, 463 |
 
 ### Criteria
 
@@ -143,7 +151,7 @@ Of the owner's directive of 2026-12-31. "Covered" names the existing task that a
 | G11 | An improvement without effect is rolled back | TASK-394 (covered) |
 | G12 | A repeated procedure improves an existing skill before a new one is made | TASK-446, 394 (covered) |
 | G13 | A skill has conditions, inputs, outputs, permissions, a failure path and a measure, and can be retired | TASK-446 |
-| G14 | Learning is open-ended and cannot change a gate, permission or review without the owner | TASK-439 (covered), 396 (covered) |
+| G14 | Learning is open-ended and cannot change a gate, permission or review without the owner | TASK-439 (covered), 396 (covered), 450 |
 | G15 | Something that exists is named before it is built | TASK-402, 441 (covered) |
 | G16 | One capability is extracted behind a contract, used by two consumers | TASK-448 |
 | G17 | Rules and roles are chosen also by the content of a change | TASK-398 (covered) |
@@ -162,7 +170,7 @@ Evidence kinds: **live** (real program or real model), **deterministic** (isolat
 | C | A capability is extracted and used by two consumers | Deterministic | TASK-448, 449 |
 | D | A repeated procedure improves a skill, validated by another role | Simulated (no model call) | TASK-446, 449 |
 | E | Two products keep their knowledge apart; a generic lesson is promoted | Deterministic | TASK-445, 449 |
-| F | A weakened gate is refused | Deterministic | TASK-396, 449 |
+| F | A weakened gate is refused | Deterministic | TASK-396, 450, 449 |
 | G | A fresh session finds rules, lessons and unfinished work | Deterministic | TASK-447, 449 |
 | H | One real Infinexa task goes through the foundation | Live | TASK-449 |
 | I | An unexpected problem is recovered | Simulated | TASK-395, 449 |
@@ -175,12 +183,15 @@ Publishing, a name check, registries and a second computer stay **blocked** and 
 | Phase | What | Tasks |
 |---|---|---|
 | 0 Checkpoint | What is in flight lands; the charter; the principle of ADR-021 | TASK-396, 386, 387, 442, 439 |
-| 1 Boundaries | Settings, border test, ratchet, contract test, what is public | TASK-397, 444, 399, 400, 352 |
-| 2 Forge, minimum core | Format apart, outside proof, memory | TASK-406, 403, 393 |
-| 3 Intelligence | Scopes, skills, improvement, direction check, radar, selection, recovery, first extraction | TASK-445, 446, 394, 402, 441, 398, 395, 448 |
+| 1 Boundaries | Protected checks, selection by dependency, settings, border test, ratchet, contract test, what is public | TASK-450, 454, 397, 444, 399, 400, 352 |
+| 2 Forge, minimum core | Format apart, outside proof, memory, the trusted baseline that guards later self-improvement | TASK-406, 403, 393, 458 |
+| 3 Intelligence | Scopes, skills, improvement, direction check, radar, selection, recovery, first extraction, profile, boundary, adapters | TASK-445, 446, 394, 402, 441, 398, 395, 448, 454, 455, 456, 457, 462 |
 | 4 Enforcement | The checks in the lifecycle | TASK-447 |
-| 5 Acceptance | One repeatable check and the owner's report | TASK-449 |
+| 5 Repository readiness (local only) | Upgrade and rollback, two products, dossiers and a dry run of the history copy; nothing external | TASK-459, 460, 461, 463 |
+| 6 Acceptance | One repeatable check and the owner's report; any external repository only after it and with the owner's yes | TASK-449 |
 | (owner, on paper, any time) | Names and migration | TASK-443 |
-| 6 Product roadmap | Resumes, with TASK-431 sharing capacity | After TASK-449 |
+| 7 Product roadmap | Resumes when TASK-449 has passed with every row marked with its evidence kind, with TASK-431 sharing capacity | After TASK-449 |
+
+The roadmap resumes only when G1 to G20, scenarios A to J and 1 to 15 have all been run and passed, except rows named Blocked because they need the owner or another computer, each marked with its evidence kind; Planned rows do not qualify.
 
 Until TASK-449 only security, data-integrity and BUG repairs and tasks already in work go on besides this order. Decision of the owner, [ADR-022](../decisions/ADR-022-ecosystem-foundation.md).

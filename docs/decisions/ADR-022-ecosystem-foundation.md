@@ -1,5 +1,7 @@
 # ADR-022: One ecosystem, common engineering and product apart
 
+**Amended by [ADR-023](ADR-023-forge-intelligence-platform.md)** (2026-12-31): Forge and Intelligence are separate responsibilities (point 2 below), the repository strategy is hybrid with a dossier per extraction (point 4), and the move of `kit/` still waits until after TASK-449 but is preceded by local readiness proof and needs the owner's yes. The text below stays as decided.
+
 2026-12-31. Decided by the owner on 2026-12-31 as the highest priority: Infinexa is the first product of a planned family of technology that the owner calls EHTA. Before ordinary feature work goes on, common engineering is separated from the product,
 learning and memory become reusable, reusable capabilities are extracted, and the direction of dependencies is enforced ([milestone G](../sdlc/ENGINEERING_REQUIREMENTS.md#milestone-g-ecosystem-foundation)).
 It builds on [ADR-017](ADR-017-hub-and-platform.md) (what is public), [ADR-019](ADR-019-developer-kit.md) (the developer kit) and [ADR-020](ADR-020-ai-understands-code-validates.md), and keeps [ADR-016](ADR-016-gates.md) as it is.

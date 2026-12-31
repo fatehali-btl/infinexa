@@ -1,5 +1,7 @@
 # ADR-019: The development process is the first separate package, the developer kit
 
+**Amended by [ADR-023](ADR-023-forge-intelligence-platform.md)** (2026-12-31): the kit is the minimum core of Forge, not all of it; `devkit.toml` is the settings part of a versioned product profile; the outside proof (point 7) installs a built artifact, not the local folder. The text below stays as decided.
+
 2026-12-30. Asked for by the owner: the whole development process, not only quiet runs, parallel work and the task gate, becomes the first package that is apart from Infinexa
 ([requirement](../sdlc/ENGINEERING_REQUIREMENTS.md#developer-kit), REQ-406 and REQ-409). This decision draws the border and the inventory. **Nothing is extracted, moved or published by it.**
 TASK-408 (the protections of the gate that the move needs), TASK-397 (settings), TASK-406 (rule format, roles, skills apart) and TASK-403 (package and outside proof) do that.
