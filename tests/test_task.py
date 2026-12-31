@@ -504,3 +504,118 @@ def test_what_was_pushed_counts_the_gate_whatever_the_new_tables_say(project, wi
     git(project, 'add', '.')
     git(project, 'commit', '-qm', 'script only')
     assert task.pushed(first).startswith('These commits did not pass the gate')
+
+
+def bundled(project, *paths):
+    """TASK-900 in work with its paths, and two more open tasks. The ids of the new ones are returned."""
+    task.main(['start', 'TASK-900', 'src/infinexa/app'])
+    return [task.add('change', 'P2', f'Related {n}', 'It works') for n in range(2)]
+
+
+def test_related_tasks_share_one_mark_one_check_and_one_review_round(project, checks, capsys):
+    one, two = bundled(project)
+    assert task.main(['bundle', one, 'src/infinexa/app/b.py']) == 0
+    assert task.main(['bundle', two, 'src/infinexa/app']) == 0
+    change(project)
+    change(project, 'b = 1\n', 'src/infinexa/app/b.py')
+    key = 'TASK-900+' + one + '+' + two
+    assert task.key_of(two) == key == '+'.join(sorted(task.members_of('TASK-900')))
+    seen = task.mark_of(key, task.files('TASK-900'), task.on_disk)
+    for role in ('code-reviewer', 'functional-qa'):
+        agent(project, role, f'REVIEW {key} {seen} pass')
+    assert task.main(['check']) == 0
+    assert checks['modes'] == [['all']], 'one check for the whole bundle'
+    capsys.readouterr()
+    for member in ('TASK-900', one, two):
+        assert task.main(['done', member]) == 0
+        assert f'Gate: {key} {seen}' in capsys.readouterr().out
+    assert [r[0] for r in task.rows()] == ['TASK-800']
+    assert len([e for e in task.parallel.events() if e['event'] == 'check']) == 1
+    assert next(e for e in task.parallel.events() if e['event'] == 'check')['bundle'] == 3
+
+
+def test_a_review_of_one_task_does_not_count_for_the_bundle(project, checks):
+    (one,) = bundled(project)[:1]
+    task.main(['bundle', one, 'src/infinexa/app/b.py'])
+    change(project)
+    task.main(['check'])
+    for role in ('code-reviewer', 'functional-qa'):
+        agent(project, role, f'REVIEW TASK-900 {task.mark_of("TASK-900", task.files("TASK-900"), task.on_disk)} pass')
+    assert task.main(['done', 'TASK-900']) == 1
+
+
+def test_a_change_after_the_bundle_was_reviewed_closes_it_for_all(project, checks):
+    (one,) = bundled(project)[:1]
+    task.main(['bundle', one, 'src/infinexa/app/b.py'])
+    change(project)
+    key = task.key_of(one)
+    for role in ('code-reviewer', 'functional-qa'):
+        agent(project, role, f'REVIEW {key} {task.mark_of(key, task.files("TASK-900"), task.on_disk)} pass')
+    task.main(['check'])
+    change(project, 'b = 2\n', 'src/infinexa/app/b.py')
+    assert task.main(['done', one]) == 1
+
+
+def test_a_bundle_is_refused_above_three_without_a_common_area_or_for_a_task_that_is_not_free(project, checks):
+    one, two = bundled(project)
+    three = task.add('change', 'P2', 'Related 3', 'It works')
+    with pytest.raises(ValueError, match='shares no area'):
+        task.join(one, ['web/src/App.tsx'])
+    with pytest.raises(ValueError, match='Name the files'):
+        task.join(one, [])
+    with pytest.raises(ValueError, match='not free'):
+        task.join('TASK-800', ['src/infinexa/app/x.py'])
+    task.join(one, ['src/infinexa/app/b.py'])
+    with pytest.raises(ValueError, match='already'):
+        task.join(one, ['src/infinexa/app/b.py'])
+    task.join(two, ['src/infinexa/app/c.py'])
+    with pytest.raises(ValueError, match='3 tasks at most'):
+        task.join(three, ['src/infinexa/app/d.py'])
+
+
+def test_a_bundle_needs_a_task_in_work_and_a_new_start_ends_an_old_bundle(project, checks):
+    with pytest.raises(ValueError, match='One task has to be in work'):
+        task.join('TASK-900', ['src/infinexa/app/b.py'])
+    one, _ = bundled(project)
+    task.join(one, ['src/infinexa/app/b.py'])
+    task.mark('TASK-900', '')
+    task.mark(one, '')
+    task.main(['start', 'TASK-800'])
+    assert task.bundle() == {} and task.key_of('TASK-800') == 'TASK-800'
+
+
+def test_a_task_outside_the_bundle_cannot_ride_on_its_gate_line(project, checks):
+    (one,) = bundled(project)[:1]
+    task.join(one, ['src/infinexa/app/b.py'])
+    change(project)
+    key = task.key_of(one)
+    seen = task.mark_of(key, task.files('TASK-900'), task.on_disk)
+    git(project, 'add', '.')
+    git(project, 'commit', '-qm', f'x\n\nGate: {key} {seen}')
+    base = task.rules.git('rev-parse', 'HEAD~1')[0].strip()
+    assert task.pushed(base) == ''
+    git(project, 'commit', '-q', '--amend', '-m', f'x\n\nGate: TASK-900 {seen}')
+    assert 'did not pass the gate' in task.pushed(base)
+    change(project, 'c = 1\n', 'src/infinexa/app/c.py')
+    git(project, 'add', '.')
+    git(project, 'commit', '-qm', f'other\n\nGate: {key} {seen}')
+    assert 'did not pass the gate' in task.pushed(base), 'a file of a task outside the bundle changes the mark'
+
+
+def test_a_yes_of_the_owner_does_not_cover_a_task_that_joins_the_bundle_later(project, checks):
+    change(project, 'Rules\n', 'AGENTS.md')
+    git(project, 'add', '.')
+    git(project, 'commit', '-qm', 'rules')
+    task.main(['start', 'TASK-900', 'AGENTS.md'])
+    change(project, 'Fewer rules\n', 'AGENTS.md')
+    assert task.main(['yes', 'TASK-900', 'instruction:AGENTS.md', 'Only for the first']) == 0
+    assert not any('instruction:AGENTS.md' in m for m in task.missing('TASK-900'))
+    (one,) = bundled_more(project)
+    task.join(one, ['AGENTS.md'])
+    assert any('instruction:AGENTS.md' in m for m in task.missing('TASK-900')), 'the bundle is another key'
+    assert task.main(['yes', 'TASK-900', 'instruction:AGENTS.md', 'For the bundle']) == 0
+    assert not any('instruction:AGENTS.md' in m for m in task.missing(one))
+
+
+def bundled_more(project):
+    return [task.add('change', 'P2', 'Related more', 'It works')]

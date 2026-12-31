@@ -30,6 +30,19 @@ Independent tasks are built side by side, so that nothing waits without need, an
 
 - The scripts note events and durations in `.git/infinexa/events.jsonl`: numbers and names from a fixed list only, never a text, path or secret. No AI is asked to watch ([engineering requirements](../sdlc/ENGINEERING_REQUIREMENTS.md)).
 
+## Bundle of related tasks
+
+Check and review waiting is most of a task's time (a full check takes 10 to 15 minutes, the lock `heavy` makes tasks wait, and each task goes through three or four review rounds). Related tasks of one area therefore run as a bundle in one worktree and session.
+
+- Read from `task.py`, `parallel.py` and `team.py`: the gate keeps one mark per task (`mark_of(ID, files)`), reviews say `REVIEW <ID> <mark> pass`, the commit says `Gate: <ID> <mark>`, and `pushed` only recomputes that mark over all files that are not on main. A claim is one task and its paths in one worktree. So a bundle needs no new gate: its key is `ID+ID` (sorted), and the mark is taken over the files of the whole bundle with that key.
+- Start the lead as usual with its paths. `task.py bundle <ID> <paths>` takes another open, free task into it, up to three in all. It is refused for a fourth task, for a task that is not open, held elsewhere or waits (“After”), without paths, and when no path of the task shares an area with the bundle (area: the folder two levels in `docs`, three in `src` and `web`, else the first folder). The member gets its claim in the same worktree and its line goes to “In work”.
+- Form the bundle before the reviews: a task that joins later changes the key and with it the mark, so reviews and check come again. Reviewers say `REVIEW <ID>+<ID> <mark> pass`. One check runs for the whole bundle (`task.py check`), one review round of the three or more roles that the files need.
+- `task.py done <ID>` is called for each task. Each leaves the backlog on its own and prints its own commit lines, all with the key of the bundle. Each task keeps its ID, its line of the backlog and its own commit (the commit holds the files of that task). The owner's yes, where `state` asks for it, is recorded with `task.py yes <lead>` and kept under the key of the bundle: a yes given before another task joined does not cover it. A task that is blocked while in a bundle keeps the bundle from integrating: finish or release it (`start` of a new task ends a bundle that has nothing in work) first.
+- A task outside the bundle cannot ride on its mark: the mark covers the key and every file not on main, so a commit with another ID or one more file of another task gives another mark and `pushed` refuses it.
+- `parallel.py integrate <ID>` (any member) takes the whole bundle with one rebase, one check where main moved and one push, and refuses while a member is still in the backlog. When it fails, all members are in work again.
+- The bundle counts once for the number of tasks at the same time, because it holds one worktree. The check events note its size, and `parallel.py report` sets the check time of bundles against the median of separate tasks.
+- A bundle is for related work, not for independent tasks that merely wait: those run in worktrees of their own.
+
 ## Recommended
 
 - Choose tasks whose files lie in different parts: one in `domain` and `app`, one in `web`, one in `scripts` or documents.

@@ -6,6 +6,7 @@ python scripts/task.py start <ID> [path …]    begin it. One at a time in a wor
 python scripts/task.py ready                   open tasks that nobody holds and that wait for nothing
 python scripts/task.py adopt <ID> <file> …     also count a file that lay there before “start”. It can only add to the review
 python scripts/task.py block <ID> <reason>     put it aside: something is missing, or three tries did not help
+python scripts/task.py bundle <ID> <path …>    take a related task into the bundle of the task in work: up to three, one area, one check, one review round
 python scripts/task.py state                   what the task in work still needs, and the mark that its reviewers write
 python scripts/task.py check                   run all checks on the change as it is now
 python scripts/task.py done <ID> [--blocked]   take it out of the backlog, when checks and reviews passed. Then commit.
@@ -17,6 +18,7 @@ python scripts/task.py verify                  fail when a line of the backlog i
 python scripts/task.py merge-backlog O A B     join two backlogs for Git. scripts/parallel.py sets it up
 
 The mark stands for one task and exactly these files. What lay there unfinished at “start” belongs to somebody else and is left out while nobody touches it. Who changes one afterwards needs reviews and checks again, so review first and check last.
+A bundle has one mark over the files of all its tasks, written with the key “ID+ID” instead of one ID. Each task keeps its ID, its line of the backlog and its commit.
 Several tasks run at the same time in worktrees of their own: scripts/parallel.py.
 A review is read from what Claude Code wrote down about the agent, so nobody can enter one: the agent has the role, wrote none of the files,
 and its last word about the mark is a line of its own: “REVIEW <ID> <mark> pass”. This keeps an honest lead from mistakes. It is no protection against a forged record.
@@ -45,6 +47,8 @@ ROOT = rules.ROOT
 KINDS = ('feature', 'change', 'fault', 'ui', 'upkeep')
 ROW = re.compile(r'\| ((?:TASK|BUG)-\d{3,}) \| (\w+) \| (P[0-4]) \| ([^|]+?) \| ([^|]+?) \| ([^|]+?) \|')
 NOTES = ROOT / '.work/team/gate.json'
+# Related tasks of one area that share one check and one review round (docs/engineering/48-parallel-work.md).
+BUNDLE = 3
 # They tell about the work and are written after the checks. done looks at them once more.
 RECORDS = ('docs/progress/', 'docs/testing/', 'docs/sdlc/')
 # These two scripts are the gate. They never count as records, whatever a table says.
@@ -212,13 +216,15 @@ def verify(ending: str = '') -> list[str]:
 
 def reopen(task: str, onto: str) -> None:
     """The commits since onto become changes again and the task is in work, so that exactly this is reviewed and checked."""
-    was = next((m for line in (in_commit(onto, 'docs/sdlc/BACKLOG.md') or b'').decode().splitlines() if (m := ROW.fullmatch(line)) and m[1] == task), None)
+    lines = (in_commit(onto, 'docs/sdlc/BACKLOG.md') or b'').decode().splitlines()
+    was = [m for t in members_of(task) for line in lines if (m := ROW.fullmatch(line)) and m[1] == t]
     if done := parallel.git('reset', '--soft', onto).returncode:
         raise ValueError(f'Git could not take the commits back ({done}).')
     # What passed before did not pass on what is here now.
     keep('checks', {})
-    if was and task not in [r[0] for r in rows()]:
-        write([*rows(), [*was.groups()[:5], 'In work']])
+    now = [r[0] for r in rows()]
+    if back := [m for m in was if m[1] not in now]:
+        write([*rows(), *[[*m.groups()[:5], 'In work'] for m in back]])
 
 
 # The gate before a commit.
@@ -282,7 +288,7 @@ def kept(what: str) -> Any:
 
 
 def keep(what: str, value: object) -> None:
-    now = {name: kept(name) for name in ('before', 'checks', 'done')}
+    now = {name: kept(name) for name in ('before', 'checks', 'done', 'bundle')}
     NOTES.parent.mkdir(parents=True, exist_ok=True)
     NOTES.write_text(json.dumps(now | {what: value}, indent=1), encoding='utf-8')
 
@@ -306,8 +312,63 @@ def in_commit(commit: str, name: str) -> bytes | None:
     return done.stdout if done.returncode == 0 else None
 
 
+def bundle() -> dict:
+    """The tasks that share one mark: {'lead': ID, 'members': [IDs]}, or nothing."""
+    found = kept('bundle')
+    return found if isinstance(found, dict) and found.get('members') else {}
+
+
+def members_of(task: str) -> list[str]:
+    now = bundle()
+    return list(now['members']) if task in now.get('members', []) else [task]
+
+
+def key_of(task: str) -> str:
+    """What mark, reviews and the line “Gate:” carry. The key of a bundle names all its tasks, so no other task can ride on its mark."""
+    return '+'.join(sorted(members_of(task)))
+
+
+def anchor(task: str) -> str:
+    """The task whose start counts for the files: the lead of a bundle."""
+    return bundle()['lead'] if len(members_of(task)) > 1 else task
+
+
+def area(path: str) -> str:
+    parts = path.replace('\\', '/').casefold().split('/')
+    return '/'.join(parts[: 3 if parts[0] in ('src', 'web') else 2 if parts[0] == 'docs' else 1])
+
+
+def shares(one: list[str], other: list[str]) -> bool:
+    return any(a == b or a.startswith(b + '/') or b.startswith(a + '/') for a in map(area, one) for b in map(area, other))
+
+
+def join(task: str, paths: list[str]) -> str:
+    """Take a related task into the bundle of the task in work. It refuses a fourth, a task of no common area, and one that is not free."""
+    lead = bundle().get('lead') or working()
+    members = members_of(lead)
+    if task in members:
+        raise ValueError(f'{task} is in the bundle already.')
+    if len(members) >= BUNDLE:
+        raise ValueError(f'A bundle holds {BUNDLE} tasks at most, and {", ".join(members)} are in it.')
+    if task not in [r[0] for r in ready(rows(), parallel.held_elsewhere())]:
+        raise ValueError(f'{task} is not free: it has to be open, held by nobody and wait for nothing.')
+    if not paths:
+        raise ValueError('Name the files or folders the task will change. Without them nobody can say that it shares an area.')
+    paths = [parallel.spelled(p) for p in paths]
+    claimed = parallel.claims()
+    if not shares([p for m in members for p in claimed.get(m, {}).get('paths', [])], paths):
+        raise ValueError(f'{task} shares no area with {", ".join(members)}. Tasks of different areas run in worktrees of their own.')
+    parallel.claim(task, paths)
+    mark(task, 'In work')
+    parallel.note(task, 'start')
+    keep('bundle', {'lead': lead, 'members': [*members, task]})
+    return f'{task} is in the bundle of {lead}. Reviews and the check count for all of {", ".join([*members, task])} from now: review first, check last.'
+
+
 def working() -> str:
     found = [r[0] for r in rows() if r[5] == 'In work']
+    if found and (now := bundle()) and set(found) <= set(now['members']):
+        return now['lead']
     if len(found) != 1:
         raise ValueError(f'One task has to be in work, not {len(found)}. python scripts/task.py start <ID>')
     return found[0]
@@ -323,7 +384,7 @@ def reviews(task: str, seen: str, names: list[str]) -> dict[str, tuple[str, str]
         if said and not {*map(normcase, agent.wrote)} & {*map(normcase, names)} and (agent.role not in found or found[agent.role][0] < said[-1][0]):
             # Its last word counts, and whatever is not clearly a pass is none.
             at, text = said[-1]
-            good = re.search(rf'^[*`]*REVIEW {task} {seen} pass[*`]*\Z', text, re.M)
+            good = re.search(rf'^[*`]*REVIEW {re.escape(task)} {seen} pass[*`]*\Z', text, re.M)
             found[agent.role] = (at, 'pass' if good else 'fail', agent.name)
     return {role: (result, name) for role, (_, result, name) in found.items()}
 
@@ -354,13 +415,13 @@ def modes(names: list[str]) -> tuple[list[list[str]], list[str]]:
 
 def check() -> bool:
     task = working()
-    names, on = files(task), base()
-    seen = mark_of(task, names, on_disk)
+    names, on, key = files(task), base(), key_of(task)
+    seen = mark_of(key, names, on_disk)
     runs, blocked = modes(names)
     begun = time.monotonic()
     good = all(subprocess.run([sys.executable, 'scripts/check.py', *mode], cwd=ROOT).returncode == 0 for mode in runs)
-    parallel.note(task, 'check', passed=good, seconds=round(time.monotonic() - begun, 1))
-    if mark_of(task, files(task), on_disk) != seen:
+    parallel.note(task, 'check', passed=good, seconds=round(time.monotonic() - begun, 1), bundle=len(members_of(task)))
+    if mark_of(key, files(task), on_disk) != seen:
         raise ValueError('Files changed while the checks ran, so the result counts for nothing. Run them again.')
     keep('checks', {'mark': seen, 'passed': good, 'blocked': blocked, 'on': on})
     return good
@@ -399,25 +460,27 @@ def weakened(names: list[str], before: str) -> list[str]:
 
 
 def owner_said(task: str) -> dict[str, str]:
-    return parallel._load('owner-yes').get(task, {})
+    # Under the key of the bundle: a task that joins later needs a yes of its own.
+    return parallel._load('owner-yes').get(key_of(task), {})
 
 
 def yes(task: str, what: str, reason: str) -> str:
-    if task not in [r[0] for r in rows()]:
+    if task not in [r[0] for r in rows()] and task not in bundle().get('members', []):
         raise ValueError(f'{task} is not in the backlog.')
     if not reason.strip():
         raise ValueError('The yes of the owner is kept with its reason.')
-    now = parallel._load('owner-yes')
-    parallel._save('owner-yes', now | {task: {**now.get(task, {}), what: cell(reason)}})
+    now, key = parallel._load('owner-yes'), key_of(task)
+    parallel._save('owner-yes', now | {key: {**now.get(key, {}), what: cell(reason)}})
     return f'The owner said yes to {what} for {task}.'
 
 
 def missing(task: str, accept: bool = False) -> list[str]:
-    names = files(task)
+    lead, key = anchor(task), key_of(task)
+    names = files(lead)
     if not names:
         return ['nothing was changed']
-    seen = mark_of(task, names, on_disk)
-    said, now = reviews(task, seen, names), checked(seen)
+    seen = mark_of(key, names, on_disk)
+    said, now = reviews(key, seen, names), checked(seen)
     found = [f'{role} refused it ({agent})' for role, (result, agent) in said.items() if result == 'fail']
     # The reviewers of the gate come from the merge base too, so a change cannot first remove who looks at it.
     needed = team.reviewers(names)
@@ -426,9 +489,9 @@ def missing(task: str, accept: bool = False) -> list[str]:
     # What work costs that grows with the data is measured. The performance engineer is asked when the numbers are not enough.
     found += [f'{r} has not looked at it' for r in (needed or ['code-reviewer']) if r != 'performance-engineer' and r not in said]
     found += [
-        f'needs the yes of the owner, who records it: python scripts/task.py yes {task} "{w}" <reason>'
+        f'needs the yes of the owner, who records it: python scripts/task.py yes {lead} "{w}" <reason>'
         for w in weakened(names, base())
-        if w not in owner_said(task)
+        if w not in owner_said(lead)
     ]
     if not now['passed']:
         found.append('the checks have not passed: python scripts/task.py check')
@@ -438,13 +501,14 @@ def missing(task: str, accept: bool = False) -> list[str]:
 
 
 def done(task: str, accept: bool) -> str:
-    if working() != task:
+    working()
+    if task not in [r[0] for r in rows() if r[5] == 'In work']:
         raise ValueError(f'{task} is not in work.')
     if found := missing(task, accept):
         raise ValueError('Not yet:\n' + '\n'.join(found))
-    names = files(task)
-    seen = mark_of(task, names, on_disk)
-    who = ', '.join(f'{role} ({agent})' for role, (_, agent) in sorted(reviews(task, seen, names).items()))
+    names, key = files(anchor(task)), key_of(task)
+    seen = mark_of(key, names, on_disk)
+    who = ', '.join(f'{role} ({agent})' for role, (_, agent) in sorted(reviews(key, seen, names).items()))
     mark(task, '')
     keep('done', seen)
     parallel.note(task, 'done', files=len(names), main=parallel.in_main())
@@ -452,7 +516,7 @@ def done(task: str, accept: bool) -> str:
     if parallel.in_main():
         parallel.release(task)
     blocked = checked(seen)['blocked']
-    return f'Commit with {task} in the first line and these at the end, then push:\nGate: {task} {seen}\nReviewed-by: {who}' + (
+    return f'Commit with {task} in the first line and these at the end, then push:\nGate: {key} {seen}\nReviewed-by: {who}' + (
         f'\nNot-verified: {", ".join(blocked)}' if blocked else ''
     )
 
@@ -490,7 +554,7 @@ def hook(lines: Iterable[str]) -> str:
 def state() -> str:
     task = working()
     names = files(task)
-    lines = [here(), f'{task}, mark {mark_of(task, names, on_disk)}, {len(names)} files']
+    lines = [here(), f'{key_of(task)}, mark {mark_of(key_of(task), names, on_disk)}, {len(names)} files']
     if left := counted(others(task)):
         lines.append(f'Left out, because it lay there before: {", ".join(left)}')
     return '\n'.join(lines + [f'- {m}' for m in missing(task)])
@@ -510,6 +574,8 @@ def main(args: list[str]) -> int:
                     raise ValueError(f'{other[0]} is in work here. Finish it or block it, or take a worktree of its own.')
                 if task not in [r[0] for r in rows()]:
                     raise ValueError(f'{task} is not in the backlog.')
+                if bundle() and not {r[0] for r in rows() if r[5] == 'In work'} & set(bundle()['members']):
+                    keep('bundle', {})
                 parallel.claim(task, paths)
                 if not paths and not parallel.claims()[task]['paths']:
                     print('No paths were given, so no file is kept from other tasks.')
@@ -517,6 +583,8 @@ def main(args: list[str]) -> int:
                 parallel.note(task, 'start')
                 # What the task itself left when it was put aside is still its own. Tasks that are finished are forgotten.
                 keep('before', {r[0]: kept('before').get(r[0], {}) for r in rows() if r[0] in kept('before')} | {task: kept('before').get(task, lying())})
+            case ['bundle', task, *paths]:
+                print(join(task, paths))
             case ['block', task, *reason] if reason:
                 held = parallel.claims().get(task)
                 if held and held['where'] != str(ROOT) and parallel.live(held):

@@ -128,3 +128,16 @@ def test_of_a_record_of_an_agent_only_ids_and_time_at_work_are_kept(tmp_path):
     found = usage.read(path)
     assert found.about == {'TASK-001', MARK, 'a' * 16}
     assert found.busy == 120
+
+
+def test_the_report_sets_the_check_of_a_bundle_against_separate_tasks(shared):
+    import metrics
+
+    assert 'none has been checked yet' in metrics.report()
+    parallel.note('TASK-001', 'check', seconds=600, passed=True, bundle=3)
+    assert 'No separate task has a check time' in metrics.report()
+    parallel.note('TASK-002', 'check', seconds=300, passed=True)
+    parallel.note('TASK-004', 'check', seconds=900, passed=True, bundle=1)
+    text = metrics.report()
+    assert 'Bundles: 1 check runs for 3 tasks took 10.0 min; one check run of a separate task takes 10.0 min' in text
+    assert 'so 3 separate tasks about 30.0 min' in text

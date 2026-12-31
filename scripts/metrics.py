@@ -42,7 +42,7 @@ def _agents() -> list[usage.Agent]:
 
 def _verdicts(agent: usage.Agent, task: str) -> list[tuple[str, str]]:
     """The mark and the word of each answer that ends as a review of the task."""
-    found = (re.search(rf'^[*`]*REVIEW {task} (\w{{16}}) (pass|fail)[*`]*\Z', text, re.M) for _, text in agent.answers)
+    found = (re.search(rf'^[*`]*REVIEW {re.escape(task)} (\w{{16}}) (pass|fail)[*`]*\Z', text, re.M) for _, text in agent.answers)
     return [(m[1], m[2]) for m in found if m]
 
 
@@ -58,9 +58,11 @@ def _of(agents: list[usage.Agent], task: str) -> list[usage.Agent]:
 
 def reviews(task: str, state: str, agents: list[usage.Agent], now: float) -> str:
     """Who passed, refused, is at work or is still to be asked. state is what task.py state says in the worktree of the task."""
-    mark = re.search(rf'^{task}, mark (\w{{16}}),', state, re.M)
-    if not mark:
+    mark = re.search(r'^((?:TASK|BUG)-\d{3,}(?:\+(?:TASK|BUG)-\d{3,})*), mark (\w{16}),', state, re.M)
+    if not mark or task not in mark[1].split('+'):
         return ''
+    # A bundle is reviewed under the key of all its tasks.
+    task, mark = mark[1], ('', mark[2])
     queued = re.findall(r'^- ([\w-]+) has not looked at it$', state, re.M)
     refused = re.findall(r'^- ([\w-]+) refused it', state, re.M)
     passed = sorted({a.role for a in agents if a.role and (mark[1], 'pass') in _verdicts(a, task)} - {*queued, *refused})
@@ -168,6 +170,22 @@ def spans(events: list[dict]) -> dict[str, list[tuple[float, float]]]:
     return {task: times for task, times in held.items() if task in finished}
 
 
+def bundled(events: list[dict]) -> str:
+    """The time of the checks of bundles against what the same number of separate tasks took."""
+    runs = [e for e in events if e['event'] == 'check' and e.get('seconds') is not None]
+    one = [e['seconds'] for e in runs if e.get('bundle', 1) <= 1]
+    together = [e for e in runs if e.get('bundle', 1) > 1]
+    if not together:
+        return 'Bundles: none has been checked yet.'
+    spent = sum(e['seconds'] for e in together) / 60
+    tasks = sum(e['bundle'] for e in together)
+    line = f'Bundles: {len(together)} check runs for {tasks} tasks took {spent:.1f} min'
+    if not one:
+        return line + '. No separate task has a check time to compare with.'
+    median = statistics.median(one) / 60
+    return line + f'; one check run of a separate task takes {median:.1f} min at the median, so {tasks} separate tasks about {median * tasks:.1f} min.'
+
+
 def report() -> str:
     events, agents = parallel.events(), _agents()
     found = spans(events)
@@ -181,6 +199,7 @@ def report() -> str:
         lines.append('  Waiting for each other is in these hours, so one alone would have been quicker than its line says.')
     else:
         lines.append('  No finished task has its times yet.')
+    lines.append(bundled(events))
     parts: dict[str, list[float]] = {}
     for e in events:
         if e['event'] == 'part' and e.get('passed'):

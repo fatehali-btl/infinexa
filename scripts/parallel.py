@@ -5,7 +5,7 @@ board             who has which task, how far it is, its reviews, times and what
 report            how long tasks took, side by side and one after the other, from what was recorded
 release <ID>      free a task whose session is gone for good. Its worktree and files stay
 remove <ID>       take a worktree away once its work is on main
-integrate <ID>    in the worktree of the task: bring it onto main, check again if main moved, and push
+integrate <ID>    in the worktree of the task: bring it onto main, check again if main moved, and push. A bundle goes as a whole
 
 What all worktrees share lies in the folder of Git that they have in common: who has which task, the next free numbers and the
 locks. Each worktree has its own files, gate, review marks, test data and pictures, so no task can pass on another one's evidence.
@@ -40,7 +40,7 @@ MOST = 3
 GB_EACH, CPUS_EACH, GB_FREE_DISK = 1.5, 4, 5
 # All that a record can hold: these events, these numbers, and these names of checks and locks. Anything else is left out.
 EVENTS = {'claim', 'start', 'part', 'wait', 'check', 'done', 'integrate', 'block', 'release'}
-NUMBERS = {'seconds', 'passed', 'free_gb', 'files', 'main'}
+NUMBERS = {'seconds', 'passed', 'free_gb', 'files', 'main', 'bundle'}
 NAMES = {
     'style', 'format', 'types', 'rules', 'team', 'tasks', 'catalogue', 'web types', 'web style', 'web units', 'web build', 'unit', 'integration',
     'tests', 'browser', 'live n8n', 'build', 'install', 'window', 'lifecycle', 'speed', 'heavy', 'state',
@@ -222,7 +222,8 @@ def claim(task: str, paths: list[str], where: str = '', most: int = 0) -> None:
         if held and held['where'] != here and live(held):
             raise ValueError(f'{task} is held by {held["where"]}. See python scripts/parallel.py board')
         busy = [other for other, one in now.items() if other != task and live(one)]
-        if most and len(busy) >= most:
+        # The tasks of one bundle share a worktree and count once.
+        if most and len({now[other]['where'] for other in busy}) >= most:
             raise ValueError(f'This computer takes {most} tasks at the same time, and {", ".join(busy)} are in work.')
         wanted = paths or (held['paths'] if held else [])
         for other, one in now.items():
@@ -465,6 +466,13 @@ def integrate(task: str) -> str:
         return _publish_blocked(task, line)
     if _done(git('status', '--porcelain', '--untracked-files=normal')):
         raise ValueError('Commit first. Integration only takes what is committed.')
+    members, lead = gate.members_of(task), gate.anchor(task)
+    if len(members) > 1 and (working := [m for m in members if any(r[0] == m for r in gate.rows())]):
+        raise ValueError(
+            f'{", ".join(working)} of the bundle are not done yet (open, in work or blocked). A bundle goes onto main as a whole, with one commit for each task.'
+        )
+    if len(members) > 1 and (missing := [m for m in members if m not in claims() or claims()[m]['where'] != str(rules.ROOT)]):
+        raise ValueError(f'{", ".join(missing)} of the bundle is not held by this worktree.')
     begun = time.monotonic()
     with locked('integrate'):
         _done(git('fetch', 'origin', 'main'))
@@ -490,7 +498,7 @@ def integrate(task: str) -> str:
                 raise ValueError(f'Blocked and not verified on what is on main now: {", ".join(unseen)}. Nothing was pushed.')
             checking = time.monotonic()
             good = all(subprocess.run([sys.executable, 'scripts/check.py', *m], cwd=rules.ROOT).returncode == 0 for m in modes)
-            note(task, 'check', passed=good, seconds=round(time.monotonic() - checking, 1))
+            note(task, 'check', passed=good, seconds=round(time.monotonic() - checking, 1), bundle=len(members))
             if not good:
                 gate.reopen(task, main)
                 raise ValueError(
@@ -503,9 +511,12 @@ def integrate(task: str) -> str:
             raise ValueError('Somebody committed here while the checks ran. Integrate again. Nothing was pushed.')
         # What was looked at is what goes, not whatever HEAD is by now.
         _done(git('push', 'origin', f'{sha}:main'))
-    note(task, 'integrate', seconds=round(time.monotonic() - begun, 1))
-    release(task)
-    return f'{task} is on main. In the main checkout: git pull --ff-only, then python scripts/parallel.py remove {task}'
+    for member in members:
+        note(member, 'integrate', seconds=round(time.monotonic() - begun, 1))
+        release(member)
+    if len(members) > 1:
+        gate.keep('bundle', {})
+    return f'{", ".join(members)} {"are" if len(members) > 1 else "is"} on main. In the main checkout: git pull --ff-only, then python scripts/parallel.py remove {lead}'
 
 
 def board() -> str:

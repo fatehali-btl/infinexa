@@ -417,3 +417,60 @@ def test_a_task_blocked_with_half_done_work_reaches_main_without_that_work(world
     # One line changes, and it keeps its line ending: text given to Git on Windows would turn every one into CRLF.
     assert git(origin, 'diff', '--numstat', 'main~1', 'main').split() == ['1', '1', 'docs/sdlc/BACKLOG.md']
     assert (where / 'half.txt').read_text() == 'unfinished' and parallel.claims() == {}
+
+
+def bundle_in_work(begin, first='TASK-001', second='TASK-003'):
+    where = begin(first)
+    parallel.claim(first, ['scripts/a.py'])
+    task.mark(first, 'In work')
+    task.join(second, ['scripts/b.py'])
+    return where
+
+
+def bundle_done(where, first='TASK-001', second='TASK-003'):
+    for name, text in {'scripts/a.py': 'a', 'scripts/b.py': 'b'}.items():
+        (where / name).parent.mkdir(parents=True, exist_ok=True)
+        (where / name).write_text(text, encoding='utf-8', newline='\n')
+    key = task.key_of(first)
+    seen = task.mark_of(key, task.files(first), task.on_disk)
+    task.keep('checks', {'mark': seen, 'passed': True, 'blocked': [], 'on': task.base()})
+    task.keep('done', seen)
+    for ident, name in ((first, 'scripts/a.py'), (second, 'scripts/b.py')):
+        task.mark(ident, '')
+        git(where, 'add', *([name, 'docs/sdlc/BACKLOG.md'] if ident == first else ['-A']))
+        git(where, 'commit', '-qm', f'{ident} x\n\nGate: {key} {seen}')
+
+
+def test_a_bundle_goes_onto_main_as_a_whole_with_one_commit_for_each_task(world):
+    _, origin, begin, _ = world
+    where = bundle_in_work(begin)
+    git(where, 'commit', '-qam', 'wip')
+    with pytest.raises(ValueError, match='not done yet'):
+        parallel.integrate('TASK-001')
+    bundle_done(where)
+    assert 'TASK-001, TASK-003 are on main' in parallel.integrate('TASK-003')
+    assert git(origin, 'rev-list', '--count', 'main') == '4'
+    assert parallel.claims() == {} and task.bundle() == {}
+    assert sorted(e['task'] for e in parallel.events() if e['event'] == 'integrate') == ['TASK-001', 'TASK-003']
+
+
+def test_one_check_after_main_moved_serves_the_whole_bundle(world):
+    _, _, begin, _ = world
+    where = bundle_in_work(begin)
+    for name in ('a.txt', 'b.txt', 'break'):
+        (where / name).write_text('x')
+    bundle_done(where)
+    task.keep('checks', {**task.kept('checks'), 'on': 'old'})
+    with pytest.raises(ValueError, match='fail together'):
+        parallel.integrate('TASK-001')
+    assert [r[0] for r in task.rows() if r[5] == 'In work'] == ['TASK-001', 'TASK-003']
+
+
+def test_a_bundle_with_a_blocked_member_does_not_go_onto_main(world):
+    _, _, begin, _ = world
+    where = bundle_in_work(begin)
+    git(where, 'commit', '-qam', 'wip')
+    task.mark('TASK-003', 'Blocked: half done')
+    git(where, 'commit', '-qam', 'blocked')
+    with pytest.raises(ValueError, match='not done yet'):
+        parallel.integrate('TASK-001')

@@ -31,6 +31,7 @@ Approved by the owner on 2026-12-30. It concerns how Infinexa is developed, not 
 | REQ-408 | Rules chosen by the content of a change, and checks that stop new faults of architecture: size by evidence, coupling, cycles, hidden dependencies, drift of contracts, missing audit | Partly | Rules by path, `tests/test_architecture.py` | Choice by content, ratchet, contract test, audit coverage | TASK-398, 399, 400, 401 |
 | REQ-409 | Reuse radar: what knows nothing of Infinexa is noticed and listed. A candidate becomes a package only with a proof in an outside consumer project, and nothing is published without the owner | New | The platform tasks (runtime, client, parts) | The list and its signals, the developer kit as a package | TASK-352, 402, 403 |
 | REQ-410 | New thoughts of the owner are talked through with the code in front, while running tasks are not touched, and kept as tasks | Partly | Skills `create-task` and `discuss-idea` | The new skill tried with a real thought of the owner | TASK-404 |
+| REQ-411 | Related tasks of one area can run as a bundle in one session: one check, one review round and one integrate, while each task keeps its ID, backlog line and commit | Verified | `task.py bundle`, `parallel.py integrate` and `report` ([parallel work](../engineering/48-parallel-work.md)) | A bundle of two tasks from start to integrate with one check and one review round | |
 
 ## Developer kit
 
