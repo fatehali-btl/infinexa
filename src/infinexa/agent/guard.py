@@ -29,6 +29,9 @@ class Guard:
 
     def run(self) -> None:
         found = self._found()
+        if not found and self._lost_before_the_first_look():
+            log.warning('The background process %s ended before the guard first looked at it', self._noted())
+            found = self._replaced()
         while found:
             pid, worker = found
             log.info('Guard %s looks after the background process %s', os.getpid(), pid)
@@ -58,6 +61,14 @@ class Guard:
         if worker.poll() is not None or not Lock(self._root / LOCK).held_elsewhere() or self._noted() != pid:
             return None
         return pid, worker
+
+    def _lost_before_the_first_look(self) -> bool:
+        """A note is still there, so the process did not end by itself, and no end was asked for: it was lost in the seconds after the guard was started.
+
+        The guard is started after the note is written, and a process that is started takes away what an earlier one left. So a note at the first look
+        is the one of the process that started this guard, also when its number is held by another program now (that one holds no lock).
+        """
+        return bool(self._noted()) and self._wanted()
 
     def _wanted(self) -> bool:
         return not (self._root / ENDING).exists() and not desktop.signing_out()

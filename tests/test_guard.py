@@ -151,6 +151,41 @@ def test_nothing_is_started_when(world, root, monkeypatch, why):
     assert not world.started
 
 
+def late_guard(world) -> threading.Thread:
+    """A guard whose first look comes after its process has ended, as when the process dies just after it started the guard."""
+    thread = threading.Thread(target=Guard(world.root).run, daemon=True)
+    thread.start()
+    world.guards.append(thread)
+    return thread
+
+
+def test_a_process_that_ended_before_the_first_look_is_a_loss(world):
+    end(world.work(1, 'untidy'))
+    thread = late_guard(world)
+    wait_for(lambda: world.started == 1, 10, 'the next process')
+    # It looks after the new process now, and starts nothing more while that one lives.
+    wait_for(world.watching.is_set, 10, 'the guard to wait for the end of the new process')
+    assert thread.is_alive()
+    assert world.started == 1
+
+
+@pytest.mark.parametrize('why', ['asked to end', 'signing out', 'ended by itself', 'given up'])
+def test_nothing_is_started_for_an_end_before_the_first_look_when(world, root, monkeypatch, why):
+    code, tidy = (0, 'tidy') if why == 'ended by itself' else (1, 'untidy')
+    end(world.work(code, tidy))
+    if why == 'asked to end':
+        (root / ENDING).touch()
+    elif why == 'signing out':
+        monkeypatch.setattr(desktop, 'signing_out', lambda: True)
+    elif why == 'given up':
+        for _ in range(LIMIT):
+            Losses(root).note()
+    thread = late_guard(world)
+    thread.join(5)
+    assert not thread.is_alive()
+    assert not world.started
+
+
 def test_it_follows_a_process_that_somebody_else_started(world, monkeypatch):
     # The other process has to be there within the pause, also on a busy computer.
     monkeypatch.setattr(module, 'pause', lambda count: 4)

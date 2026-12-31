@@ -22,10 +22,11 @@ starts another one. If both are lost, the server does it, when it runs.
 | `--quit`, the setup file, removing the program | No. A mark in the data folder says so before anything ends, and both processes end |
 | Exit code 0 and its note taken away | No |
 | Windows signs out or shuts down | No. Afterwards only the switch under **Devices** decides whether it starts |
+| Gone before the guard's first look, its note still there, no end asked for | Yes. The guard is started after the note is written and every new process takes away an old note, so the note is the one of the process that started this guard. The number may be held by another program now, which holds no lock |
 | Any other exit code, a crash, killed | Yes. Windows does not say who killed it, so “End task” on the background process alone counts as a loss |
 
 **Limits.** At most 5 new starts within an hour, after 2, 4, 8, 16 and 32 seconds. The guard and the server share the count (`kernel/losses.py`). Then it stays
 ended, the log and the interface say so, and a person starts it by opening the program or with “Start it”. One lock allows one background process, another one guard.
 
-**Not covered.** When background process and guard are killed in the same moment and no interface runs, nothing comes back until the program is opened.
+**Not covered.** (Until BUG-150 this also held for a background process that ended in the seconds before its guard first looked.) When background process and guard are killed in the same moment and no interface runs, nothing comes back until the program is opened.
 Only Windows has a guard; other systems were never tried.

@@ -21,7 +21,7 @@ The one part that touches files, programs and repositories of a person.
 - Git: never touch a working tree with open changes, merge in a detached worktree, never force.
 - Files: write beside and rename, do not follow links, do not replace what was not approved.
 - Programs start without a shell, in a job object, with a time limit.
-- Whoever ends the background process on purpose uses `AgentClient.quit`. Any other end is a loss, and the guard starts it again.
+- Whoever ends the background process on purpose uses `AgentClient.quit`. Any other end is a loss, and the guard starts it again, also one that ended before the guard's first look (its note is still there and no end was asked for).
 
 ## Recommended
 
