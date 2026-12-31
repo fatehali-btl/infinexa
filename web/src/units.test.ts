@@ -11,6 +11,7 @@ import type { Message } from './types';
 import { blocks } from './view/blocks';
 import { before } from './view/order';
 import { seg } from './api';
+import { known } from './loaded';
 import { joined, nameOf, type Part, shown as visible } from './writing';
 
 describe('schedules', () => {
@@ -192,4 +193,12 @@ describe('a part of an address', () => {
     expect(seg('.')).toBe('-');
     expect(seg(undefined)).toBe('-');
   });
+});
+
+describe('the last run is known before Run now is possible', () => {
+  const run = { repeats: ['Keep a copy'], finished: 1 };
+  it('waits for the list of runs', () => expect(known(false, '', null, false)).toBe(false));
+  it('waits for the last run once the list names one', () => expect(known(true, 'r1', null, false)).toBe(false));
+  it('is known with the run, or with no run at all', () => { expect(known(true, 'r1', run, false)).toBe(true); expect(known(true, '', null, false)).toBe(true); });
+  it('does not wait for ever when something could not be loaded', () => { expect(known(false, '', null, true)).toBe(true); expect(known(true, 'r1', null, true)).toBe(true); });
 });

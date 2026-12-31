@@ -102,6 +102,22 @@ test('when it is not safe the reason is said, and a new run needs a clear yes', 
   await expect.poll(() => readdirSync(x.other, { recursive: true }).length).toBeGreaterThan(0);
 });
 
+test('Run now waits for the last run, so the question always comes first', async ({ app, studio }) => {
+  const x = await broken(app, studio.work, 'Four');
+  await x.approve(await x.correct('Customer, Sum', x.other));
+  // The last run is held back on its way, as it is on a busy computer.
+  let release = () => {};
+  const held = new Promise<void>((resolve) => { release = resolve; });
+  await app.route(`**/api/runs/${x.first}`, async (route) => { await held; await route.continue(); });
+  await app.goto(to(`/apps/${x.id}`, app));
+  const button = app.getByRole('button', { name: 'Run now' });
+  await expect(button).toBeDisabled();
+  release();
+  await expect(button).toBeEnabled();
+  await button.click();
+  await expect(app.getByRole('dialog')).toContainText('Going on safely is not possible.');
+});
+
 test('on a narrow screen the question fits', async ({ app, studio }) => {
   const x = await broken(app, studio.work, 'Three');
   await x.approve(await x.correct('Customer, Sum'));

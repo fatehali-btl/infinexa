@@ -15,6 +15,7 @@ import { AppView } from '../view/AppView';
 import { useHistory } from '../view/history';
 import { ProjectSide } from '../view/ProjectSide';
 import { Preview, Review } from '../view/Review';
+import { known } from '../loaded';
 import { asks, Recover } from '../view/Recover';
 import { useCopy } from '../view/Safe';
 
@@ -106,7 +107,7 @@ export default function AppPage({ id }: { id: string }) {
   const s = useStyles();
   const { act, go, may, pref, setDirty, query } = useStudio();
   const { data: app, problem, again } = useData<AppDetail>(`apps/${seg(id)}`);
-  const { data: runs } = useData<RunCard[]>(`apps/${seg(id)}/runs`);
+  const { data: runs, problem: listProblem } = useData<RunCard[]>(`apps/${seg(id)}/runs`);
   const [base, setBase] = useState<AppDetail | null>(null);
   const history = useHistory<Place>();
   const [definition, values] = [history.now?.definition ?? null, history.now?.values ?? {}];
@@ -119,7 +120,7 @@ export default function AppPage({ id }: { id: string }) {
   const [tab, setTab] = useState('');
   const [picked, setPicked] = useState(query.get('run') ?? '');
   const latest = picked || runs?.[0]?.id || '';
-  const { data: run } = useData<Run>(latest ? `runs/${seg(latest)}` : null);
+  const { data: run, problem: runProblem } = useData<Run>(latest ? `runs/${seg(latest)}` : null);
   const [recover, setRecover] = useState(false);
   const changed = !!base && (JSON.stringify(definition) !== JSON.stringify(base.definition) || JSON.stringify(values) !== JSON.stringify(base.values));
   // Another version from elsewhere never overwrites what is being typed here.
@@ -137,7 +138,9 @@ export default function AppPage({ id }: { id: string }) {
     setBase(saved); history.reset({ definition: saved.definition, values: saved.values }); setDirty(`app:${id}`, false);
   }, 'Saved.').then(again);
   const running = run?.group === 'busy';
-  const possible = !!app && !changed && !running && (app.state === 'ready' || app.state === 'on' || app.state === 'off') && may('run');
+  // Run now waits until it is known whether the last run did not finish, so that the question always comes first.
+  const loaded = known(runs !== null, latest, run, !!listProblem || !!runProblem);
+  const possible = !!app && loaded && !changed && !running && (app.state === 'ready' || app.state === 'on' || app.state === 'off') && may('run');
   const begin = (retry = '') => void act(async () => { const made = await post<{ run: string }>(`apps/${seg(id)}/run${retry ? `?retry=${encodeURIComponent(retry)}` : ''}`); setPicked(made.run); const results = definition?.view.find((t) => t.blocks.some((b) => b.component === 'results')); if (results) setTab(results.title); });
   // An empty text means that nothing is asked.
   const start = (retry = '') => { if (!retry && asks(run)) setRecover(true); else if (pref<boolean>('apps.confirm') || app?.preferences['apps.confirm'] === true) setAsking(retry || 'all'); else begin(retry); };
