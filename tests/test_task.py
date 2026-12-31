@@ -661,3 +661,137 @@ def test_the_protections_of_the_gate_stay():
     assert {'scripts/task.py', 'scripts/team.py', 'scripts/check.py', '.claude/settings.json', 'scripts/hooks/**'} <= set(task.team.GATE)
     assert {'AGENTS.md', '.claude/agents/**', '.claude/skills/**'} <= set(task.team.INSTRUCTIONS)
     assert task.GOVERNED == 'docs/sdlc/ENGINEERING_REQUIREMENTS.md'
+
+
+PINNED = {'scripts/task.py': ('modes',), 'scripts/check.py': ('main',), 'tests/test_task.py': ('test_the_checks_follow_from_the_files',)}
+MODES_OLD = (
+    f'CHECKS = {PINNED!r}\n'
+    "PACKAGE = ('b/',)\n\n\ndef modes(names):\n    found, hit = [['all']], lambda paths: any(n.startswith(paths) for n in names)\n"
+    "    if hit(LIVE):\n        found = [['all', '--live']]\n    if hit(PACKAGE):\n        found.append(['package'])\n    return found\n"
+)
+CHECK_OLD = (
+    "def static():\n    return ['ruff']\n\n\ndef main():\n    modes = ('all', 'unit', 'package', 'speed')\n    good = static()\n"
+    "    if mode == 'package':\n        run('build', ['x'])\n    return modes, good\n"
+)
+TEST_OLD = "def test_the_checks_follow_from_the_files(a):\n    for f, m in (('packaging/install.ps1', 'package'), ('a.py', 'all')):\n        assert f and m\n"
+
+
+@pytest.fixture
+def pinned(project, monkeypatch):
+    """The checks, their runner and the test that pins them, committed as the merge base; and the work of TASK-900 begins."""
+    monkeypatch.setattr(task, 'CHECKS', PINNED)
+    for name, text in (('scripts/task.py', MODES_OLD), ('scripts/check.py', CHECK_OLD), ('tests/test_task.py', TEST_OLD)):
+        change(project, text, name)
+    git(project, 'add', '.')
+    git(project, 'commit', '-qm', 'checks')
+    return looked(project)
+
+
+def refused(key):
+    return any(key in m for m in task.missing('TASK-900'))
+
+
+@pytest.mark.parametrize(
+    ('name', 'old', 'new', 'key'),
+    [
+        ('scripts/task.py', "    if hit(PACKAGE):\n        found.append(['package'])\n", '', 'narrowed-check:scripts/task.py:modes:package'),
+        ('scripts/task.py', 'hit(PACKAGE)', 'hit(())', 'narrowed-check:scripts/task.py:modes:PACKAGE'),
+        ('scripts/task.py', "['all', '--live']", "['all']", 'narrowed-check:scripts/task.py:modes:--live'),
+        ('scripts/check.py', "    if mode == 'package':\n        run('build', ['x'])\n", '', 'narrowed-check:scripts/check.py:main:build'),
+        ('scripts/check.py', 'good = static()', 'good = True', 'narrowed-check:scripts/check.py:main:static()'),
+        ('scripts/check.py', "('all', 'unit', 'package', 'speed')", "('all', 'unit', 'speed')", 'narrowed-check:scripts/check.py:main:package'),
+        (
+            'scripts/task.py',
+            'def modes(names):',
+            "def modes(names):\n    return [['all']], []\n\n\ndef _old(names):",
+            'narrowed-check:scripts/task.py:modes:--live',
+        ),
+        ('tests/test_task.py', "('a.py', 'all')", '', 'narrowed-check:tests/test_task.py:test_the_checks_follow_from_the_files:a.py'),
+    ],
+)
+def test_a_removed_or_narrowed_check_is_refused_until_the_owner_says_yes(project, checks, pinned, name, old, new, key):
+    old_text = {'scripts/task.py': MODES_OLD, 'scripts/check.py': CHECK_OLD, 'tests/test_task.py': TEST_OLD}[name]
+    assert old in old_text
+    change(project, old_text.replace(old, new), name)
+    task.main(['check'])
+    pinned()
+    assert refused(key)
+    assert task.main(['yes', 'TASK-900', key, 'Owner agreed in chat']) == 0
+    assert not refused(key)
+
+
+def test_a_deleted_check_function_or_test_is_refused(project, checks, pinned):
+    (project / 'tests/test_task.py').unlink()
+    change(project, 'def other():\n    return 1\n', 'scripts/check.py')
+    task.main(['check'])
+    pinned()
+    assert refused('removed-check:tests/test_task.py:test_the_checks_follow_from_the_files')
+    assert refused('removed-check:scripts/check.py:main')
+
+
+def test_adding_or_rewriting_a_check_needs_no_yes(project, checks, pinned):
+    more = MODES_OLD.replace(
+        "        found.append(['package'])\n", "        found.append(['package'])\n    if hit(('docs/',)):\n        found.append(['docs'])\n"
+    )
+    change(project, more, 'scripts/task.py')
+    change(project, CHECK_OLD.replace("'speed')", "'speed', 'docs')"), 'scripts/check.py')
+    change(project, TEST_OLD + "    assert 'docs'\n", 'tests/test_task.py')
+    task.main(['check'])
+    pinned()
+    assert task.missing('TASK-900') == []
+    # The same checks written another way: other names and order, the same words.
+    again = (
+        "PACKAGE = ('b/',)\n\n\ndef modes(names):\n    out = [['all']]\n    if any(n.startswith(LIVE) for n in names):\n        out = [['all', '--live']]\n"
+        "    if any(n.startswith(PACKAGE) for n in names):\n        out += [['package']]\n    return out\n"
+    )
+    change(project, again, 'scripts/task.py')
+    task.main(['check'])
+    assert [m for m in task.missing('TASK-900') if 'check:' in m] == []
+
+
+def test_a_change_that_also_unpins_the_check_is_refused_for_both(project, checks, pinned, monkeypatch):
+    # The same change takes the function out of the table and the branch out of the function.
+    monkeypatch.setattr(task, 'CHECKS', {'scripts/task.py': (), 'scripts/check.py': ('main',), 'tests/test_task.py': ()})
+    change(
+        project,
+        MODES_OLD.replace(f'CHECKS = {PINNED!r}\n', 'CHECKS = {}\n').replace("    if hit(PACKAGE):\n        found.append(['package'])\n", ''),
+        'scripts/task.py',
+    )
+    task.main(['check'])
+    pinned()
+    assert refused('narrowed-check:scripts/task.py:modes:package'), 'what is pinned comes from the merge base too'
+
+
+def test_a_pin_of_the_merge_base_holds_when_the_table_is_gone(project, checks, monkeypatch):
+    base = MODES_OLD
+    for name, text in (('scripts/task.py', base), ('scripts/check.py', CHECK_OLD), ('tests/test_task.py', TEST_OLD)):
+        change(project, text, name)
+    git(project, 'add', '.')
+    git(project, 'commit', '-qm', 'base')
+    task.main(['start', 'TASK-900'])
+    monkeypatch.setattr(task, 'CHECKS', {})
+    change(project, 'CHECKS = {}\n', 'scripts/task.py')
+    change(project, 'def main():\n    return 0\n', 'scripts/check.py')
+    (project / 'tests/test_task.py').unlink()
+    found = task.missing('TASK-900')
+    assert any('narrowed-check:scripts/check.py:main:package' in m for m in found)
+    assert any('removed-check:scripts/task.py:modes' in m or 'narrowed-check:scripts/task.py:modes' in m for m in found)
+    assert any('removed:scripts/task.py:CHECKS:' in m for m in found), 'the table itself is protected'
+    assert any('removed-check:tests/test_task.py:test_the_checks_follow_from_the_files' in m for m in found)
+
+
+def test_a_pinned_function_that_is_bound_again_or_unpinned_by_a_swap_is_refused(project, checks, pinned, monkeypatch):
+    change(project, MODES_OLD + "modes = lambda names: ([['all']], [])\n", 'scripts/task.py')
+    task.main(['check'])
+    pinned()
+    assert refused('narrowed-check:scripts/task.py:modes:package')
+    swapped = {'scripts/task.py': ('main',), 'scripts/check.py': ('modes',), 'tests/test_task.py': PINNED['tests/test_task.py']}
+    monkeypatch.setattr(task, 'CHECKS', swapped)
+    assert refused('removed-pin:scripts/task.py:modes')
+
+
+def test_every_pinned_function_exists():
+    for name, functions in task.CHECKS.items():
+        found = task.facts((Path(__file__).parents[1] / name).read_text(encoding='utf-8'), functions)
+        assert set(functions) == set(found), name
+        assert all(found.values()), f'{name} pins a function that says nothing'

@@ -62,7 +62,7 @@ VISIBLE = ('web/src/**',)
 # What decides what may be committed and what an agent may do. Three roles look at it, whoever wrote it (ADR-019).
 GATE = (
     'kit/**', 'devkit.toml', 'scripts/hooks/**', '.claude/settings.json', 'scripts/team.py', 'scripts/task.py', 'scripts/parallel.py', 'scripts/rules.py',
-    'scripts/usage.py', 'scripts/check.py', 'scripts/quiet.py',
+    'scripts/usage.py', 'scripts/check.py', 'scripts/quiet.py', 'tests/test_task.py',
 )  # fmt: skip
 # What tells agents how to behave. A change needs the recorded yes of the owner (scripts/task.py yes).
 INSTRUCTIONS = ('AGENTS.md', 'CLAUDE.md', '.claude/agents/**', '.claude/skills/**', '.claude/settings.json', 'docs/team/roles/**')

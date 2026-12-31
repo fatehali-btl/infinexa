@@ -32,6 +32,7 @@ import re
 import subprocess
 import sys
 import time
+from collections import Counter
 from collections.abc import Callable, Iterable
 from functools import partial
 from os.path import normcase
@@ -61,7 +62,19 @@ LIVE = ('src/infinexa/engine/n8n/', 'src/infinexa/agent/server.py', 'src/infinex
 # Anything else needs the recorded yes of the owner (ADR-019).
 PROTECT = {
     'scripts/team.py': ('SECURITY', 'VISIBLE', 'SPEED', 'GATE', 'INSTRUCTIONS', '_NEEDS_QUIET', '_PROGRAMS', '_WRITERS'),
-    'scripts/task.py': ('LIVE', 'PACKAGE', 'GOVERNED', 'PROTECT', 'EXEMPT'),
+    'scripts/task.py': ('LIVE', 'PACKAGE', 'GOVERNED', 'PROTECT', 'EXEMPT', 'CHECKS'),
+}
+# The checks that a change must run, and the tests that pin them: the functions whose branches may not be removed or narrowed without the owner's yes.
+# A longer list is stronger. What the function names (its words, paths, flags and tables) may only grow against the merge base (TASK-450).
+CHECKS = {
+    'scripts/task.py': ('modes',),
+    'scripts/check.py': ('main', 'checks', 'static', 'python', 'browser'),
+    'tests/test_task.py': (
+        'test_the_checks_follow_from_the_files',
+        'test_a_weakened_gate_is_refused_until_the_owner_says_yes',
+        'test_the_tables_that_judge_come_from_the_merge_base_too',
+        'test_a_removed_or_narrowed_check_is_refused_until_the_owner_says_yes',
+    ),
 }
 # What agents may do, and what is looked past: a longer list weakens the guard.
 EXEMPT = {'scripts/task.py': ('RECORDS',), 'scripts/team.py': ('_READS_GIT', '_BOTH_GIT', '_BEFORE', '_WITH_VALUE')}
@@ -438,6 +451,62 @@ def literal(source: str, name: str) -> dict:
     return {}
 
 
+def word(n: ast.AST, own: set[str]) -> str:
+    """One thing that a function says about its checks: a text without blanks, a table in capitals, or a call of another function of the same file.
+    Else nothing."""
+    if isinstance(n, ast.Constant) and isinstance(n.value, str) and not any(c.isspace() for c in n.value):
+        return n.value
+    if isinstance(n, ast.Call) and isinstance(n.func, ast.Name) and n.func.id in own:
+        return f'{n.func.id}()'
+    name = n.id if isinstance(n, ast.Name) else n.attr if isinstance(n, ast.Attribute) else ''
+    return name if len(name) > 1 and name.isupper() else ''
+
+
+def facts(source: str, functions: Iterable[str]) -> dict[str, Counter[str]]:
+    """What each named function of a source says about its checks, and how often. A refactor keeps it, a removed branch, call or case loses some.
+    A function that is not there is missing, one that is bound again later in the file says nothing, and a broken source has none."""
+    try:
+        tree = ast.parse(source)
+    except (SyntaxError, ValueError):
+        return {}
+    defs = [n for n in tree.body if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))]
+    own = {n.name for n in defs}
+    bound = [
+        x.id for n in tree.body if isinstance(n, (ast.Assign, ast.AnnAssign)) for x in ast.walk(n) if isinstance(x, ast.Name) and isinstance(x.ctx, ast.Store)
+    ]
+    bound += [n.name for n in tree.body if isinstance(n, ast.ClassDef)]
+    found: dict[str, Counter[str]] = {}
+    for node in defs:
+        if node.name in functions:
+            again = node.name in bound or [d.name for d in defs].count(node.name) > 1
+            found[node.name] = Counter() if again else Counter(x for n in ast.walk(node) if (x := word(n, own)))
+    return found
+
+
+def narrowed(names: list[str], before: str, old_task: str) -> list[str]:
+    """Checks that the change removes or narrows, as the key of the owner's yes. What is pinned is that of the merge base and of now together,
+    so a change cannot first unpin what it removes. Adding a check or a test, or rewriting one with the same words, says nothing."""
+    found = []
+    was_table = literal(old_task, 'CHECKS')
+    for name in sorted({*CHECKS, *was_table}):
+        if name not in names or (old := in_commit(before, name)) is None:
+            continue
+        pinned = {*CHECKS.get(name, ()), *was_table.get(name, ())}
+        new = (ROOT / name).read_text(encoding='utf-8') if (ROOT / name).is_file() else ''
+        then, now = facts(old.decode('utf-8', 'replace'), pinned), facts(new, pinned)
+        for function in sorted(then):
+            if function not in now:
+                found.append(f'removed-check:{name}:{function}')
+            else:
+                found += [f'narrowed-check:{name}:{function}:{x}' for x in sorted(then[function] - now[function])]
+    # What is pinned may only grow, pair by pair: a list moved from one file to another unpins both.
+    if 'scripts/task.py' in names:
+        found += [
+            f'removed-pin:{name}:{function}' for name, functions in sorted(was_table.items()) for function in functions if function not in CHECKS.get(name, ())
+        ]
+    return found
+
+
 def weakened(names: list[str], before: str) -> list[str]:
     """What the change takes from the gate, as the key of the owner's yes. The tables that judge are those of the merge base and of now together,
     so a change cannot first remove what would have caught it."""
@@ -456,7 +525,7 @@ def weakened(names: list[str], before: str) -> list[str]:
             for t in sorted({*now_table.get(name, ()), *was_table.get(name, ())}):
                 then, now = team.strings(old.decode('utf-8', 'replace'), t), team.strings(new, t)
                 found += [f'{"removed" if grows else "added"}:{name}:{t}:{v}' for v in sorted(then - now if grows else now - then)]
-    return found
+    return found + narrowed(names, before, old_task)
 
 
 def owner_said(task: str) -> dict[str, str]:
