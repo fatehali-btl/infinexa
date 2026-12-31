@@ -23,6 +23,7 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+import budget
 import dev_n8n
 import metrics
 import parallel
@@ -37,16 +38,15 @@ WHOLE = ('test_server', 'test_process', 'test_lifecycle', 'test_product', 'test_
 LIVE = 'tests/test_n8n_live.py'
 
 
-def jobs(wanted: int) -> int:
-    """At most half of the processors, and one gigabyte of free memory for each job, so that the computer stays usable."""
-    if wanted:
-        return max(1, wanted)
-    most = min(12, (os.cpu_count() or 4) // 2)
-    if sys.platform == 'win32':
-        import win32api
+def free() -> float:
+    """Free memory in GB. Where it cannot be asked, enough for the smallest check."""
+    found = metrics.free_gb()
+    return found if found >= 0 else 8.0
 
-        most = min(most, win32api.GlobalMemoryStatusEx()['AvailPhys'] // 2**30)
-    return max(2, most)
+
+def jobs(wanted: int) -> int:
+    """Parts that run side by side: by the budget of scripts/budget.py, or the number that was asked for."""
+    return max(1, wanted) if wanted else budget.jobs(free(), os.cpu_count() or 4)
 
 
 def run(name: str, command: list[str], where: Path = ROOT) -> bool:
@@ -115,13 +115,36 @@ def main() -> int:
     quiet.ensure(windows_ok=args.mode == 'package')
     # Tests with many processes, browsers and n8n of two worktrees would slow each other down and fail for that alone.
     with contextlib.nullcontext() if args.mode == 'unit' else parallel.locked('heavy'):
-        return checks(args)
+        try:
+            return checks(args)
+        finally:
+            # What the check held goes back to the room of the tasks that are developed meanwhile. Unit takes no lock and wrote nothing.
+            if args.mode != 'unit':
+                parallel.holding(0)
+
+
+def workers(wanted: int, mode: str) -> tuple[int, int, int]:
+    """Parts side by side, Python workers and browser workers. A number that was asked for is shared as it always was; else the budget decides."""
+    now, cpus = free(), os.cpu_count() or 4
+    most = jobs(wanted)
+    if wanted:
+        half = max(1, most // 2)
+        if mode in ('unit', 'integration'):
+            return most, most, 0
+        return (most, 0, min(most, budget.MOST_BROWSER)) if mode == 'ui' else (most, half, min(half, budget.MOST_BROWSER))
+    if mode in ('unit', 'integration'):
+        return most, budget.python_workers(now, cpus), 0
+    if mode == 'ui':
+        return most, 0, budget.browser_workers(now, cpus)
+    return (most, *budget.pairs(now, cpus))
 
 
 def checks(args: argparse.Namespace) -> int:
     OUT.mkdir(parents=True, exist_ok=True)
-    most = jobs(args.jobs)
-    half = max(1, most // 2)
+    most, py, browsers = workers(args.jobs, args.mode)
+    # Only the one that holds the lock heavy says what it holds, and only a check that starts workers.
+    if args.mode in ('all', 'integration', 'ui'):
+        parallel.holding(budget.check_gb(py, browsers))
     units = [f'tests/{p.name}' for p in sorted((ROOT / 'tests').glob('test_*.py')) if p.stem not in WHOLE and f'tests/{p.name}' != LIVE]
     whole = [f'tests/{n}.py' for n in WHOLE]
     if args.mode == 'package':
@@ -138,15 +161,15 @@ def checks(args: argparse.Namespace) -> int:
         print('BLOCKED live n8n: it is not installed, so nothing was verified with it. python scripts/dev_n8n.py install')
         return 1
     if args.mode == 'integration':
-        good = together(python('integration', whole, most), 1)
+        good = together(python('integration', whole, py), 1)
     elif args.mode == 'ui':
-        good = run('web build', [NPX, 'vite', 'build'], WEB) and together(browser(min(most, 8)), 1)
+        good = run('web build', [NPX, 'vite', 'build'], WEB) and together(browser(browsers), 1)
     else:
         good = static(most)
         if good and args.mode == 'unit':
-            good = together(python('unit', units, most), 1)
+            good = together(python('unit', units, py), 1)
         elif good:
-            good = together(python('tests', [*units, *whole], half) | browser(min(half, 8)), 2)
+            good = together(python('tests', [*units, *whole], py) | browser(browsers), 2)
     if good and args.live:
         good = run('live n8n', [*PY, 'pytest', LIVE, '-n', str(min(3, most)), '-q'])
     return 0 if good else 1
