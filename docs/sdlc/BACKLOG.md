@@ -5,7 +5,7 @@ lives on in its tests, the [changelog](../progress/CHANGELOG.md) and Git. Everyt
 
 Kinds: feature, change, fault, ui, upkeep. Priorities P0 to P4: [COLLABORATION](../team/COLLABORATION.md#states-of-a-task). BLOCK numbers: [BLOCKERS](../progress/BLOCKERS.md).
 
-Next free numbers: TASK-465, BUG-150 <!-- next -->
+Next free numbers: TASK-465, BUG-151 <!-- next -->
 
 | ID | Kind | Prio | What | Accepted when | State |
 |---|---|---|---|---|---|
@@ -185,6 +185,7 @@ Next free numbers: TASK-465, BUG-150 <!-- next -->
 | TASK-426 | upkeep | P3 | Integrate of a bundle: the guard that every member is held by this worktree has no direct test, and the release of members runs after the push and could stop half way | A test for the guard, and the release before the push or repeatable | Open |
 | TASK-428 | change | P3 | Reviews started together keep to the limit of rule 47 (two to three agents at once, more only on the owner's word); rule 48 and the work skill say how many run together when files need four or five roles, and that 'done' asks only for the roles the files name | Rule 47, rule 48 and the work skill agree on the number of simultaneous reviewers and on which roles done requires | Open |
 | TASK-452 | upkeep | P3 | gallery.py takes the lock heavy without telling what it holds, so a record of a killed check counts as held memory; it calls holding(0) at its start. Also a test that check.py unit leaves the record of a running full check as it was | Both are tested and a stale record counts for nothing under another holder | Open |
+| BUG-150 | fault | P3 | Guard (src/infinexa/agent/guard.py): when the watched worker has already ended before the guard's first look, Guard.run() returns at once and nothing restarts it. Found while repairing BUG-149 (the test was repaired, the guard was left as it is). Decide whether the guard must also restart a worker that ended before its first look, or say in its text that it does not | A test with a worker that ends before the guard's first look shows the chosen behaviour (restart, or a clear end), and fails before the change if a restart is chosen; the guard's text says which | Open |
 | BUG-096 | fault | P4 | A preview does not check the branches of a remote that is a folder on this computer, and says so. The run does | A test, without starting a program of the repository | Open |
 | TASK-328 | ui | P4 | One row for a setting everywhere: label left, control right (Devices, Project settings) | The row of the settings is used on both pages | Open |
 | TASK-329 | ui | P4 | Pictures of the sign-in page, an installed extension and the extension maker | They are in the gallery, light and dark | Open |
