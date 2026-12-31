@@ -7,3 +7,5 @@ LangGraph holds the loop write → check → correct. State lives in our own tab
 opened without any AI library, and resuming can never repeat a side effect: planning has none.
 
 Rejected: letting the model make the forms (a model could ask for a password), agents with tools on the computer.
+
+Extended by [ADR-020](ADR-020-ai-understands-code-validates.md): language and intent come from models, local first; AI proposes, the application validates, the person approves, the engine executes.

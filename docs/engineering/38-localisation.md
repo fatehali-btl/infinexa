@@ -26,7 +26,7 @@ Infinexa is for people in any language. No language is special in the code, no l
 
 ## Recommended
 
-- Add a sentence as a test together with every new wording.
+- Add a sentence as a test together with every new wording of the interface and of validation. Request wordings of the built-in guide are not added ([ADR-020](../decisions/ADR-020-ai-understands-code-validates.md)).
 
 ## Prohibited
 
@@ -47,8 +47,8 @@ What was found, and the task that does each part. Related: [BACKLOG](../sdlc/BAC
 | Where | What was there | Task |
 |---|---|---|
 | `ai/planner.py` prompt, `ui/pages/home.py` | A fixed list of three languages | Done in TASK-383 |
-| `ai/composer.py` `_HINDI` | One manual table of Hindi and Hinglish words for the built-in guide | TASK-375 |
-| `app/conversation.py`, `app/context.py` | Regular expressions for remember, question, change and apps requests in Hindi and English | TASK-376 |
+| `ai/composer.py` `_HINDI` | One manual table of Hindi and Hinglish words for the built-in guide | ADR-020, TASK-434 (no growth, audit); TASK-375 is superseded |
+| `app/conversation.py`, `app/context.py` | Regular expressions for remember, question, change and apps requests in Hindi and English | ADR-020, TASK-434 (no growth, audit); TASK-376 is superseded |
 | `domain/related.py`, `ai/recall.py` | Stop words in English and Hindi; related chats | TASK-377, BUG-106, BUG-108, BUG-110, BUG-105, BUG-111 |
 | `kernel/redaction.py` | Labels of secrets in English and Hindi | BUG-115, TASK-322, BUG-095 |
 | `extensions/manifest.py`, `domain/capabilities.py` | Only Latin and Devanagari letters in search | TASK-378 |

@@ -2,6 +2,8 @@
 
 State: V verified, S verified with simulated services only, P partly, – not built. Test names are in [TEST_CASES](../testing/TEST_CASES.md).
 
+Understanding of language, conversation and generation are to come from supported AI models, local first; deterministic code validates and executes. The built-in guide may not grow and is to become guidance only, after verified replacements; rows that say V without AI describe what it does today ([ADR-020](../decisions/ADR-020-ai-understands-code-validates.md)).
+
 | ID | Requirement | From | State |
 |---|---|---|---|
 | REQ-101 | Several conversations: rename, delete, search, resume, stop, regenerate, edit a prompt, copy | REQ-001 | S |

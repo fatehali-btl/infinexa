@@ -1,6 +1,6 @@
 # AI
 
-A provider does one thing: it yields text. Everything after that is ordinary, tested code.
+A provider does one thing: it yields text. Everything after that is ordinary, tested code. Language, intent and generation come from models, local first; the code validates ([ADR-020](../decisions/ADR-020-ai-understands-code-validates.md)).
 
 1. `domain.capabilities.relevant()` picks the few actions that fit the words. Only these are sent, with the draft, what `app/context.py` found for this place ([ADR-014](../decisions/ADR-014-projects.md)), and the home folder as `~`.
 2. The answer may end with a block of JSON, hidden while it streams.
@@ -15,7 +15,7 @@ A provider does one thing: it yields text. Everything after that is ordinary, te
 
 | Provider | Billing shown | Access |
 |---|---|---|
-| Built-in guide | None, works offline | `ai/composer.py`: matches words with the capabilities that are installed, also those of extensions. No model, no list of ready-made sentences. Understands simple English best |
+| Built-in guide | None, works offline | `ai/composer.py`: matches words with the capabilities that are installed, also those of extensions. No model, no list of ready-made sentences. Today it still matches words with capabilities and makes simple apps. By [ADR-020](../decisions/ADR-020-ai-understands-code-validates.md) that may not grow (ratchet TASK-434) and goes only after a verified replacement. The target is guidance only: product help, onboarding, examples, choosing a template, manual configuration and setting up a provider, and with no capable AI the four offers of TASK-433 (local model, existing provider, by hand, template) |
 | Claude Code | Subscription of the user | Official command line, without tools, in an empty folder |
 | Ollama | None, local | Its local address |
 | Claude API | For each use | Official `anthropic` library, default `claude-opus-5-6` |
