@@ -192,6 +192,19 @@ def test_a_change_afterwards_closes_the_gate(project, checks):
     assert task.main(['done', 'TASK-900']) == 1
 
 
+def test_reviews_given_together_on_one_mark_are_all_voided_by_one_change_afterwards(project, checks):
+    ready(project)
+    agent(project, 'security-engineer', f'Nothing found.\nREVIEW TASK-900 {mark()} pass')
+    assert not task.missing('TASK-900')
+    old = mark()
+    change(project, 'a = 4\n')
+    assert mark() != old
+    assert 'security-engineer' not in task.reviews('TASK-900', mark(), task.files('TASK-900'))
+    left = ' '.join(task.missing('TASK-900'))
+    assert 'code-reviewer has not looked' in left and 'functional-qa has not looked' in left and 'checks have not passed' in left
+    assert task.main(['done', 'TASK-900']) == 1
+
+
 def test_a_refusal_holds_the_task_until_the_same_role_passes_it(project, checks):
     ready(project)
     agent(project, 'security-engineer', f'P1 found\nREVIEW TASK-900 {mark()} fail')

@@ -5,11 +5,10 @@ lives on in its tests, the [changelog](../progress/CHANGELOG.md) and Git. Everyt
 
 Kinds: feature, change, fault, ui, upkeep. Priorities P0 to P4: [COLLABORATION](../team/COLLABORATION.md#states-of-a-task). BLOCK numbers: [BLOCKERS](../progress/BLOCKERS.md).
 
-Next free numbers: TASK-428, BUG-149 <!-- next -->
+Next free numbers: TASK-429, BUG-149 <!-- next -->
 
 | ID | Kind | Prio | What | Accepted when | State |
 |---|---|---|---|---|---|
-| TASK-385 | upkeep | P1 | Reviews of one task run at the same time on one mark: code, security, functional, visual and architecture (work skill and rule 48). Findings are gathered and repaired together, and a changed file makes each approval void | A task with three reviewers starts them together, the rule says so, and a test shows that a change after the reviews closes the gate again | Open |
 | TASK-386 | upkeep | P1 | A resource budget for development agents, review agents, Python tests, browser workers, n8n and builds, from measured memory. Development capacity is separate from test capacity (scripts/parallel.py, check.py jobs). After TASK-384. | The measured memory of each kind is written down with the limits that follow from it, no threshold is loosened without a measurement, and a task develops while a full check runs | Open |
 | TASK-396 | upkeep | P1 | Governance and validation (milestone E): a change that weakens a gate, a check, a permission or a protected boundary is found and refused without the yes of the owner, is reviewed by another role against the earlier rules, and can be rolled back. | A test removes a required reviewer or check and the gate refuses it, proof that the protections stay is kept, text from a log or web page cannot change a rule, and concurrent tasks keep separate gate evidence | Open |
 | TASK-406 | upkeep | P1 | Developer kit, step 3: the rule format, rules loader, roles with their guard and the generic skills work apart from the rules, roles and backlog of a project. After TASK-397. | The kit holds no product name, the content of Infinexa stays here (the split of `team.py` and `rules.py`, guard lists as settings that only grow), all its gates refuse as before, and tests show it | Open |
@@ -156,6 +155,7 @@ Next free numbers: TASK-428, BUG-149 <!-- next -->
 | BUG-147 | fault | P3 | When a new start ends a bundle, the files of a member that is not finished can still go to main with the lead | A member that is not done keeps the lead's integrate from running, or the document says why it cannot, with a test | Open |
 | BUG-148 | fault | P3 | When all members of a bundle are done and another task is started before integrate, the bundle is cleared and integrate releases only the lead | Integrate releases every member, or start refuses while a finished bundle is not integrated, with a test | Open |
 | TASK-426 | upkeep | P3 | Integrate of a bundle: the guard that every member is held by this worktree has no direct test, and the release of members runs after the push and could stop half way | A test for the guard, and the release before the push or repeatable | Open |
+| TASK-428 | change | P3 | Reviews started together keep to the limit of rule 47 (two to three agents at once, more only on the owner's word); rule 48 and the work skill say how many run together when files need four or five roles, and that 'done' asks only for the roles the files name | Rule 47, rule 48 and the work skill agree on the number of simultaneous reviewers and on which roles done requires | Open |
 | BUG-096 | fault | P4 | A preview does not check the branches of a remote that is a folder on this computer, and says so. The run does | A test, without starting a program of the repository | Open |
 | TASK-328 | ui | P4 | One row for a setting everywhere: label left, control right (Devices, Project settings) | The row of the settings is used on both pages | Open |
 | TASK-329 | ui | P4 | Pictures of the sign-in page, an installed extension and the extension maker | They are in the gallery, light and dark | Open |

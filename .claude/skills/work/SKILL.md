@@ -18,7 +18,7 @@ In a worktree of a task you are the lead of that task alone, and only that task 
 3. **Build.** A small change you make yourself. For a larger one call the roles of [AGENT_ROUTING](../../../docs/team/AGENT_ROUTING.md), each with its own part, two or three at a time. Give goal,
    files, what is known and how it is checked, not the whole story. `team.py claim` before two write. The rules: `python scripts/rules.py for <files>`. The simplest thing that does it is right:
    nothing for later, and what the change makes needless goes with it.
-4. **Review** by the roles that `python scripts/team.py for changed` names, called by their names with the ID and the mark of `task.py state`. The gate reads their answers from what Claude Code wrote down;
+4. **Review** by the roles that `python scripts/team.py for changed` names, called by their names with the ID and the mark of `task.py state`. Call all of them in one message so that they run at the same time on one mark, never one after the other; gather the findings and repair P0 to P2 together. A file changed afterwards voids every approval: all roles look again with the new mark. The gate reads their answers from what Claude Code wrote down;
    nobody can enter one. Repair what they find, then let the same agent look at the repair with the new mark. Are the roles not there by name, the session has another folder: move it here.
 5. **Look whether everything still works as before**, last, because any change afterwards counts as unchecked: `task.py check`. A test that fails is explained before it runs again. What a person sees
    also gets new pictures.
