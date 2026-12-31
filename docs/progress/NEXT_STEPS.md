@@ -1,6 +1,7 @@
 # Next steps
 
 Without waiting for anybody: `python scripts/task.py next`, from the [backlog](../sdlc/BACKLOG.md).
+Why development takes the time it takes, and what is done about it: [DEVELOPMENT_SPEED](../sdlc/DEVELOPMENT_SPEED.md).
 The order of everything is in the [ROADMAP](../sdlc/ROADMAP.md). These wait for a person or a decision:
 
 0. The owner names publisher, website and support for `brand.json`, if there are any.
