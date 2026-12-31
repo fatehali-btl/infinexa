@@ -40,7 +40,7 @@ A stage says what belongs together. Which task is next, the [backlog](BACKLOG.md
 
 ## How it is developed
 
-[Engineering requirements](ENGINEERING_REQUIREMENTS.md): the process observes itself and improves. It goes on beside the product.
+[Engineering requirements](ENGINEERING_REQUIREMENTS.md): the process observes itself and improves. It goes on beside the product, except that milestone G goes first.
 
 | Milestone | Tasks |
 |---|---|
@@ -50,6 +50,7 @@ A stage says what belongs together. Which task is next, the [backlog](BACKLOG.md
 | D Adaptive orchestration | TASK-395 |
 | E Governance and validation | TASK-396 |
 | F Reusability: the developer kit, first after A | TASK-397, 406, 403 (border decided in ADR-019; the protections of the gate are in) |
+| G Ecosystem foundation, before the product roadmap goes on ([ADR-022](../decisions/ADR-022-ecosystem-foundation.md)) | TASK-443 to 449, with 397, 444, 406, 403, 445, 446, 448 |
 
 ## Versions
 

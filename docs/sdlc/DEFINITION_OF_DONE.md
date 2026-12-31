@@ -8,5 +8,8 @@
 - Documents, [results](../testing/TEST_RESULTS.md), backlog and [handover](../progress/SESSION_HANDOVER.md) are true.
 - For a larger task the report names the agents that ran, their models, why one was `opus`, and what `scripts/usage.py` measured.
 - `python scripts/task.py done` allowed it. It is committed and pushed, and the first line of the commit names the task.
+- Reuse and the common-versus-specific split were checked: nothing common names the product, a product uses a package only through its public contract, and a reusable part was named for the radar or extracted (reviewer; script after TASK-444 and 402). See [ADR-022](../decisions/ADR-022-ecosystem-foundation.md).
+- What was learned is kept in the right scope, and a skill that failed or repeated was improved where it was justified (reviewer; script after TASK-393 and 446). For a risky change a way back exists: one revert, no data lost.
+- Nothing was added that the aim does not need (reviewer).
 
 Not enough: the code exists, it compiles, unit tests pass, a simulated model answered, or the author says so.

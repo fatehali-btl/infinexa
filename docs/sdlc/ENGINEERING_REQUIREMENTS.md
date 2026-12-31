@@ -14,7 +14,7 @@ Approved by the owner on 2026-12-30. It concerns how Infinexa is developed, not 
 - Scripts find what scripts can. AI is asked only for judgement. No idle agents, no monitoring that costs tokens, no paid service.
 - Only what was measured is told. No maturity scores, no invented tokens or savings, no speed bought by hiding failures or testing less.
 - No new agent, skill, rule, document, dependency or task for every small event. Order by effect, frequency, risk and cost. What is redundant goes.
-- Product work goes on: with capacity, at least one product task is in work. Critical security and data defects come first.
+- Product work goes on: with capacity, at least one product task is in work, except while milestone G runs (below). Critical security and data defects come first.
 - What the platform cannot do is said: the desktop app starts sessions only on the word of the owner or of a session that may.
 
 ## Milestones
@@ -45,7 +45,7 @@ clean, check runner, generic skills and the rule format. It does not wait for th
 | Content | Rules of the product, roles, backlog | Each project |
 
 Measured by script on 2026-12-30 ([ADR-019](../decisions/ADR-019-developer-kit.md)): the ten engine scripts hold 2,759 lines with 47 mentions of the product and 205 fixed paths, 185 of them in five files; 31 of 49 rule files name the product. Infinexa is its first user, an empty outside
-project proves it, and nothing is published.
+project proves it, and nothing is published. It becomes *Forge* in [ADR-022](../decisions/ADR-022-ecosystem-foundation.md) (logical name only).
 
 ## Governance
 
@@ -106,3 +106,81 @@ With isolated test data. Every report says what was real, simulated or not suppo
 | 15 | Product work goes on meanwhile | All |
 
 Tried so far: 11 for events (`tests/test_metrics.py`), 13 and 14 by construction: the board runs on demand, opens no window and calls no AI. The others are open.
+
+## Milestone G: Ecosystem foundation
+
+Ordered by the owner on 2026-12-31 as the highest priority; charter and layers in [ADR-022](../decisions/ADR-022-ecosystem-foundation.md). Common engineering is separated from the product, learning and memory become reusable, capabilities are extracted behind
+contracts, and the direction of dependencies is enforced. It extends milestones B to F and duplicates none of their tasks. Nothing is renamed, published or registered.
+
+| ID | Requirement | State | There today | Missing | Tasks |
+|---|---|---|---|---|---|
+| REQ-412 | Charter: seven logical layers with owner, dependency direction and reuse boundary; names as logical families only | Partly | ADR-022, this section | Names and migration on paper (owner work) | TASK-442, 443 |
+| REQ-413 | Dependency direction is enforced: common code never imports or names the product; the product uses a package only through its public contract | Partly | `tests/test_architecture.py` inside `src/infinexa` | Boundary test for `kit/` and later packages, ratchet, contract test | TASK-399, 400, 444 |
+| REQ-414 | Forge, minimum core: the developer kit takes settings from `devkit.toml`, holds no product name, and an outside project uses it | New | ADR-019, gate protections (TASK-408) | `kit/`, `devkit.toml`, rule, role and skill format apart, outside proof | TASK-397, 406, 403 |
+| REQ-415 | Memory is reusable and scoped: lessons kept in one scope, promoted only after a generalised, reviewed copy; a new product inherits no private or product knowledge | New | Decisions, handover | Store, retrieval, scopes, promotion | TASK-393, 445 |
+| REQ-416 | Open-ended improvement and skill lifecycle: failures and successes become checks, rules or skills, an existing skill is improved before a new one is made, a failed improvement is rolled back, and nothing self-authorises | New | Skill `fix-fault` | The cycle, the skill lifecycle, ADR-021 | TASK-394, 439, 446 |
+| REQ-417 | Reuse is asked before building: the radar and the direction check name what exists; the first capability is extracted behind a contract and used by two consumers | New | None | Radar, check at start, extraction | TASK-352, 402, 441, 448 |
+| REQ-418 | The checks run by themselves in the lifecycle: creation, start, review, done, integration, release, handover; rules chosen also by content; stalled work noticed | Partly | Hooks of `task.py`, `parallel.py`, skills | Integration, content selection, recovery | TASK-395, 398, 447 |
+| REQ-419 | Governance stays whole: a weakened gate is refused, the owner's yes is never written by an agent or a mechanism | Partly | Gate, mark, protections | Tests of weakening | TASK-396, 408 |
+| REQ-420 | Foundation acceptance: criteria G1 to G20 and scenarios A to J run as one repeatable check, with the kind of evidence stated | New | None | The check and its report | TASK-449 |
+
+### Criteria
+
+Of the owner's directive of 2026-12-31. "Covered" names the existing task that already holds the line; a new task of this milestone holds the rest.
+
+| Nr. | Criterion | Delivered by |
+|---|---|---|
+| G1 | Common engineering is apart from the product and names none of it | TASK-397, 406 (covered), 444 |
+| G2 | The seven layers have owner, direction and reuse boundary | TASK-442 |
+| G3 | A wrong direction of dependency fails a check with file and line | TASK-444, 399 (covered) |
+| G4 | The product reaches a package only through its public contract | TASK-444, 352 (covered) |
+| G5 | An outside project uses Forge, and its gate refuses without reviews | TASK-403 (covered) |
+| G6 | A new session finds lessons and unfinished work without chat history | TASK-393 (covered), 447 |
+| G7 | A lesson lives in one scope | TASK-445 |
+| G8 | Promotion to a wider scope needs a generalised copy reviewed by another role | TASK-445 |
+| G9 | A new product inherits no private or product knowledge | TASK-445 |
+| G10 | A recurring failure becomes a check, rule or skill with a regression test | TASK-394 (covered) |
+| G11 | An improvement without effect is rolled back | TASK-394 (covered) |
+| G12 | A repeated procedure improves an existing skill before a new one is made | TASK-446, 394 (covered) |
+| G13 | A skill has conditions, inputs, outputs, permissions, a failure path and a measure, and can be retired | TASK-446 |
+| G14 | Learning is open-ended and cannot change a gate, permission or review without the owner | TASK-439 (covered), 396 (covered) |
+| G15 | Something that exists is named before it is built | TASK-402, 441 (covered) |
+| G16 | One capability is extracted behind a contract, used by two consumers | TASK-448 |
+| G17 | Rules and roles are chosen also by the content of a change | TASK-398 (covered) |
+| G18 | The checks run in the lifecycle by themselves; a skipped stage is named | TASK-447 |
+| G19 | Stalled work is noticed and recovery loses nothing | TASK-395 (covered) |
+| G20 | All of this runs as one check; `devkit`, `kit/` and `scripts/` are absent from the installed program; nothing is renamed or published (checked) | TASK-449 (names to the owner on paper: 443) |
+
+### Scenarios
+
+Evidence kinds: **live** (real program or real model), **deterministic** (isolated temporary projects, no model), **simulated** (a stand-in is named), **blocked** (needs the owner or another computer).
+
+| ID | Scenario | Evidence | Built by |
+|---|---|---|---|
+| A | A second, unrelated product uses Forge | Deterministic | TASK-403, 449 |
+| B | A mistake is learned and stopped by a new check | Deterministic | TASK-394, 449 |
+| C | A capability is extracted and used by two consumers | Deterministic | TASK-448, 449 |
+| D | A repeated procedure improves a skill, validated by another role | Simulated (no model call) | TASK-446, 449 |
+| E | Two products keep their knowledge apart; a generic lesson is promoted | Deterministic | TASK-445, 449 |
+| F | A weakened gate is refused | Deterministic | TASK-396, 449 |
+| G | A fresh session finds rules, lessons and unfinished work | Deterministic | TASK-447, 449 |
+| H | One real Infinexa task goes through the foundation | Live | TASK-449 |
+| I | An unexpected problem is recovered | Simulated | TASK-395, 449 |
+| J | A failed improvement is rolled back | Deterministic | TASK-394, 449 |
+
+Publishing, a name check, registries and a second computer stay **blocked** and are the owner's (TASK-443).
+
+### Order of delivery
+
+| Phase | What | Tasks |
+|---|---|---|
+| 0 Checkpoint | What is in flight lands; the charter; the principle of ADR-021 | TASK-396, 386, 387, 442, 439 |
+| 1 Boundaries | Settings, border test, ratchet, contract test, what is public | TASK-397, 444, 399, 400, 352 |
+| 2 Forge, minimum core | Format apart, outside proof, memory | TASK-406, 403, 393 |
+| 3 Intelligence | Scopes, skills, improvement, direction check, radar, selection, recovery, first extraction | TASK-445, 446, 394, 402, 441, 398, 395, 448 |
+| 4 Enforcement | The checks in the lifecycle | TASK-447 |
+| 5 Acceptance | One repeatable check and the owner's report | TASK-449 |
+| (owner, on paper, any time) | Names and migration | TASK-443 |
+| 6 Product roadmap | Resumes, with TASK-431 sharing capacity | After TASK-449 |
+
+Until TASK-449 only security, data-integrity and BUG repairs and tasks already in work go on besides this order. Decision of the owner, [ADR-022](../decisions/ADR-022-ecosystem-foundation.md).

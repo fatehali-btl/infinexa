@@ -12,4 +12,4 @@ A skill is how something is done, in words; a template is an app to start from. 
 | A second, smaller engine for embedding | Two behaviours for one workflow, and every fault repaired twice |
 | Giving others the interface that our pages use | It changes with the pages, and would then have to stand still |
 
-**Consequence.** What is public is decided before the Hub grows, because borders get harder to draw later. Embedded use runs without n8n until its licence allows it ([ADR-002](ADR-002-n8n-licence.md)).
+**Consequence.** The layers that decide what may depend on what are in [ADR-022](ADR-022-ecosystem-foundation.md). What is public is decided before the Hub grows, because borders get harder to draw later. Embedded use runs without n8n until its licence allows it ([ADR-002](ADR-002-n8n-licence.md)).

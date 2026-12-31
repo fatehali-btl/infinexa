@@ -11,6 +11,8 @@ From one person to a whole company. [Requirements](docs/sdlc/PRODUCT_REQUIREMENT
 
 Understanding comes from AI models, local first, and code validates ([ADR-020](docs/decisions/ADR-020-ai-understands-code-validates.md)).
 
+Common engineering stays apart from the product, and a dependency points only from product to common ([ADR-022](docs/decisions/ADR-022-ecosystem-foundation.md)).
+
 It grows in two directions: the [Infinexa Hub](docs/sdlc/HUB_REQUIREMENTS.md), where people find and make apps, skills, extensions, connections and agents, and the
 [platform](docs/sdlc/PLATFORM_REQUIREMENTS.md), with which other software uses the same engine ([ADR-017](docs/decisions/ADR-017-hub-and-platform.md)).
 
