@@ -16,6 +16,7 @@ from infinexa.app.agent_client import AgentClient, AgentGone
 from infinexa.kernel import desktop
 from infinexa.kernel.link import ENDING, LOCK, NOTE
 from infinexa.kernel.losses import LIMIT, Losses, pause
+from infinexa.kernel.programs import Running
 from infinexa.kernel.single import Lock
 
 pytestmark = pytest.mark.skipif(sys.platform != 'win32', reason='Only Windows has a guard so far')
@@ -41,6 +42,7 @@ class World:
         self.root, self.started, self.next = root, 0, (1, 'untidy')
         self.workers: list[subprocess.Popen] = []
         self.guards: list[threading.Thread] = []
+        self.watching = threading.Event()
 
     def work(self, code=0, tidy='tidy') -> subprocess.Popen:
         one = subprocess.Popen([sys.executable, '-c', WORKER, str(self.root), str(code), tidy], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
@@ -58,7 +60,8 @@ class World:
         thread = threading.Thread(target=Guard(self.root).run, daemon=True)
         thread.start()
         self.guards.append(thread)
-        time.sleep(0.3)
+        # A guard that looks only after its worker has ended finds nothing to look after and ends. So wait for the state, not for a time.
+        wait_for(self.watching.is_set, 10, 'the guard to wait for the end of its process')
         assert thread.is_alive()
         return thread
 
@@ -69,11 +72,24 @@ def end(worker: subprocess.Popen) -> None:
     worker.wait(10)
 
 
+def watched(event: threading.Event) -> type[Running]:
+    """Running that tells when the guard has begun to wait for the end of a process."""
+
+    class Watched(Running):
+        def poll(self, seconds: float | None = 0) -> int | None:
+            if seconds is None:
+                event.set()
+            return super().poll(seconds)
+
+    return Watched
+
+
 @pytest.fixture
 def world(root, monkeypatch):
     monkeypatch.setenv('PYTHONPATH', os.pathsep.join(sys.path))
     made = World(root)
     monkeypatch.setattr(module, 'start_apart', made.start_apart)
+    monkeypatch.setattr(module, 'Running', watched(made.watching))
     monkeypatch.setattr(module, 'pause', lambda count: 0.4)
     yield made
     # A guard that is left would start the real background process as soon as its worker ends.
